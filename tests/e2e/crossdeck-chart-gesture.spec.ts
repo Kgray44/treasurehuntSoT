@@ -958,6 +958,7 @@ test("two release claims require one explicit read-only destination", async ({ b
     for (const viewport of [
       { width: 390, height: 844 },
       { width: 414, height: 896 },
+      { width: 430, height: 932 },
     ]) {
       const context = await browser.newContext({ viewport, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
       contexts.push(context);
@@ -993,6 +994,7 @@ test("two release claims require one explicit read-only destination", async ({ b
     await openClosureMap(desktop);
     await setPose(desktop, "open");
     await expect(desktop.getByText("Ready to pick up this Chart.", { exact: true })).toBeVisible();
+    const claimants = receivers.slice(0, 2);
     const offers = receivers.map(({ page }) =>
       page.waitForResponse(
         async (response) =>
@@ -1004,7 +1006,9 @@ test("two release claims require one explicit read-only destination", async ({ b
     );
     await setPose(desktop, "fist");
     await Promise.all(offers);
-    await Promise.all(receivers.map(({ page }) => setPose(page, "open")));
+    const gestureId = (await deck())?.gesture?.id;
+    expect(gestureId).toBeTruthy();
+    await Promise.all(claimants.map(({ page }) => setPose(page, "open")));
 
     const screens = await Promise.all(
       receivers.map(({ page }) =>
@@ -1014,9 +1018,9 @@ test("two release claims require one explicit read-only destination", async ({ b
           .innerText({ timeout: 5_000 }),
       ),
     );
-    expect(new Set(screens).size).toBe(2);
+    expect(new Set(screens).size).toBe(3);
     await Promise.all(
-      receivers.map(async ({ page }, index) => {
+      claimants.map(async ({ page }, index) => {
         await expect(
           page.locator("[data-crossdeck-companion] > header").getByText(screens[index], { exact: true }),
         ).toBeInViewport({ ratio: 1 });
@@ -1030,6 +1034,8 @@ test("two release claims require one explicit read-only destination", async ({ b
     await expect(picker).toHaveAccessibleDescription(/More than one device saw the release.*read-only copy/);
     await expect(picker.getByRole("button", { name: "Close send options" })).toBeFocused();
     await expect(picker.getByRole("radio")).toHaveCount(2);
+    await expect(picker.getByRole("radio", { name: new RegExp(screens[2], "u") })).toHaveCount(0);
+    expect((await deck())?.gesture?.id).toBe(gestureId);
     const send = picker.getByRole("button", { name: "Send view", exact: true });
     await expect(send).toBeDisabled();
     expect((await deck())?.handoffs).toEqual([]);
@@ -1061,6 +1067,7 @@ test("two release claims require one explicit read-only destination", async ({ b
       .poll(async () => (await deck())?.handoffs)
       .toMatchObject([
         {
+          id: gestureId,
           targetId,
           mode: "SEND_VIEW",
           object: { objectId: voyage.activeId, version: voyage.versionId },

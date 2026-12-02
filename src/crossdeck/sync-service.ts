@@ -207,7 +207,11 @@ export function createCrossdeckSyncService(
               sourceId: gesture.sourceId,
               expiresAt: gesture.expiresAt,
               ...(gesture.sourceId === id
-                ? { decisionAt: gesture.decisionAt, receiverCount: gesture.receivers.length }
+                ? {
+                    decisionAt: gesture.decisionAt,
+                    receiverCount: gesture.receivers.length,
+                    claimingReceiverIds: gesture.receivers,
+                  }
                 : {}),
             },
           }
@@ -283,17 +287,28 @@ export function createCrossdeckSyncService(
         let gestureId: string | undefined;
         let gestureTiming: Handoff["gestureTiming"];
         let rejection: DeckState["messages"][number]["rejection"];
+        const chosenReceiver = payload.action === "gesture-send" ? payload.targetId : undefined;
         if (payload.action === "gesture-send") {
           const gesture = state.gesture;
           if (!gesture || gesture.id !== payload.gestureId || gesture.sourceId !== input.surfaceId)
             throw new CrossdeckError(409, "The Chart gesture ended.");
-          if (!gesture.decisionAt || Date.parse(gesture.decisionAt) > now.getTime() || gesture.receivers.length !== 1)
-            throw new CrossdeckError(409, "Show your open hand to one connected device.");
+          if (!gesture.decisionAt || Date.parse(gesture.decisionAt) > now.getTime())
+            conflict("Wait for the receiving screens to finish.");
+          if (
+            chosenReceiver
+              ? gesture.receivers.length < 2 || !gesture.receivers.includes(chosenReceiver)
+              : gesture.receivers.length !== 1
+          )
+            conflict(
+              chosenReceiver
+                ? "Choose a screen that saw this release."
+                : "Show your open hand to one connected device.",
+            );
           command = {
             action: "send",
             object: gesture.object,
             context: gesture.context,
-            targetId: gesture.receivers[0],
+            targetId: chosenReceiver ?? gesture.receivers[0],
             mode: "SEND_VIEW",
             privateConfirmed: false,
           };
@@ -363,11 +378,10 @@ export function createCrossdeckSyncService(
             expiresAt: new Date(now.getTime() + HANDOFF_TTL_MS).toISOString(),
           };
           state.handoffs.push(handoff);
-          if (!gestureId && state.gesture?.sourceId === input.surfaceId) delete state.gesture;
-          if (gestureId) {
-            // The destination already accepted through its own authorized gesture command.
+          if (state.gesture?.sourceId === input.surfaceId) delete state.gesture;
+          if (gestureId && !chosenReceiver) {
+            // A sole claimant already accepted through its own authorized gesture command.
             commitHandoff(state, handoff, p, now);
-            delete state.gesture;
           }
         } else if (payload.action === "gesture-arm") {
           if (

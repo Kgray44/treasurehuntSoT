@@ -57,9 +57,11 @@ export const commandSchema = z.strictObject({
     }),
     z.strictObject({ action: z.literal("gesture-receive"), gestureId: z.string().uuid(), cameraObservedAt }),
     z.strictObject({
-      action: z.enum(["gesture-send", "gesture-cancel"]),
+      action: z.literal("gesture-send"),
       gestureId: z.string().uuid(),
+      targetId: z.string().uuid().optional(),
     }),
+    z.strictObject({ action: z.literal("gesture-cancel"), gestureId: z.string().uuid() }),
     z.strictObject({ action: z.enum(["accept", "acknowledge", "cancel"]), handoffId: z.string().uuid() }),
     z.strictObject({ action: z.literal("recover"), object: objectRefSchema }),
     z.strictObject({
@@ -124,7 +126,7 @@ export type ChartGesture = GestureOffer & {
   receiverClaimedAtBySurface?: Record<string, string>;
   releaseObservedAtBySurface?: Record<string, string>;
 };
-export type GestureProjection = GestureOffer & { receiverCount?: number };
+export type GestureProjection = GestureOffer & { receiverCount?: number; claimingReceiverIds?: string[] };
 export type DeckState = {
   version: 1;
   focus: Partial<Record<ObjectRef["family"], string>>;

@@ -470,8 +470,11 @@ function CrossdeckHandoffSession({
     });
   const singleDestinationLabel = destinations.length === 1 ? destinations[0].label : null;
   const preferred = object ? snapshot?.focus[object.family] : undefined;
+  const pickerDestinations = ambiguousRelease
+    ? destinations.filter((surface) => snapshot?.gesture?.claimingReceiverIds?.includes(surface.surfaceId))
+    : destinations;
   const selectedTarget =
-    (destinations.some((s) => s.surfaceId === target) ? target : "") ||
+    (pickerDestinations.some((s) => s.surfaceId === target) ? target : "") ||
     (!ambiguousRelease && destinations.some((s) => s.surfaceId === preferred) ? preferred : "") ||
     (!ambiguousRelease && destinations.length === 1 ? destinations[0].surfaceId : "");
   const confirmationKey = object ? `${objectKey(object)}:${object.version}:${selectedTarget}` : "";
@@ -544,10 +547,11 @@ function CrossdeckHandoffSession({
     : undefined;
   useChartHandoffHaptics(gestureConnected, gestureId, acknowledgedGestureId);
   const decisionAt = ownGesture?.decisionAt;
+  const expiresAt = ownGesture?.expiresAt;
   const receiverCount = ownGesture?.receiverCount;
   const observedAt = snapshot?.observedAt;
   useEffect(() => {
-    if (!gestureId || !decisionAt || !observedAt) return;
+    if (ambiguousRelease || !gestureId || !decisionAt || !observedAt) return;
     let timer: ReturnType<typeof setTimeout>;
     const finish = () => {
       const latest = current.current?.gesture;
@@ -561,14 +565,15 @@ function CrossdeckHandoffSession({
       )
         return;
       if (latest.receiverCount !== 1) {
-        cancelGesture();
-        setMessage("The Chart stayed here.");
         const dialog = picker.current;
         if (latest.receiverCount && latest.receiverCount > 1 && dialog && !dialog.open) {
           setTarget("");
           setAmbiguousRelease(true);
           dialog.showModal();
+        } else {
+          cancelGesture();
         }
+        setMessage("The Chart stayed here.");
         return;
       }
       if (lock.current) {
@@ -580,7 +585,28 @@ function CrossdeckHandoffSession({
     };
     timer = setTimeout(finish, Math.max(0, Date.parse(decisionAt) - Date.parse(observedAt)) + 75);
     return () => clearTimeout(timer);
-  }, [gestureId, decisionAt, receiverCount, observedAt, cancelGesture, command]);
+  }, [ambiguousRelease, gestureId, decisionAt, receiverCount, observedAt, cancelGesture, command]);
+
+  useEffect(() => {
+    if (!ambiguousRelease) return;
+    const closeChoice = () => {
+      picker.current?.close();
+      sendTrigger.current?.focus();
+    };
+    if (!gestureId) {
+      closeChoice();
+      return;
+    }
+    if (!expiresAt || !observedAt) return;
+    const remainingMs = Math.max(0, Date.parse(expiresAt) - Date.parse(observedAt));
+    const timer = setTimeout(() => {
+      if (current.current?.gesture?.id !== gestureId || lock.current) return;
+      cancelGesture();
+      closeChoice();
+      setMessage(gestureRecoveryMessage);
+    }, remainingMs);
+    return () => clearTimeout(timer);
+  }, [ambiguousRelease, gestureId, expiresAt, observedAt, cancelGesture]);
 
   const projectedGestureId = gesture?.id;
   useEffect(() => {
@@ -591,6 +617,18 @@ function CrossdeckHandoffSession({
   }, [projectedGestureId]);
 
   const send = () => {
+    if (ambiguousRelease) {
+      if (!gestureId || !selectedTarget) return;
+      void command({ action: "gesture-send", gestureId, targetId: selectedTarget }).then((next) => {
+        if (next?.handoffs.some((handoff) => handoff.id === gestureId)) {
+          gestureAttempt.current = null;
+          setHeldId("");
+        }
+        picker.current?.close();
+        sendTrigger.current?.focus();
+      });
+      return;
+    }
     if (object && selectedTarget) {
       gestureAttempt.current = null;
       setHeldId("");
@@ -601,7 +639,7 @@ function CrossdeckHandoffSession({
         targetId: selectedTarget,
         object,
         context: captured(),
-        mode: ambiguousRelease ? "SEND_VIEW" : mode,
+        mode,
         privateConfirmed: confirmed,
       });
     }
@@ -690,7 +728,13 @@ function CrossdeckHandoffSession({
         className={styles.sendDialog}
         aria-labelledby={pickerTitle}
         aria-describedby={ambiguousRelease ? pickerDescription : undefined}
-        onClose={() => setAmbiguousRelease(false)}
+        onClose={() => {
+          if (ambiguousRelease) {
+            setTarget("");
+            setAmbiguousRelease(false);
+            if (gestureAttempt.current?.id) cancelGesture();
+          }
+        }}
         onCancel={() => sendTrigger.current?.focus()}
       >
         <div className={styles.dialogHeading}>
@@ -721,15 +765,15 @@ function CrossdeckHandoffSession({
                 ? "More than one device saw the release. Choose a screen for a read-only copy. The Chart stays here."
                 : "Choose where to open it. Your current place stays here."}
             </p>
-            {destinations.length === 0 ? (
+            {pickerDestinations.length === 0 ? (
               <p>No other screen is available. Reopen your companion to reconnect.</p>
             ) : (
               <fieldset className={styles.destinations}>
-                <legend>Your connected screens</legend>
-                {destinations.some((surface) => surface.screenCode) && (
+                <legend>{ambiguousRelease ? "Screens that saw the release" : "Your connected screens"}</legend>
+                {pickerDestinations.some((surface) => surface.screenCode) && (
                   <p>Match the screen code shown on the receiving device.</p>
                 )}
-                {destinations.map((surface) => (
+                {pickerDestinations.map((surface) => (
                   <label
                     key={surface.surfaceId}
                     className={selectedTarget === surface.surfaceId ? styles.selectedDevice : styles.destination}

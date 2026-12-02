@@ -361,6 +361,10 @@ describe("camera-directed Chart handoff", () => {
     });
 
     await f.db.accountSession.update({ where: { id: f.phone.id }, data: { revokedAt: f.now() } });
+    f.advance(GESTURE_DECISION_MS);
+    await expect(
+      command("source", { action: "gesture-send", gestureId, targetId: extra.surface.surfaceId }),
+    ).rejects.toMatchObject({ status: 409, message: "The Chart gesture ended." });
     const source = await sync.read(f.actor, f.voyage.id, f.source);
     expect(source.gesture).toBeUndefined();
     expect(source.handoffs).toEqual([]);
@@ -399,6 +403,8 @@ describe("camera-directed Chart handoff", () => {
       },
     });
     if (!("surface" in extra) || !extra.surface) throw new Error("Second receiver missing");
+    const observer = await f.service.act(f.actor, f.claim(await f.challenge()));
+    if (!("surface" in observer) || !observer.surface) throw new Error("Third receiver missing");
     const gestureId = await arm();
     await expect(command("source", { action: "gesture-send", gestureId })).rejects.toThrow();
     await command("target", { action: "gesture-receive", gestureId });
@@ -414,8 +420,21 @@ describe("camera-directed Chart handoff", () => {
     f.advance(GESTURE_DECISION_MS);
     const next = await sync.read(f.actor, f.voyage.id, f.source);
     expect(next.gesture?.receiverCount).toBe(2);
+    expect(next.gesture?.claimingReceiverIds).toEqual([target, extra.surface.surfaceId]);
+    expect((await sync.read(f.receiver, f.voyage.id, target)).gesture).not.toHaveProperty("claimingReceiverIds");
     await expect(command("source", { action: "gesture-send", gestureId })).rejects.toThrow();
+    await expect(
+      command("source", { action: "gesture-send", gestureId, targetId: observer.surface.surfaceId }),
+    ).rejects.toMatchObject({ status: 409 });
     expect((await sync.read(f.actor, f.voyage.id, f.source)).handoffs).toEqual([]);
+
+    const chosen = await command("source", { action: "gesture-send", gestureId, targetId: target });
+    expect(chosen.gesture).toBeUndefined();
+    expect(chosen.handoffs).toMatchObject([
+      { id: gestureId, targetId: target, state: "OFFERED", mode: "SEND_VIEW", object: chart() },
+    ]);
+    const accepted = await command("target", { action: "accept", handoffId: gestureId });
+    expect(accepted.handoffs[0].state).toBe("COMMITTED");
   });
 
   it("rejects private content, revoked targets, cancellations and expired arms", async () => {
