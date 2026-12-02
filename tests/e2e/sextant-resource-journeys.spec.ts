@@ -168,10 +168,13 @@ for (const viewport of [
         await page.getByRole("link", { name: "← Studio", exact: true }).click();
         await page.getByRole("link", { name: "Edit Chronicle", exact: true }).click();
         await expect(rename(editedTitle)).toBeVisible();
+        const authoringNavigation = page.getByRole("navigation", { name: "Chronicle authoring sections", exact: true });
+        const passages = authoringNavigation.getByRole("link", { name: "Passages", exact: true });
+        if (viewport.width <= 760) {
+          await passages.evaluate((link) => link.scrollIntoView({ block: "start" }));
+        }
         const shellHeader = await page.locator(".product-shell-header").boundingBox();
-        const authoringRail = await page
-          .getByRole("navigation", { name: "Chronicle authoring sections", exact: true })
-          .boundingBox();
+        const authoringRail = await authoringNavigation.boundingBox();
         expect(shellHeader).not.toBeNull();
         expect(authoringRail).not.toBeNull();
         expect(authoringRail!.y, "Authoring navigation stays below the application masthead").toBeGreaterThanOrEqual(
@@ -194,6 +197,7 @@ for (const viewport of [
           );
         });
         expect(mastheadIsExposed, "The masthead remains above editor chrome after autosave scroll").toBe(true);
+        await passages.click({ trial: true });
         const more = page.getByRole("button", { name: "More", exact: true });
         await more.click();
         const moreSettings = page
