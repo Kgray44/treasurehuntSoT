@@ -196,9 +196,9 @@
               }
             ],
             "witness": {
-              "role": "heading",
-              "name": "Providers",
-              "text": "Providers"
+              "role": "link",
+              "name": "Watchglass registry",
+              "text": "Watchglass registry"
             }
           }
         },
