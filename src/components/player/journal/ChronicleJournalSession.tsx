@@ -1606,7 +1606,7 @@ function ChronicleJournalSessionIdentity({
 
             {!historical ? (
               <aside
-                className={`chronicle-objective-tray persistent-objective ${styles.objectiveTray}`}
+                className={`chronicle-objective-tray persistent-objective ${styles.objectiveTray}${currentBlock?.blockType === "sequencePuzzle" ? ` ${styles.puzzleObjectiveTray}` : ""}`}
                 data-opening-actor="objective"
                 aria-label="Current objective"
                 aria-hidden={openingActive}

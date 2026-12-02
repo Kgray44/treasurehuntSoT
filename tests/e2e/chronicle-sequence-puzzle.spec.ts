@@ -109,6 +109,8 @@ test("a Creator saves a sequence puzzle and plays its three outcomes across desk
     } else if (index === 1) {
       await controls.getByRole("button", { name: "Star", exact: true }).tap();
       await controls.getByRole("button", { name: "Moon", exact: true }).tap();
+      await expect(tryOrder).toBeInViewport({ ratio: 0.95 });
+      await expect(player.getByRole("button", { name: "Take another route" })).toBeInViewport({ ratio: 0.95 });
       await player.screenshot({ path: testInfo.outputPath("player-phone-order.png") });
       await tryOrder.tap();
     } else {

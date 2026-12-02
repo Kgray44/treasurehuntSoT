@@ -46,6 +46,28 @@
   color: inherit;
 }
 
+:global(.chronicle-objective-tray) .puzzle {
+  display: block;
+  color: #33281f;
+}
+
+:global(.chronicle-objective-tray) .puzzle p {
+  color: inherit;
+  margin-block: 0.35rem 0.5rem;
+  font-size: 0.85rem;
+  font-weight: 500;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+:global(.chronicle-objective-tray) .puzzle button:not(:global(.brass-button)) {
+  color: #33281f;
+}
+
+:global(.chronicle-objective-tray) .puzzle button.placed {
+  background: #fff6dc;
+}
+
 .puzzle button:disabled {
   opacity: 0.55;
 }

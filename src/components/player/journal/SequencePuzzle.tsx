@@ -39,6 +39,7 @@ export function SequencePuzzle({
                 {tile ? (
                   <button
                     type="button"
+                    className={styles.placed}
                     aria-label={`Remove ${tile.label} from slot ${index + 1}`}
                     onClick={() => {
                       setSelected((current) => current.filter((id) => id !== tile.id));

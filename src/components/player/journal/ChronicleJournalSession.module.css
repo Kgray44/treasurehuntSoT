@@ -4,6 +4,13 @@
     0 20px 45px rgba(0, 0, 0, 0.5);
 }
 
+@media (max-width: 780px) {
+  :global(.chronicle-objective-tray).puzzleObjectiveTray {
+    max-height: 62svh;
+    overscroll-behavior: contain;
+  }
+}
+
 .journalShell[data-journal-phase="ENTRY_ACTIVATED"]
   :global(:is(.book-shadow, .rear-book-cover, .page-stacks, .book-binding)),
 .journalShell[data-journal-ready-reason="skipped"]
