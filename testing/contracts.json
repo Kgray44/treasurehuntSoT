@@ -8556,7 +8556,7 @@
                 "action": "assert",
                 "role": "status",
                 "name": "Target selection feedback",
-                "text": "Chart ready",
+                "text": "Chart ready. Pinch",
                 "path": "/devices/reach",
                 "kind": "outcome",
                 "meaning": "Stable aim highlights a target without selecting.",
