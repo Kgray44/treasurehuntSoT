@@ -33,7 +33,9 @@ export function SpatialAttachment({
           ) : (
             <small>Exact version pinned. Chronicle completion keeps its existing rule.</small>
           )}
-          <Link href={spatialStudioHref(moment.definition.id, undefined, taleId, block.id)}>Edit in Parallax →</Link>
+          <p>
+            <Link href={spatialStudioHref(moment.definition.id, undefined, taleId, block.id)}>Edit in Parallax →</Link>
+          </p>
           <label>
             Contextual narrative override
             <textarea

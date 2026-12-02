@@ -120,6 +120,8 @@ test("Creator builds, versions, attaches, publishes and reopens a spatial moment
     await page.getByText("Scene actions", { exact: true }).click();
     await page.getByRole("button", { name: "Create immutable version" }).click();
     await expect(currentStudioStatus(page)).toContainText("Immutable version created");
+    const contextualNarrative = "Read the harbor clue before opening the next Passage.";
+    await page.getByLabel("Contextual narrative override").fill(contextualNarrative);
     await page.getByRole("button", { name: "Attach exact version" }).click();
     await expect(currentStudioStatus(page)).toContainText("Pinned spatial version attached");
     await page.getByRole("button", { name: "Undo attachment", exact: true }).click();
@@ -151,10 +153,21 @@ test("Creator builds, versions, attaches, publishes and reopens a spatial moment
     await expect(attachment).toContainText("Guided alternative");
     await expect(page).toHaveURL(new RegExp(`[?]block=${blockId}$`));
     await page.screenshot({ path: testInfo.outputPath("passage-pinned-scene-desktop.png") });
+    await attachment.screenshot({ path: testInfo.outputPath("passage-scene-details-desktop.png") });
+    await expect(attachment.getByLabel("Contextual narrative override")).toHaveValue(contextualNarrative);
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(attachment).toBeVisible();
     await attachment.screenshot({ path: testInfo.outputPath("passage-pinned-scene-mobile.png") });
     await page.setViewportSize({ width: 1440, height: 1000 });
+    await attachment.getByRole("link", { name: "Edit in Parallax" }).click();
+    await openCurrentScenePublication(page);
+    await expect(page.getByRole("button", { name: /v1.0.0/ })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByLabel("Contextual narrative override")).toHaveValue(contextualNarrative);
+    await page.getByLabel("Contextual narrative override").screenshot({
+      path: testInfo.outputPath("scene-context-restored.png"),
+    });
+    await page.getByRole("link", { name: /Synthetic Spatial Studio Chronicle/ }).click();
+    await expect(attachment).toContainText("Environment revision 1 pinned");
     const [validationResponse] = await Promise.all([
       page.waitForResponse(
         (response) =>
@@ -193,6 +206,7 @@ test("Creator builds, versions, attaches, publishes and reopens a spatial moment
     );
     expect(publishedAttachment.version.checksum).toBe(capsule.version.checksum);
     expect(publishedAttachment.attachment.sceneBinding).toEqual(capsule.attachment.sceneBinding);
+    expect(reopened.chapters[0].blocks[0].completion).toEqual(saved.draft.chapters[0].blocks[0].completion);
     await page.goto(
       `/studio/parallax?chronicle=${tale.id}&definition=${capsule.definition.id}&entity=${capsule.version.entities[0].id}&block=${blockId}`,
     );
