@@ -64,7 +64,10 @@ export function ChartGestureCamera(inputs: CameraInputs) {
         const { enabled, incomingId, sourceKey, holding, hold, release, suspend } = live.current;
         if (stopped || !enabled || !visible()) return;
         if (holding) {
-          if (observation.hands.length > 1) suspend();
+          if (observation.hands.length > 1) {
+            setStatus("More than one hand detected. Show one open hand to pick up the Chart again.");
+            suspend();
+          }
           binding.current = "";
           return;
         }
@@ -77,7 +80,10 @@ export function ChartGestureCamera(inputs: CameraInputs) {
         }
         const phase = recognizer.observe(observation, !!incomingId || !!sourceKey);
         if (phase === "INTERRUPTED") interruptRecognition();
-        if (phase === "READY" && sourceKey && !incomingId) setReadyFor(sourceKey);
+        if (phase === "READY" && sourceKey && !incomingId) {
+          setStatus("");
+          setReadyFor(sourceKey);
+        }
         if (phase === "HELD" && sourceKey && !incomingId) {
           setReadyFor(null);
           recognizer = new ChartTransferGesture();

@@ -6,14 +6,14 @@ import { ChartGestureCamera } from "./ChartGestureCamera";
 const camera = vi.hoisted(() => ({
   start: vi.fn(),
   stop: vi.fn(),
-  observe: undefined as (() => void) | undefined,
+  observe: undefined as ((hands?: unknown[]) => void) | undefined,
   phase: vi.fn(),
   update: undefined as ((state: string) => void) | undefined,
 }));
 vi.mock("@/reach/browser-runtime", () => ({
   ReachBrowserRuntime: class {
     constructor(_video: HTMLVideoElement, _observe: (value: unknown) => void, update: (state: string) => void) {
-      camera.observe = () => _observe({ hands: [] });
+      camera.observe = (hands = []) => _observe({ hands });
       camera.update = update;
     }
     start = camera.start;
@@ -177,4 +177,28 @@ it("keeps readiness bound to the selected Chart, even when returning before anot
   act(() => camera.observe?.());
   expect(screen.queryByText(text)).toBeNull();
   expect(props.hold).not.toHaveBeenCalled();
+});
+
+it("explains a competing hand during pickup and clears the cue after a fresh acquisition", () => {
+  const suspend = vi.fn();
+  const text = "More than one hand detected. Show one open hand to pick up the Chart again.";
+  const props = {
+    enabled: true,
+    sourceKey: "chart:edition:source",
+    incomingId: null,
+    hold: vi.fn(),
+    release: vi.fn(),
+    suspend,
+  };
+  const view = render(<ChartGestureCamera {...props} holding />);
+  act(() => camera.observe?.([{}, {}]));
+  expect(suspend).toHaveBeenCalledOnce();
+
+  view.rerender(<ChartGestureCamera {...props} holding={false} />);
+  expect(screen.getByText(text).closest('[role="status"]')).not.toBeNull();
+  expect(screen.queryByText("Ready to pick up this Chart.")).toBeNull();
+  camera.phase.mockReturnValue("READY");
+  act(() => camera.observe?.([{}]));
+  expect(screen.queryByText(text)).toBeNull();
+  expect(screen.getByText("Ready to pick up this Chart.")).toBeTruthy();
 });

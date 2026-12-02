@@ -9,10 +9,12 @@ import { createAccountSession } from "../../src/wayfarer/accounts";
 import { createCrossdeckRefitFixture, removeCrossdeckRefitFixture } from "./fixtures/crossdeck-refit";
 import { authenticateClosure, openClosureJournal, openClosureMap } from "./fixtures/landfall-closure";
 
+type CameraPose = "open" | "fist" | "empty" | "two";
+
 // Only the camera and model boundary is synthetic. Both pages use the app and the real Crossdeck service.
 async function simulateCamera(context: BrowserContext) {
   await context.addInitScript(() => {
-    let pose: "open" | "fist" | "empty" = "empty";
+    let pose: CameraPose = "empty";
     let inferenceDelayMs = 0;
     const captures: { at: number; age: number; pose: string; hands: number }[] = [];
     Object.defineProperty(window, "crossdeckReplayCaptures", { value: [captures] });
@@ -73,7 +75,12 @@ async function simulateCamera(context: BrowserContext) {
           ]),
         ];
         const deliver = () => {
-          const landmarks = capturedPose === "empty" ? [] : [hand];
+          const landmarks =
+            capturedPose === "empty"
+              ? []
+              : capturedPose === "two"
+                ? [hand, hand.map((point) => ({ ...point, x: point.x + 0.2 }))]
+                : [hand];
           if (captures.length < 400) {
             captures.push({
               at: capture,
@@ -169,6 +176,7 @@ async function replayCamera(context: BrowserContext, fixtureRoot: string) {
           drawing.fillRect(0, 0, 640, 480);
           if (pose === "fist") drawing.drawImage(fist, 150, 80, 322, 319);
           if (pose === "open") drawing.drawImage(open, 360, 0, 360, 382, 150, 0, 324, 344);
+          if (pose === "two") drawing.drawImage(open, 0, 40, 640, 340);
         };
         const timer = setInterval(paint, 42);
         paint();
@@ -178,7 +186,7 @@ async function replayCamera(context: BrowserContext, fixtureRoot: string) {
   });
 }
 
-async function setPose(page: Page, pose: "open" | "fist" | "empty") {
+async function setPose(page: Page, pose: CameraPose) {
   return page.evaluate((value) => {
     const changedAt = performance.now();
     window.dispatchEvent(new CustomEvent("synthetic-camera-pose", { detail: value }));
@@ -193,7 +201,7 @@ async function setInferenceDelay(page: Page, delayMs: number) {
   );
 }
 
-async function observePose(page: Page, pose: "open" | "fist" | "empty") {
+async function observePose(page: Page, pose: CameraPose) {
   const changedAt = await setPose(page, pose);
   await page.waitForFunction(
     ({ pose, changedAt }) => {
@@ -205,7 +213,7 @@ async function observePose(page: Page, pose: "open" | "fist" | "empty") {
         .at(-1)
         ?.filter(
           ({ at, age, pose: seen, hands }) =>
-            at >= changedAt && age <= 150 && seen === pose && hands === (pose === "empty" ? 0 : 1),
+            at >= changedAt && age <= 150 && seen === pose && hands === (pose === "empty" ? 0 : pose === "two" ? 2 : 1),
         );
       return frames && frames.length >= 4 && frames.at(-1)!.at - frames[0].at >= 260;
     },
@@ -311,6 +319,14 @@ for (const { name, reducedMotion, interruption, lostAcknowledgments, trackingLos
     name: "turning away from the selected Chart retires the pickup and requires a fresh grab",
     reducedMotion: "reduce",
     interruption: "selection-change",
+    lostAcknowledgments: 0,
+    trackingLoss: false,
+    haptics: null,
+  },
+  {
+    name: "two hands cancel a held Chart before a stale release can send it",
+    reducedMotion: "no-preference",
+    interruption: "multiple-hands",
     lostAcknowledgments: 0,
     trackingLoss: false,
     haptics: null,
@@ -431,7 +447,7 @@ for (const { name, reducedMotion, interruption, lostAcknowledgments, trackingLos
         await expect(readyToGrab).toBeVisible();
       }
       // Leave acquisition visible for a paced grab while reserving time for Chromium polling and the fist dwell.
-      if (replay && !trackingLoss) await desktop.waitForTimeout(1750);
+      if (replay && !trackingLoss && interruption !== "multiple-hands") await desktop.waitForTimeout(1750);
       await setPose(desktop, "fist");
       const held = desktop.getByText("Chart in hand.", { exact: false });
       await expect(held).toBeVisible();
@@ -533,6 +549,33 @@ for (const { name, reducedMotion, interruption, lostAcknowledgments, trackingLos
         const freshPickup = (await deck())?.gesture?.id;
         expect(freshPickup).toBeTruthy();
         expect(freshPickup).not.toBe(originalPickup);
+      }
+      if (interruption === "multiple-hands") {
+        const originalPickup = (await deck())?.gesture?.id;
+        expect(originalPickup).toBeTruthy();
+        await observePose(desktop, "two");
+        const ambiguityCue = desktop.getByText(
+          "More than one hand detected. Show one open hand to pick up the Chart again.",
+          { exact: true },
+        );
+        await expect(ambiguityCue).toBeInViewport({ ratio: 1 });
+        await expect(held).toBeHidden();
+        await expect.poll(async () => (await deck())?.gesture).toBeUndefined();
+        await observePose(phone, "open");
+        expect((await deck())?.handoffs).toEqual([]);
+        await expect(phone.locator("[data-crossdeck-companion]")).toHaveAttribute("data-companion-role", "JOURNAL");
+        await testInfo.attach("two-hands-chart-stayed-on-source", {
+          body: await desktop.screenshot(),
+          contentType: "image/png",
+        });
+
+        await setPose(phone, "fist");
+        await setPose(desktop, "open");
+        await expect(readyToGrab).toBeVisible();
+        await expect(ambiguityCue).toBeHidden();
+        await setPose(desktop, "fist");
+        await expect(held).toBeVisible();
+        expect((await deck())?.gesture?.id).not.toBe(originalPickup);
       }
       // Wait for the actual receiver reconciliation, even if a live notification was missed.
       await phone.waitForResponse(
