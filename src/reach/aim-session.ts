@@ -104,6 +104,14 @@ export class AimSession {
 
     if (this.transitionAt !== null && at - this.transitionAt > aimPolicy.maxTransitionMs) return this.cancel();
 
+    // A visible pointer can contradict the highlight until the closure locks it.
+    // Some valid pinches briefly obscure the pointing posture, leaving no estimate.
+    if (pinch < aimPolicy.openAt && !this.closure && this.highlight && pointer) {
+      const current = this.aimedTarget(pointer, uncertainty, targets);
+      if (current.ambiguous || !current.target || !same(this.highlight, current.target))
+        return { ...this.cancel(), ambiguous: current.ambiguous };
+    }
+
     if (pinch < aimPolicy.openAt && pinch > aimPolicy.closeAt) {
       if (
         this.closure ||
@@ -136,16 +144,10 @@ export class AimSession {
     }
 
     if (this.closure || this.transitionAt !== null) return this.cancel();
-    if (pinch < aimPolicy.openAt || !pointer || uncertainty > aimPolicy.maxUncertaintyPx) return this.cancel();
+    if (!pointer) return this.cancel();
 
-    const possible = targets.filter((t) => {
-      const snap = aimPolicy.maxSnapPx + (same(this.highlight, t) ? 2 : 0);
-      return eligible(t) && distance(pointer, t.rect) <= Math.max(snap, uncertainty);
-    });
-    if (possible.length > 1) return { ...this.cancel(), ambiguous: true };
-    const next = possible[0];
-    const retained = next && same(this.highlight, next);
-    if (!next || distance(pointer, next.rect) > aimPolicy.maxSnapPx + (retained ? 2 : 0)) return this.cancel();
+    const { target: next, ambiguous } = this.aimedTarget(pointer, uncertainty, targets);
+    if (!next) return { ...this.cancel(), ambiguous };
     if (!same(this.candidate, next)) {
       this.cancel();
       this.candidate = key(next);
@@ -155,5 +157,19 @@ export class AimSession {
     if (at - this.candidateAt >= aimPolicy.highlightMs) this.highlight = key(next);
     this.armed = this.highlight !== null && at - this.neutralAt >= aimPolicy.neutralMs;
     return { ...empty(), candidateId: next.id, highlightedId: this.highlight?.id ?? null };
+  }
+
+  private aimedTarget(pointer: Point, uncertainty: number, targets: readonly AimTarget[]) {
+    if (uncertainty > aimPolicy.maxUncertaintyPx) return { target: null, ambiguous: false };
+    const snapRadius = (target: AimTarget) => aimPolicy.maxSnapPx + (same(this.highlight, target) ? 2 : 0);
+    const possible = targets.filter(
+      (target) => eligible(target) && distance(pointer, target.rect) <= Math.max(snapRadius(target), uncertainty),
+    );
+    if (possible.length > 1) return { target: null, ambiguous: true };
+    const [target] = possible;
+    return {
+      target: target && distance(pointer, target.rect) <= snapRadius(target) ? target : null,
+      ambiguous: false,
+    };
   }
 }

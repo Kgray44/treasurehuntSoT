@@ -73,6 +73,27 @@ describe("Reach acquisition and selection", () => {
     expect(run.pinch().at(-1)?.selection).toBeNull();
   });
 
+  it.each([0.38, 0.16])("requires an unambiguous aim as closure begins (%s)", (pinch) => {
+    const neighbor = { ...target, id: "map", rect: { left: 120, top: 62, right: 176, bottom: 118 } };
+    const run = sequence([target, neighbor]);
+    run.neutral();
+    expect(run.frame({ pinch, pointer: { x: 124, y: 90 } })).toMatchObject({
+      ambiguous: true,
+      highlightedId: null,
+      selection: null,
+    });
+    expect(run.pinch().every(({ selection }) => selection === null)).toBe(true);
+  });
+
+  it("keeps the selected target locked after a valid closure begins", () => {
+    const neighbor = { ...target, id: "map", rect: { left: 160, top: 62, right: 216, bottom: 118 } };
+    const run = sequence([target, neighbor]);
+    run.neutral();
+    expect(run.frame({ pinch: 0.16 }).selection).toBeNull();
+    run.frame({ pinch: 0.16, pointer: { x: 188, y: 90 } });
+    expect(run.frame({ pinch: 0.16, pointer: { x: 188, y: 90 } }).selection?.id).toBe("chart");
+  });
+
   it("abstains on overlap and includes at most a small bounded snap region", () => {
     const run = sequence([target, { ...target, id: "map" }]);
     run.neutral();
