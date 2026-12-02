@@ -126,16 +126,19 @@ for (const viewport of [
           timeout: 15000,
         });
         const devices = page.getByRole("region", { name: "Connected devices", exact: true });
-        const display = page.locator("main.page-shell").filter({ has: heading("Crew display") });
+        const display = page.getByRole("main").filter({ has: heading("Crew display") });
         // An incoming bookmarked display has no tab-owned surface yet. Exercise
         // its real fallback and ordinary Manage return before registering here.
         await measure(
           "Incoming disconnected Crew display fallback",
           () => page.goto(`/devices/display?voyage=${encodeURIComponent(fixture.voyageId)}`),
-          () => expect(display.getByRole("alert")).toHaveText("Connect this device as a crew display first."),
+          async () => {
+            await expect(display.getByRole("status")).toHaveText("Display disconnected");
+            await expect(display.getByRole("heading", { name: "Reconnect this display" })).toBeVisible();
+          },
         );
         await expect(page.getByRole("region", { name: "Send to your devices", exact: true })).toHaveCount(0);
-        await capture("disconnected-display", display.getByRole("alert"));
+        await capture("disconnected-display", display.getByRole("heading", { name: "Reconnect this display" }));
         await measure(
           "Disconnected display Manage return",
           () => page.getByRole("link", { name: "Manage this display", exact: true }).click(),
@@ -171,13 +174,15 @@ for (const viewport of [
           "Open actual connected empty Crew display",
           () => row.getByRole("link", { name: "Open on this device", exact: true }).click(),
           async () => {
-            await expect(heading("Crew display")).toBeVisible();
+            await expect(display.getByRole("status")).toHaveText("Connected · read-only crew view");
             await expect(page.getByRole("region", { name: "Send to your devices", exact: true })).toBeVisible();
           },
         );
         await expect(display.getByRole("alert")).toHaveCount(0);
         await expect(page.getByRole("article", { name: "Shared crew view", exact: true })).toHaveCount(0);
-        await expect(page.getByRole("main")).toContainText("Only views explicitly shared with your crew appear here.");
+        await expect(display.getByRole("region", { name: "Crew presentation" })).toContainText(
+          "Only views deliberately shared with the crew appear here. Personal notes stay private.",
+        );
         await capture("connected-empty-display", heading("Crew display"));
         await measure(
           "Manage the same Crew display",

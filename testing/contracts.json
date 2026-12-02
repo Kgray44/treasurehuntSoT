@@ -14054,7 +14054,7 @@
                 "action": "assert",
                 "role": "main",
                 "name": "",
-                "text": "Connect this device as a crew display first.",
+                "text": "Connect this device as a crew display from your Chronicle to receive a shared view.",
                 "path": "/devices/display",
                 "state": "DISPLAY_DISCONNECTED",
                 "meaning": "The ordinary signed-in tab has no owned Crew-display surface, so its real connection prerequisite remains visible."
@@ -14112,7 +14112,7 @@
                 "action": "assert",
                 "role": "main",
                 "name": "",
-                "text": "Connect this device as a crew display first.",
+                "text": "Connect this device as a crew display from your Chronicle to receive a shared view.",
                 "path": "/devices/display",
                 "state": "DISPLAY_DISCONNECTED",
                 "meaning": "The ordinary signed-in tab has no owned Crew-display surface, so its real connection prerequisite remains visible."
