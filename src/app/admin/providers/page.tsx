@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { admiraltyPageOperator } from "@/admiralty/page-authorization";
 import { getProviderOverview } from "@/admiralty/ports/operations-admin-read";
 import {
@@ -18,6 +19,7 @@ export default async function ProvidersPage() {
       title="Providers"
       description="Readiness, configuration, health, freshness, and safe owner action are separate facts. Credentials are never rendered."
     >
+      <Link href="/admin/providers/watchglass">Watchglass registry</Link>
       {result.data?.length ? (
         <div className="chartroom-cards chartroom-cards--providers">
           {result.data.map((provider) => (

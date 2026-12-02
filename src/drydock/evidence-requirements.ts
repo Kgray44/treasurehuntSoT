@@ -69,7 +69,7 @@ export function deriveDrydockEvidenceRequirements(
         "Project Landfall authoritative field-evidence reference",
       ),
     );
-  if (modes.has("visionObject"))
+  if (modes.has("visionObject") || modes.has("watchglass"))
     requirements.push(
       external(
         "DD-R-WATCHGLASS-EXTERNAL",

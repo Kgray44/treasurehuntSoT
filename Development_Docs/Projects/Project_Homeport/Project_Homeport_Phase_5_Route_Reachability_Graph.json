@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "project": "Project Homeport",
   "phase": 5,
-  "implementationSourceSha": "7050cd38047f47af9d43b5aa487d1b8a2f487b51",
+  "implementationSourceSha": "7ab7f30bbca210e0ea14153d8fcc1c189d780293",
   "implementationStatus": "IMPLEMENTED_PENDING_BROWSER_VALIDATION",
   "generatedAt": "2026-08-03T18:00:00.000Z",
   "rootRouteId": "route-page-root",
@@ -1351,6 +1351,7 @@
         "route-page-studio-tales-taleid-settings",
         "route-page-studio-tales-taleid-trials",
         "route-page-studio-tales-taleid-versions",
+        "route-page-studio-vision-waypoints",
         "route-page-tales"
       ],
       "shortestPaths": [
@@ -1850,6 +1851,11 @@
           "edgeIds": ["edge-workspace-creator", "edge-studio-tale", "edge-studio-versions"]
         },
         {
+          "targetRouteId": "route-page-studio-vision-waypoints",
+          "routeIds": ["route-page-root", "route-page-studio-library", "route-page-studio-vision-waypoints"],
+          "edgeIds": ["edge-workspace-creator", "edge-watchglass-library"]
+        },
+        {
           "targetRouteId": "route-page-tales",
           "routeIds": ["route-page-root", "route-page-tales"],
           "edgeIds": ["edge-global-explore"]
@@ -1945,6 +1951,7 @@
         "route-page-studio-tales-taleid-settings",
         "route-page-studio-tales-taleid-trials",
         "route-page-studio-tales-taleid-versions",
+        "route-page-studio-vision-waypoints",
         "route-page-tales"
       ],
       "shortestPaths": [
@@ -2540,6 +2547,11 @@
             "route-page-studio-tales-taleid-versions"
           ],
           "edgeIds": ["edge-workspace-creator", "edge-studio-tale", "edge-studio-versions"]
+        },
+        {
+          "targetRouteId": "route-page-studio-vision-waypoints",
+          "routeIds": ["route-page-root", "route-page-studio-library", "route-page-studio-vision-waypoints"],
+          "edgeIds": ["edge-workspace-creator", "edge-watchglass-library"]
         },
         {
           "targetRouteId": "route-page-tales",
@@ -3309,14 +3321,14 @@
       ]
     }
   ],
-  "nodeRegistryDigest": "051370d7604fda1ac4eef5b48575297505aa1b6fe2194fe99b869ac192e9a2b2",
-  "edgeRegistryDigest": "42fa7c1074e3afc21757f7d4aa635fee709a8f5d0863c2c0147465370b14c342",
+  "nodeRegistryDigest": "0156d243882a05d8cb54c1d5dec1d35fbb383b3dfbfc56ba55f7c1bd157b15c2",
+  "edgeRegistryDigest": "376f6846cd2f6cad166de8884c5ae634fc86ff905e3fc49e5f25e8646b1aa014",
   "summary": {
-    "discoveredPageSources": 128,
-    "discoveredServiceSources": 327,
-    "nodeCount": 128,
-    "edgeCount": 239,
-    "ordinaryRouteCount": 54,
+    "discoveredPageSources": 130,
+    "discoveredServiceSources": 328,
+    "nodeCount": 130,
+    "edgeCount": 243,
+    "ordinaryRouteCount": 55,
     "contextualRouteCount": 32,
     "tokenizedRouteCount": 8,
     "compatibilityRouteCount": 12,

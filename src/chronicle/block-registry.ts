@@ -917,6 +917,7 @@ export function providerForBlock(
       "timer",
       "visionLocation",
       "visionObject",
+      "watchglass",
       "externalWebhook",
     ].includes(configured)
   )

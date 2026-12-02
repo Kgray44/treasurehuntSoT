@@ -229,6 +229,8 @@ model GameMasterUser {
 }
 
 model UserAccount {
+  watchglassWaypoints WatchglassWaypoint[]
+  watchglassAttempts WatchglassAttempt[]
   musterMessages VoyageCrewMessage[]
   id                       String                       @id @default(cuid())
   status                   String                       @default("PENDING_VERIFICATION")
@@ -1072,6 +1074,7 @@ model LoginAttempt {
 // continue to power the existing Forever Treasure experience while authored tales
 // use an immutable publish-and-session model.
 model Chronicle {
+  watchglassBindings WatchglassBinding[]
   id                       String                       @id @default(cuid())
   slug                     String                       @unique
   title                    String
@@ -4437,4 +4440,119 @@ model CrossdeckPairingChallenge {
   source        CrossdeckSurfaceSession @relation(fields: [sourceId], references: [id], onDelete: Cascade)
 
   @@index([sourceId, expiresAt])
+}
+
+model WatchglassWaypoint {
+  id             String @id @default(cuid())
+  ownerAccountId String
+  name           String
+  createdAt      DateTime @default(now())
+  archivedAt     DateTime?
+  owner          UserAccount @relation(fields: [ownerAccountId], references: [id], onDelete: Cascade)
+  versions       WatchglassWaypointVersion[]
+  @@index([ownerAccountId, createdAt])
+}
+
+model WatchglassWaypointVersion {
+  id            String @id @default(cuid())
+  waypointId    String
+  version       Int
+  type          String
+  definition    Json
+  digest        String
+  createdAt     DateTime @default(now())
+  waypoint      WatchglassWaypoint @relation(fields: [waypointId], references: [id], onDelete: Cascade)
+  evidenceSets  WatchglassEvidenceSet[]
+  builds        WatchglassBuild[]
+  packages      WatchglassPackage[]
+  @@unique([waypointId, version])
+}
+
+model WatchglassEvidenceSet {
+  id          String @id @default(cuid())
+  versionId   String
+  revision    Int
+  digest      String
+  document    Json
+  version     WatchglassWaypointVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  @@unique([versionId, revision])
+}
+
+model WatchglassBuild {
+  id          String @id @default(cuid())
+  versionId   String
+  inputDigest String
+  input       Json
+  state       String
+  version     WatchglassWaypointVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  @@unique([versionId, inputDigest])
+}
+
+model WatchglassPackage {
+  id            String @id @default(cuid())
+  versionId     String
+  digest        String @unique
+  inputDigest   String
+  manifest      Json
+  signature     Json
+  state         String
+  compatibility String
+  storageRef    String?
+  version       WatchglassWaypointVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  certifications WatchglassCertification[]
+  bindings      WatchglassBinding[]
+  @@unique([id, versionId, digest])
+  @@index([versionId, inputDigest])
+}
+
+model WatchglassCertification {
+  id        String @id @default(cuid())
+  packageId String
+  revision  Int
+  state     String
+  document  Json
+  package   WatchglassPackage @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  @@unique([packageId, revision])
+}
+
+model WatchglassBinding {
+  id            String @id @default(cuid())
+  chronicleId   String
+  checkpointId  String
+  versionId     String
+  packageId     String
+  packageDigest String
+  document      Json
+  chronicle     Chronicle @relation(fields: [chronicleId], references: [id], onDelete: Cascade)
+  package       WatchglassPackage @relation(fields: [packageId, versionId, packageDigest], references: [id, versionId, digest], onDelete: Cascade)
+  attempts      WatchglassAttempt[]
+  @@index([chronicleId, checkpointId])
+}
+
+model WatchglassAttempt {
+  id             String @id @default(cuid())
+  bindingId      String
+  actorAccountId String
+  startedAt      DateTime
+  deadlineAt     DateTime
+  document       Json
+  binding        WatchglassBinding @relation(fields: [bindingId], references: [id], onDelete: Cascade)
+  actor          UserAccount @relation(fields: [actorAccountId], references: [id], onDelete: Cascade)
+  receipts       WatchglassReceipt[]
+  @@index([bindingId, startedAt])
+  @@index([actorAccountId])
+}
+
+model WatchglassReceipt {
+  id                     String @id @default(cuid())
+  attemptId              String
+  sequence               Int
+  correctionOfReceiptId  String? @unique
+  outcome                String
+  createdAt              DateTime
+  document               Json
+  attempt                WatchglassAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  correctionOf           WatchglassReceipt? @relation("WatchglassReceiptCorrection", fields: [correctionOfReceiptId], references: [id], onDelete: NoAction)
+  correctedBy            WatchglassReceipt? @relation("WatchglassReceiptCorrection")
+  @@unique([attemptId, sequence])
 }
