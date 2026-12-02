@@ -881,4 +881,6 @@ An independent review found the reopen link readable and fully visible at both c
 
 The standalone iOS simulator suite recorded 40 passing XCTest cases, one skip and successful cleanup. Its independent camera-free Lens probe timed out before it saw a product route. [Hosted run](https://github.com/Kgray44/treasurehuntSoT/actions/runs/46822830681).
 
+The focused iOS primary-phone simulator lab ran the native denied-permission and mid-route revocation cases on `fc64936fec2b197bd807b9d42b9c341296840ab4`. Both passed with zero progression events and verified simulator and loopback-server cleanup. The hosted transport branch was retired after the artifacts were checked. [Hosted run](https://github.com/Kgray44/treasurehuntSoT/actions/runs/46831085195), [denial receipt](evidence/20261202-pr709-continuation/ios-permission-denied-native.json), and [revocation receipt](evidence/20261202-pr709-continuation/ios-permission-revoked-mid-route.json).
+
 Phase 4 closure requires the complete source-bound experience review, ordinary protected Sounding Line V3 verification and controlled D4 hardware evidence for the core iOS and Android providers. Signed distribution and owner acceptance remain unverified.

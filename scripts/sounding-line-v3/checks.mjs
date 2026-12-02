@@ -72,7 +72,43 @@ export function snapshotReader(tree) {
   };
 }
 
+function hydrateDiffBlobs(entries) {
+  const objectIds = new Set();
+  for (const { previousMode, previousObject, mode, object } of entries) {
+    if (previousMode.startsWith("100") || previousMode === "120000") objectIds.add(previousObject);
+    if (mode.startsWith("100") || mode === "120000") objectIds.add(object);
+  }
+  if (!objectIds.size) return;
+  const missing = git(["cat-file", "--batch-check"], {
+    input: [...objectIds].join("\n") + "\n",
+    env: { ...process.env, GIT_NO_LAZY_FETCH: "1" },
+  })
+    .split("\n")
+    .filter((line) => line.endsWith(" missing"))
+    .map((line) => line.split(" ", 1)[0]);
+  if (!missing.length) return;
+  console.log(`Hydrating ${missing.length} diff blobs from the exact candidate and base.`);
+  for (let index = 0; index < missing.length; index += 256) {
+    git(
+      [
+        "-c",
+        "fetch.negotiationAlgorithm=noop",
+        "fetch",
+        "--no-tags",
+        "--no-write-fetch-head",
+        "--recurse-submodules=no",
+        "--filter=blob:none",
+        "--stdin",
+        "origin",
+      ],
+      { input: missing.slice(index, index + 256).join("\n") + "\n" },
+    );
+  }
+}
+
 function checkDiff({ base, tree, entries, read }) {
+  // Hosted sparse checkouts would otherwise request omitted evidence blobs one at a time.
+  if (process.env.GITHUB_ACTIONS === "true") hydrateDiffBlobs(entries);
   for (const { file, status, mode } of entries) {
     if (status === "D") continue;
     if (forbidden.test(file)) throw new Error("Protected-content path in the diff.");
