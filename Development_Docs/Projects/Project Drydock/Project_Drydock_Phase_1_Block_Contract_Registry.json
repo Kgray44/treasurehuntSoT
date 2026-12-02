@@ -1163,6 +1163,54 @@
         "prose": "PRESERVE_EXACTLY"
       },
       "compatibility": {
+        "duplicatedTargetFields": ["nextBlockId"],
+        "legacyCompletionField": "configuration.completionMode",
+        "legacyConfigurationVersion": 2
+      },
+      "connectionPolicy": {
+        "allowedTypes": ["SUCCESS", "CHOICE", "FAILURE"],
+        "canonicalAuthority": "BLOCK_CONNECTION",
+        "legacyMirrors": ["nextBlockId"],
+        "maximum": 3,
+        "minimum": 3,
+        "terminal": false
+      },
+      "currentVersion": 2,
+      "defaultCompletion": { "mode": "playerConfirmation" },
+      "defaultConfiguration": {
+        "fallbackLabel": "Take another route",
+        "participation": "VOYAGE_PLAYER",
+        "prompt": "Arrange the signals to send a message.",
+        "slots": 2,
+        "solutions": [
+          { "outcome": "SUCCESS", "sequence": ["moon", "sun"] },
+          { "outcome": "CHOICE", "sequence": ["star", "moon"] }
+        ],
+        "tiles": [
+          { "id": "moon", "label": "Moon" },
+          { "id": "sun", "label": "Sun" },
+          { "id": "star", "label": "Star" }
+        ],
+        "version": 1
+      },
+      "defaultPresentation": {},
+      "migrations": [],
+      "minimumReaderVersion": 2,
+      "providerContract": "CONFIGURED_COMPLETION",
+      "type": "sequencePuzzle",
+      "variableReads": [],
+      "variableWrites": []
+    },
+    {
+      "accessibilityRules": [],
+      "assetRequirements": [],
+      "canonicalization": {
+        "arrayOrder": "PRESERVE",
+        "finiteNumbersOnly": true,
+        "objectKeys": "LEXICOGRAPHIC",
+        "prose": "PRESERVE_EXACTLY"
+      },
+      "compatibility": {
         "duplicatedTargetFields": ["configuration.choices[].targetBlockId", "nextBlockId"],
         "legacyCompletionField": "configuration.completionMode",
         "legacyConfigurationVersion": 1

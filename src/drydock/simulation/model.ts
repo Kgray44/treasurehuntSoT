@@ -19,6 +19,7 @@ export type DrydockScenarioEnvironment = Readonly<{
 export type DrydockScenarioInput =
   | Readonly<{ kind: "CONTINUE" }>
   | Readonly<{ kind: "CHOICE"; targetBlockId: string }>
+  | Readonly<{ kind: "PUZZLE"; intent: import("@/chronicle/sequence-puzzle").SequencePuzzleIntent }>
   | Readonly<{ kind: "TEXT_ANSWER"; outcome: "MATCH" | "NO_MATCH" | "EXHAUSTED" }>
   | Readonly<{ kind: "CAPTAIN"; outcome: "APPROVE" | "REJECT" | "OVERRIDE" }>
   | Readonly<{

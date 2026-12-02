@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { canonicalAccountForLegacyActor } from "@/wayfarer/accounts";
 import { publishTaleSessionEvent } from "@/lib/events";
 import { providerForBlock } from "@/chronicle/block-registry";
+import { sequencePuzzleIntentSchema, sequencePuzzleTarget } from "@/chronicle/sequence-puzzle";
 import { snapshotFromStudio, parsePublishedSnapshot } from "@/chronicle/publishing";
 import { enabledSnapshotBlocks, planCanonicalCompletion } from "@/chronicle/runtime-semantics";
 import { getStudioTale } from "@/chronicle/studio-service";
@@ -1065,10 +1066,12 @@ export async function interactWithTaleSession(
   sessionId: string,
   token: string | undefined,
   input: {
-    action: "continue" | "confirm" | "answer" | "choice" | "timer";
+    action: "continue" | "confirm" | "answer" | "choice" | "timer" | "puzzle";
     idempotencyKey: string;
     answer?: string;
     targetBlockId?: string;
+    puzzleBlockId?: string;
+    puzzleIntent?: unknown;
   },
   authorizedPlayer = false,
 ) {
@@ -1090,7 +1093,20 @@ export async function interactWithTaleSession(
     where: { sessionId, blockId: block.id, status: "PENDING" },
     orderBy: { requestedAt: "desc" },
   });
-  if (input.action === "answer") {
+  let selectedTarget = input.targetBlockId;
+  if (block.blockType === "sequencePuzzle") {
+    if (input.action !== "puzzle" || input.puzzleBlockId !== block.id)
+      throw new Error("This Passage requires its own puzzle response.");
+    if (!sequencePuzzleIntentSchema.safeParse(input.puzzleIntent).success)
+      throw new Error("The puzzle response is incomplete.");
+    const target = sequencePuzzleTarget(block, input.puzzleIntent);
+    if (target === undefined) throw new Error("This puzzle is unavailable. Contact your Captain.");
+    if (!target)
+      return { accepted: false, state: await getTaleSessionState(sessionId, token, false, authorizedPlayer) };
+    selectedTarget = target;
+  } else if (input.action === "puzzle") {
+    throw new Error("The current Passage does not accept a puzzle response.");
+  } else if (input.action === "answer") {
     if (!request || request.providerType !== "textAnswer") throw new Error("This block is not awaiting a text answer.");
     const config = parseJsonObject(request.configurationSnapshot);
     const answer = normalized(input.answer ?? "", config);
@@ -1175,7 +1191,7 @@ export async function interactWithTaleSession(
         verificationRequestId: request.id,
         correlationId: input.idempotencyKey,
       });
-    return completeBlock(tx, current, snapshot, block, "player", null, input.idempotencyKey, input.targetBlockId);
+    return completeBlock(tx, current, snapshot, block, "player", null, input.idempotencyKey, selectedTarget);
   });
   emit(sessionId, event);
   return { accepted: true, state: await getTaleSessionState(sessionId, token, false, authorizedPlayer) };

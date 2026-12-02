@@ -1,0 +1,221 @@
+{
+  "version": 1,
+  "baseSha": "e5d583d600ad82e1a81c7067c77c48b66aaea3c5",
+  "candidateSha": "50b021416bf1f8554095e046337fb3027d95e5c1",
+  "sourceDigest": "784642daafe9bdfd88e72108d1fc33ecddb96cd184233f553e281e23329cc517",
+  "contractDigest": "5dc9a507311cbc8663e289f68e877bdb5288d847a99dc4d9524c68e375537206",
+  "ownerAcceptance": "NOT_CLAIMED",
+  "contractId": "chronicle.sc04.sequence-puzzle",
+  "references": [
+    {
+      "family": "Gateway / public entry",
+      "path": "Development_Docs/Projects/Project_Homeport/evidence/phase6/HP-P6-EV-002-root-modern-mobile.png",
+      "sourceSha": "e02ee0dae0469a2ba573beaf409c0b34e8668d09",
+      "maturity": "ACCEPTED_HOMEPORT_VISUAL_REFERENCE",
+      "reason": "Use the accepted clear action hierarchy and reading order on mobile.",
+      "preserve": "Readable controls, visible focus and contextual navigation at phone widths."
+    }
+  ],
+  "verification": {
+    "test": "tests/e2e/chronicle-sequence-puzzle.spec.ts",
+    "status": "PASS",
+    "passed": 1,
+    "elapsedSeconds": 11.9,
+    "authority": "Sounding Line V3 task-owned production runtime",
+    "checks": [
+      "saved and reopened draft",
+      "Creator device preview",
+      "keyboard rejection and recovery",
+      "phone touch input",
+      "three canonical destinations",
+      "phone actions in viewport",
+      "player-safe projection",
+      "keyboard focus handoff after placing a tile and rejecting an order",
+      "Tab and Enter throughout the Creator preview retry",
+      "Escape and opener focus restoration"
+    ]
+  },
+  "artifacts": [
+    {
+      "id": "creator-mobile-preview",
+      "path": "Development_Docs/Testing/Product_Experience/evidence/sc04-p1/creator-mobile-preview.png",
+      "bytes": 81726,
+      "sha256": "ae339b50f3116e11196ceb113b87575d15bde3fa7ffbab26e03f3aca4c446ced",
+      "source": "50b021416bf1f8554095e046337fb3027d95e5c1"
+    },
+    {
+      "id": "creator-saved-puzzle",
+      "path": "Development_Docs/Testing/Product_Experience/evidence/sc04-p1/creator-saved-puzzle.png",
+      "bytes": 263809,
+      "sha256": "10e4155c47c65d2d6b8361deba42ffbbd553a84aa59dc59880a303ddd36c4369",
+      "source": "50b021416bf1f8554095e046337fb3027d95e5c1"
+    },
+    {
+      "id": "initial-keyboard-after-placement",
+      "path": "Development_Docs/Testing/Product_Experience/evidence/sc04-p1/initial-keyboard-after-placement.png",
+      "bytes": 141698,
+      "sha256": "612275a3857566afefdd84ff5053ded736a4adb34d7d0cbf08253b5c37e7bf90",
+      "source": "02b77dba53db0f02b0e7dd732dec65330e22af41"
+    },
+    {
+      "id": "initial-keyboard-after-removal",
+      "path": "Development_Docs/Testing/Product_Experience/evidence/sc04-p1/initial-keyboard-after-removal.png",
+      "bytes": 139954,
+      "sha256": "3d26e5d85698266f28bbdef84593a9bd0ad81211e965a4462445631b4429e8c5",
+      "source": "63fe798edb7bd529628c2cfdeb924f832887f477"
+    },
+    {
+      "id": "initial-player-desktop-retry",
+      "path": "Development_Docs/Testing/Product_Experience/evidence/sc04-p1/initial-player-desktop-retry.png",
+      "bytes": 273298,
+      "sha256": "4741e0cbe915b4432a1a04600601e0a0de129760a850cf2dc117adf28ec72606",
+      "source": "664d8e3e84dae8ad3c8696b3e2d0e33c6b1d12d4"
+    },
+    {
+      "id": "initial-player-phone-order",
+      "path": "Development_Docs/Testing/Product_Experience/evidence/sc04-p1/initial-player-phone-order.png",
+      "bytes": 757198,
+      "sha256": "db217be163c19bf3329fbfdac5050a63b1dcd77ca2683a82e0f78e667796f0c3",
+      "source": "664d8e3e84dae8ad3c8696b3e2d0e33c6b1d12d4"
+    },
+    {
+      "id": "player-desktop-retry",
+      "path": "Development_Docs/Testing/Product_Experience/evidence/sc04-p1/player-desktop-retry.png",
+      "bytes": 280048,
+      "sha256": "435199eee493f0996914311aed9e80543d78c89fc0221045b1873a616c6855ae",
+      "source": "50b021416bf1f8554095e046337fb3027d95e5c1"
+    },
+    {
+      "id": "player-phone-alternate",
+      "path": "Development_Docs/Testing/Product_Experience/evidence/sc04-p1/player-phone-alternate.png",
+      "bytes": 884401,
+      "sha256": "874e15c775365cca5914714a002cc79a249953ae9f342bf9f0cf992f3902ee5f",
+      "source": "50b021416bf1f8554095e046337fb3027d95e5c1"
+    },
+    {
+      "id": "player-phone-order",
+      "path": "Development_Docs/Testing/Product_Experience/evidence/sc04-p1/player-phone-order.png",
+      "bytes": 692174,
+      "sha256": "60fd20dab23a557bf4c580927c12ca04731c32923132020a0e29069498faa1e8",
+      "source": "50b021416bf1f8554095e046337fb3027d95e5c1"
+    }
+  ],
+  "reviews": [
+    {
+      "contractId": "chronicle.sc04.sequence-puzzle",
+      "status": "ACCEPTED",
+      "independence": "SEPARATE_CONTEXT",
+      "sourceInspectionOrder": "EXPERIENCE_BEFORE_SOURCE",
+      "builderContext": "01a2352b-cb67-7271-a515-32acfd13206f",
+      "reviewerContext": "/root/experience_review",
+      "dimensions": {
+        "composition": {
+          "observation": "The puzzle is a coherent parchment card on phone and recedes after the alternate transition.",
+          "evidenceIds": ["player-phone-order", "player-phone-alternate"]
+        },
+        "hierarchy": {
+          "observation": "The objective leads to the tile order, with gold submission above the secondary outlined route in emphasis.",
+          "evidenceIds": ["player-phone-order"]
+        },
+        "typography": {
+          "observation": "Instructions and recovery feedback are readable in sentence case, and the alternate page preserves the Journal title style.",
+          "evidenceIds": ["player-desktop-retry", "player-phone-alternate"]
+        },
+        "spacing": {
+          "observation": "The tile groups have defined spacing and both phone actions have complete borders and clearance below.",
+          "evidenceIds": ["player-phone-order"]
+        },
+        "controls": {
+          "observation": "Both actions fit in the phone capture. Browser coverage requires at least 95 percent intersection and exercises Enter and touch.",
+          "evidenceIds": ["player-phone-order", "player-desktop-retry"]
+        },
+        "contrast": {
+          "observation": "Placed tiles have dark ink and borders on off-white and remain distinct from the muted tile bank.",
+          "evidenceIds": ["player-phone-order", "player-desktop-retry"]
+        },
+        "consistency": {
+          "observation": "The authored words and controls carry through Studio dark brass and Player parchment views.",
+          "evidenceIds": ["creator-mobile-preview", "player-phone-order"]
+        },
+        "states": {
+          "observation": "Saved, full, rejected and alternate states are visually distinct.",
+          "evidenceIds": [
+            "creator-saved-puzzle",
+            "player-phone-order",
+            "player-desktop-retry",
+            "player-phone-alternate"
+          ]
+        },
+        "responsive": {
+          "observation": "The constrained Studio preview fits and the actual emulated phone Journal shows both actions after the last tile.",
+          "evidenceIds": ["creator-mobile-preview", "player-phone-order"]
+        },
+        "keyboard": {
+          "observation": "Ordinary Tab and Enter remove both placed tiles and submit the alternate order. The Player retry also follows the remaining tile back to the tile bank.",
+          "evidenceIds": ["creator-mobile-preview", "player-desktop-retry"]
+        },
+        "focus": {
+          "observation": "The first removable Sun receives a distinct dark focus ring. Focus stays on the remaining placed tile after removal, cycles within the Creator preview and returns to the opener after Escape.",
+          "evidenceIds": ["player-desktop-retry", "creator-mobile-preview"]
+        },
+        "feedback": {
+          "observation": "Wrong-order copy describes how to retry. The visible alternate heading also becomes the current objective.",
+          "evidenceIds": ["player-desktop-retry", "player-phone-alternate"]
+        },
+        "motion": {
+          "observation": "The reduced-motion Journal reaches its readable fallback. Static images establish the resting state.",
+          "evidenceIds": ["player-phone-order", "player-desktop-retry"]
+        },
+        "continuity": {
+          "observation": "The browser proof reloads the saved draft, opens the same prompt in the Player preview and advances to the authored destination.",
+          "evidenceIds": ["creator-saved-puzzle", "creator-mobile-preview", "player-phone-alternate"]
+        },
+        "complexity": {
+          "observation": "Short instructions and placed counts explain the task. The saved Studio still frames the selected Passage before the lower inspector fields.",
+          "evidenceIds": ["creator-saved-puzzle", "player-phone-order"]
+        },
+        "role-outcomes": {
+          "observation": "The browser journey persists the Creator draft and exercises three real Preview Voyage branches. The alternate is visible in the Journal and objective.",
+          "evidenceIds": ["creator-saved-puzzle", "player-phone-alternate"]
+        },
+        "fallbacks": {
+          "observation": "The phone makes the alternate-route action readable; the touch-emulated browser test reaches the shore destination.",
+          "evidenceIds": ["player-phone-order"]
+        }
+      },
+      "findings": [
+        {
+          "id": "SC04-P1-01",
+          "classification": "B1",
+          "contractId": "chronicle.sc04.sequence-puzzle",
+          "disposition": "RESOLVED",
+          "observation": "The original phone objective tray clipped both actions after the final tile.",
+          "evidenceIds": ["initial-player-phone-order"],
+          "repairEvidenceIds": ["player-phone-order"],
+          "resolution": "The puzzle uses a taller bounded phone tray. Both visible actions and the instruction now fit at the tested phone size."
+        },
+        {
+          "id": "SC04-P1-02",
+          "classification": "B1",
+          "contractId": "chronicle.sc04.sequence-puzzle",
+          "disposition": "RESOLVED",
+          "observation": "Original removable tiles used pale text and outlines against parchment.",
+          "evidenceIds": ["initial-player-phone-order", "initial-player-desktop-retry"],
+          "repairEvidenceIds": ["player-phone-order", "player-desktop-retry"],
+          "resolution": "Removable tiles have a dark outline and label on an off-white surface, distinct from unavailable tiles."
+        },
+        {
+          "id": "SC04-P1-03",
+          "classification": "B1",
+          "contractId": "chronicle.sc04.sequence-puzzle",
+          "disposition": "RESOLVED",
+          "observation": "The declarative keyboard run lost reachability after the selected tile became disabled.",
+          "evidenceIds": ["initial-keyboard-after-placement", "initial-keyboard-after-removal"],
+          "repairEvidenceIds": ["player-desktop-retry", "creator-mobile-preview"],
+          "resolution": "Move focus to the next available tile, Submit or the first removable tile at the corresponding transition. Keep focus on the remaining placed tile when removing an item, inside the puzzle preview while open, and return it to the opener when closing. Verified through actual Tab and Enter in the preview and Journal."
+        }
+      ],
+      "packetDigest": "05737562cb161374a8deaeafa70469079470b30011d74d503b86cfaa989dd6ee"
+    }
+  ]
+}
