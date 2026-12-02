@@ -369,6 +369,9 @@ function CrossdeckDisplayPresentation({
               object={null}
               context={{}}
               resume={resume}
+              onConnectionChange={(next) => {
+                if (next === "revoked" && surfaceId) connection.endParticipation(surfaceId);
+              }}
             />
           </div>
           <footer className={styles.footer}>

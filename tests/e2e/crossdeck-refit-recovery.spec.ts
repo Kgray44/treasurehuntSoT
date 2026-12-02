@@ -393,13 +393,30 @@ test("recover pairing and transfers while preserving shared-screen privacy", asy
     await capture(p, "10-authorized-personal-return");
     passed.push("The explicit return control changes the canonical own role before personal passages reappear");
 
+    const participationUrl = `${baseURL}/api/crossdeck?voyage=${encodeURIComponent(voyage.id)}`;
+    const lastAuthorized = await phone.request.get(participationUrl);
+    expect(lastAuthorized.ok()).toBe(true);
+    const heldParticipation = await lastAuthorized.json();
+    await p.route("**/api/crossdeck?**", (route) =>
+      route.request().method() === "GET" ? route.fulfill({ json: heldParticipation }) : route.continue(),
+    );
+    await p.route("**/api/crossdeck", (route) =>
+      route.request().method() === "POST" && route.request().postDataJSON()?.action === "heartbeat"
+        ? route.fulfill({ json: {} })
+        : route.continue(),
+    );
+    const syncDenied = p.waitForResponse(
+      (response) => response.url().includes("/api/crossdeck/sync?") && response.status() === 403,
+    );
     const revokedAt = Date.now();
     await db.crossdeckSurfaceSession.update({
       where: { id: receiver.id },
       data: { revokedAt: new Date(), lifecycle: "REVOKED" },
     });
     faultInjection.push("DB revoked the exact test-owned phone surface while its personal Journal was visible");
-    // Observe the canonical participation refresh within the same bounded UI assertion window, without a reload.
+    faultInjection.push("Held the slower participation feed at its last authorized response");
+    await syncDenied;
+    // The authoritative sync refusal must clear the view independently of the stale participation feed.
     await expect(p.getByRole("heading", { name: "Reconnect this device", exact: true })).toBeVisible({
       timeout: 15_000,
     });
@@ -408,7 +425,7 @@ test("recover pairing and transfers while preserving shared-screen privacy", asy
     await expect(p.locator("[data-crossdeck-companion]")).toHaveCount(0);
     outcomes.REVOKED_PRIVATE_VIEW_CLEARED = true;
     await capture(p, "11-current-surface-revoked");
-    passed.push("A current surface revocation clears visible private content on the canonical participation refresh");
+    passed.push("A sync refusal clears private content even while the participation feed is stale");
     expect((await db.taleSession.findUniqueOrThrow({ where: { id: voyage.id } })).currentSequence).toBe(
       before.sequence,
     );

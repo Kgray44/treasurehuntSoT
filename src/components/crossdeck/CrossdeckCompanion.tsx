@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { MotionMode } from "@/animation/core/animation-types";
 import type { PlayerJournalBlock } from "@/chronicle/journal-contract";
 import { deviceMatchCode, experienceProfiles, roleNames } from "@/crossdeck/experiences";
@@ -81,6 +81,15 @@ export function CrossdeckCompanion({
   const [morePurposesOpen, setMorePurposesOpen] = useState(false);
   const [lensPresented, setLensPresented] = useState(false);
   const [syncConnection, setSyncConnection] = useState<CrossdeckSyncConnection>("connecting");
+  const { endParticipation } = connection;
+  const surfaceId = connection.here?.surfaceId;
+  const syncConnectionChanged = useCallback(
+    (next: CrossdeckSyncConnection) => {
+      setSyncConnection(next);
+      if (next === "revoked" && surfaceId) endParticipation(surfaceId);
+    },
+    [endParticipation, surfaceId],
+  );
   const root = useRef<HTMLElement>(null);
   const purposes = useRef<HTMLDetailsElement>(null);
   const morePurposes = useRef<HTMLDetailsElement>(null);
@@ -451,7 +460,7 @@ export function CrossdeckCompanion({
             context={context}
             captureContext={captureContext}
             deliveryFeedbackRoot={deliveryFeedbackRoot}
-            onConnectionChange={setSyncConnection}
+            onConnectionChange={syncConnectionChanged}
             followingFamily={
               role === "CHART" ? "MAP" : role === "ARTIFACT_VIEWER" ? "ARTIFACT" : role === "JOURNAL" ? "NOTE" : null
             }

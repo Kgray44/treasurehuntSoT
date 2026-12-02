@@ -164,6 +164,7 @@ function connection(role = "JOURNAL"): CrossdeckConnection {
     act: vi.fn().mockResolvedValue({ surface: { surfaceId: "phone" } }),
     setMessage: vi.fn(),
     refresh: vi.fn(),
+    endParticipation: vi.fn(),
   } as unknown as CrossdeckConnection;
 }
 function props(currentConnection = connection()) {
@@ -179,6 +180,15 @@ function props(currentConnection = connection()) {
     onRefresh: vi.fn(),
   };
 }
+
+it("ends only the current companion participation when sync denies access", async () => {
+  const current = connection();
+  render(<CrossdeckCompanion {...props(current)} />);
+  await act(async () => harness.onConnectionChange!("reconnecting"));
+  expect(current.endParticipation).not.toHaveBeenCalled();
+  await act(async () => harness.onConnectionChange!("revoked"));
+  expect(current.endParticipation).toHaveBeenCalledExactlyOnceWith("phone");
+});
 
 beforeEach(() => {
   harness.available = true;
