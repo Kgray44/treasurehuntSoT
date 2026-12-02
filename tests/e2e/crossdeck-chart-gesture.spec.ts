@@ -1,5 +1,8 @@
 // @sounding-line-registration owner=project-crossdeck suite=browser.crossdeck contracts=crossdeck.phase2.continuity
 import { expect, test, type BrowserContext, type Page, type Video } from "@playwright/test";
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import { db } from "../../src/lib/db";
 import type { DeckState, SyncSnapshot } from "../../src/crossdeck/sync-contracts";
 import { createAccountSession } from "../../src/wayfarer/accounts";
@@ -84,6 +87,76 @@ async function simulateCamera(context: BrowserContext) {
     });
   });
 }
+async function replayCamera(context: BrowserContext, fixtureRoot: string) {
+  for (const [name, digest] of [
+    ["right_hands.jpg", "4b5134daa4cb60465535239535f9f74c2842aba3aa5fd30bf04ef5678f93d87f"],
+    ["fist.jpg", "43fa1cabf3f90d574accc9a56986e2ee48638ce59fc65af1846487f73bb2ef24"],
+  ]) {
+    const body = await readFile(resolve(fixtureRoot, name));
+    expect(createHash("sha256").update(body).digest("hex")).toBe(digest);
+    await context.route("**/__gesture-fixture/" + name, (route) => route.fulfill({ contentType: "image/jpeg", body }));
+  }
+  await context.addInitScript(() => {
+    let pose = "empty";
+    const cameraRuns: { at: number; age: number; pose: string; hands: number }[][] = [];
+    Object.defineProperty(window, "crossdeckReplayCaptures", { value: cameraRuns });
+    const NativeWorker = window.Worker;
+    window.Worker = new Proxy(NativeWorker, {
+      construct(target, args) {
+        const worker: Worker = Reflect.construct(target, args);
+        if (args[0] === "/reach/hand-worker.js") {
+          const captures: (typeof cameraRuns)[number] = [];
+          cameraRuns.push(captures);
+          worker.addEventListener("message", ({ data }) => {
+            if (data.type === "RESULT" && captures.length < 400) {
+              captures.push({
+                at: data.capture,
+                age: performance.now() - data.capture,
+                pose,
+                hands: data.result.landmarks.length,
+              });
+            }
+          });
+        }
+        return worker;
+      },
+    });
+    window.addEventListener("synthetic-camera-pose", (event) => {
+      pose = (event as CustomEvent<string>).detail;
+    });
+    Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
+      value: async () => {
+        const load = async (name: string) => {
+          const photo = new Image();
+          photo.src = "/__gesture-fixture/" + name + ".jpg";
+          await photo.decode();
+          return photo;
+        };
+        const [open, fist] = await Promise.all([load("right_hands"), load("fist")]);
+        const canvas = document.createElement("canvas");
+        canvas.width = 480;
+        canvas.height = 360;
+        const drawing = canvas.getContext("2d")!;
+        drawing.scale(0.75, 0.75);
+        const stream = canvas.captureStream(24);
+        const paint = () => {
+          if (stream.getVideoTracks()[0].readyState !== "live") {
+            clearInterval(timer);
+            return;
+          }
+          drawing.fillStyle = "white";
+          drawing.fillRect(0, 0, 640, 480);
+          if (pose === "fist") drawing.drawImage(fist, 150, 80, 322, 319);
+          if (pose === "open") drawing.drawImage(open, 360, 0, 360, 382, 150, 0, 324, 344);
+        };
+        const timer = setInterval(paint, 42);
+        paint();
+        return stream;
+      },
+    });
+  });
+}
+
 async function setPose(page: Page, pose: "open" | "fist" | "empty") {
   await page.evaluate(
     (value) => window.dispatchEvent(new CustomEvent("synthetic-camera-pose", { detail: value })),
@@ -132,6 +205,7 @@ for (const { reducedMotion, reconnect, lostAcknowledgments } of [
       ...(reducedMotion === "no-preference" ? { recordVideo: { dir: testInfo.outputPath("recordings") } } : {}),
     });
     let desktopVideo: Video | null = null;
+    const replay = reducedMotion === "no-preference" ? process.env.CROSSDECK_PHOTO_REPLAY_ROOT : undefined;
     const receiver = await browser.newContext({
       viewport: { width: 390, height: 844 },
       isMobile: true,
@@ -139,8 +213,8 @@ for (const { reducedMotion, reconnect, lostAcknowledgments } of [
     });
     try {
       await Promise.all([
-        simulateCamera(source),
-        simulateCamera(receiver),
+        replay ? replayCamera(source, replay) : simulateCamera(source),
+        replay ? replayCamera(receiver, replay) : simulateCamera(receiver),
         authenticateClosure(source, account, baseURL),
       ]);
       await receiver.addCookies([
@@ -175,6 +249,8 @@ for (const { reducedMotion, reconnect, lostAcknowledgments } of [
       await setPose(phone, "fist");
       await setPose(desktop, "open");
       await expect(desktop.getByText("Ready to pick up this Chart.", { exact: true })).toBeVisible();
+      // Leave acquisition visible for a paced grab while reserving time for Chromium polling and the fist dwell.
+      if (replay) await desktop.waitForTimeout(1750);
       await setPose(desktop, "fist");
       const held = desktop.getByText("Chart in hand.", { exact: false });
       await expect(held).toBeVisible();
@@ -346,15 +422,30 @@ for (const { reducedMotion, reconnect, lostAcknowledgments } of [
         body: await phone.screenshot(),
         contentType: "image/png",
       });
-      await testInfo.attach("synthetic-release-to-receipt", {
+      await testInfo.attach(replay ? "photo-release-to-receipt" : "synthetic-release-to-receipt", {
         body: JSON.stringify({
           elapsedMs: Date.now() - releasedAt,
           recordingStartMs,
-          camera: "synthetic-landmarks",
+          camera: replay ? "paced-photographs-production-landmarker" : "synthetic-landmarks",
         }),
         contentType: "application/json",
       });
     } finally {
+      if (replay) {
+        const cameras = await Promise.allSettled(
+          [source, receiver].map(async (context) => {
+            const page = context.pages()[0];
+            return page?.evaluate(() => ({
+              cameraRuns: Reflect.get(window, "crossdeckReplayCaptures"),
+              visibility: document.visibilityState,
+            }));
+          }),
+        );
+        await testInfo.attach("photo-replay-camera-cadence", {
+          body: JSON.stringify(cameras.map((result) => (result.status === "fulfilled" ? result.value : null))),
+          contentType: "application/json",
+        });
+      }
       await Promise.all([source.close(), receiver.close()]);
       try {
         if (desktopVideo) await testInfo.attach("desktop-gesture-recording", { path: await desktopVideo.path() });
