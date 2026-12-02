@@ -450,6 +450,7 @@
 }
 .supportedRegion {
   position: absolute;
+  pointer-events: none;
   inset: 10%;
   border: 1px dashed rgba(161, 200, 175, 0.18);
   border-radius: 8px;
@@ -996,4 +997,76 @@
   .workspace[data-training="true"] .guide .actions {
     margin-top: 0;
   }
+}
+
+.plane .aimTarget {
+  position: absolute;
+  z-index: 2;
+  /* The shared pressed-button transform must not replace target centering. */
+  translate: -50% -50%;
+  min-width: 76px;
+  min-height: 48px;
+  padding-inline: 0.65rem;
+}
+
+.aimTarget[data-highlighted="true"] {
+  outline: 2px solid #ffe5ba;
+  outline-offset: 4px;
+}
+
+.aimTarget[aria-pressed="true"] {
+  background: #e9d5a8;
+  color: #102222;
+}
+
+.aimFeedback {
+  position: absolute;
+  inset: auto 10% 2.75rem;
+  margin: 0;
+  color: #f0e9d3;
+  text-align: center;
+  pointer-events: none;
+}
+
+@media (max-width: 760px) {
+  .workspace[data-aim="true"] .plane {
+    position: relative;
+    top: auto;
+  }
+}
+
+.aimDemoControls {
+  position: absolute;
+  inset: 60% 0 auto;
+  z-index: 2;
+  display: flex;
+  justify-content: center;
+  gap: 0.4rem;
+}
+
+.lab .aimDemoControls button {
+  padding: 0.4rem 0.55rem;
+  font-size: 0.75rem;
+}
+
+@media (max-width: 760px) {
+  .workspace[data-aim="true"] .plane {
+    min-height: 340px;
+  }
+}
+
+.aimLayouts {
+  margin: 0.9rem 0;
+  padding: 0;
+  border: 0;
+  color: var(--reach-ink);
+}
+
+.aimLayouts legend {
+  padding: 0;
+  font-size: 0.8rem;
+}
+
+.aimLayouts button[aria-pressed="true"] {
+  border-color: var(--reach-mint);
 }
