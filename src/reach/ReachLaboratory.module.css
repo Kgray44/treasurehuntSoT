@@ -1032,3 +1032,23 @@
     top: auto;
   }
 }
+
+.aimDemoControls {
+  position: absolute;
+  inset: 60% 0 auto;
+  z-index: 2;
+  display: flex;
+  justify-content: center;
+  gap: 0.4rem;
+}
+
+.lab .aimDemoControls button {
+  padding: 0.4rem 0.55rem;
+  font-size: 0.75rem;
+}
+
+@media (max-width: 760px) {
+  .workspace[data-aim="true"] .plane {
+    min-height: 340px;
+  }
+}

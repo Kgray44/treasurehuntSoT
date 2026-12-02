@@ -909,6 +909,38 @@ export function ReachLaboratory({
           {aimPractice && step === "PLAYGROUND" && (
             <AimPractice registerInput={registerAimInput} plane={plane} ready={calibration?.status === "VALIDATED"} />
           )}
+          {aimPractice && source === "DEMO" && (
+            <div className={styles.aimDemoControls} role="group" aria-label="Demo hand controls">
+              <button
+                type="button"
+                onClick={() => {
+                  aimInput.current?.cancel();
+                  demoPoint.current = practiceTargets[0].point;
+                  setPoint(practiceTargets[0].point);
+                }}
+              >
+                Aim demo hand at Compass
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  aimInput.current?.cancel();
+                  demoPoint.current = practiceTargets[1].point;
+                  setPoint(practiceTargets[1].point);
+                }}
+              >
+                Aim demo hand at Chart
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  demoPinchUntil.current = performance.now() + 220;
+                }}
+              >
+                Pinch with demo hand
+              </button>
+            </div>
+          )}
           {(target || practiceTarget) && (
             <animated.div
               className={styles.target}
@@ -1226,38 +1258,6 @@ export function ReachLaboratory({
                 >
                   {aimPractice ? "Exit selection practice" : "Try target selection"}
                 </button>
-                {aimPractice && source === "DEMO" && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        aimInput.current?.cancel();
-                        demoPoint.current = practiceTargets[0].point;
-                        setPoint(practiceTargets[0].point);
-                      }}
-                    >
-                      Aim demo hand at Compass
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        aimInput.current?.cancel();
-                        demoPoint.current = practiceTargets[1].point;
-                        setPoint(practiceTargets[1].point);
-                      }}
-                    >
-                      Aim demo hand at Chart
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        demoPinchUntil.current = performance.now() + 220;
-                      }}
-                    >
-                      Pinch with demo hand
-                    </button>
-                  </>
-                )}
                 {!aimPractice && source === "DEMO" && practiceTarget && (
                   <button onClick={moveDemoToTarget}>Move demo hand to target</button>
                 )}

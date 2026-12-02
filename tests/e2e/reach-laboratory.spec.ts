@@ -118,17 +118,18 @@ for (const viewport of [
     await page.getByRole("button", { name: "Open pointing playground" }).click();
     await expect(page.getByText("Relative movement", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Try target selection" }).click();
+    const board = page.getByRole("group", { name: "Pointing practice area" });
+    const demoControls = board.getByRole("group", { name: "Demo hand controls" });
     const feedback = page.getByRole("status", { name: "Target selection feedback" });
     const chart = page.getByRole("button", { name: "Chart", exact: true });
     const compass = page.getByRole("button", { name: "Compass", exact: true });
 
-    await page.getByRole("button", { name: "Pinch with demo hand" }).click();
+    await demoControls.getByRole("button", { name: "Pinch with demo hand" }).click();
     await expect(chart).toHaveAttribute("aria-pressed", "false");
     await expect(compass).toHaveAttribute("aria-pressed", "false");
-    await page.getByRole("button", { name: "Aim demo hand at Chart" }).click();
+    await demoControls.getByRole("button", { name: "Aim demo hand at Chart" }).click();
     await expect(feedback).toContainText("Chart ready");
     if (viewport.name === "mobile") {
-      const board = page.getByRole("group", { name: "Pointing practice area" });
       const guidance = page.getByRole("region", { name: "Reach guidance" });
       const boardBox = await board.boundingBox();
       const guidanceBox = await guidance.boundingBox();
@@ -138,7 +139,7 @@ for (const viewport of [
     }
     await shot(page, "take-aim-" + viewport.name + "-highlighted", true);
     await expect(chart).toHaveAttribute("aria-pressed", "false");
-    await page.getByRole("button", { name: "Pinch with demo hand" }).click();
+    await demoControls.getByRole("button", { name: "Pinch with demo hand" }).click();
     await expect(feedback).toContainText("Chart selected");
     await expect(chart).toHaveAttribute("aria-pressed", "true");
     await shot(page, "take-aim-" + viewport.name + "-selected", true);
