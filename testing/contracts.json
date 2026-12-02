@@ -9411,7 +9411,20 @@
               },
               {
                 "action": "click",
-                "role": "button",
+                "role": "combobox",
+                "name": "Authoring mode"
+              },
+              {
+                "action": "keyboard",
+                "key": "Enter"
+              },
+              {
+                "action": "keyboard",
+                "key": "Shift+F10"
+              },
+              {
+                "action": "click",
+                "role": "menuitem",
                 "name": "Save draft"
               },
               {
@@ -9482,7 +9495,20 @@
               },
               {
                 "action": "click",
-                "role": "button",
+                "role": "combobox",
+                "name": "Authoring mode"
+              },
+              {
+                "action": "keyboard",
+                "key": "Enter"
+              },
+              {
+                "action": "keyboard",
+                "key": "Shift+F10"
+              },
+              {
+                "action": "click",
+                "role": "menuitem",
                 "name": "Save draft"
               },
               {

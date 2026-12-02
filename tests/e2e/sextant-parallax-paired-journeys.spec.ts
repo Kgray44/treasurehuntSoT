@@ -7,6 +7,11 @@ import { db } from "../../src/lib/db";
 import { seedSextantResourceExperiences } from "../../.agents/scripts/sextant-resource-fixtures";
 import { ensureGenericSoundingLineIsolation } from "./fixtures/sounding-line-isolation";
 import { enterClosureJournal } from "./fixtures/landfall-closure";
+import {
+  currentStudioStatus,
+  openCurrentScenePublication,
+  saveCurrentWorkingDraft,
+} from "./fixtures/parallax-current-library";
 import { deviceLabSourceIdentity } from "../../scripts/device-lab/source";
 
 test.describe.configure({ mode: "default", timeout: 180000 });
@@ -127,7 +132,7 @@ for (const viewport of [
           const sceneTitle = page.getByRole("textbox", { name: "Experience title", exact: true });
           await settings.click();
           await expect(sceneTitle).toHaveValue("A message between worlds");
-          await page.getByText("Library, reuse & publication", { exact: true }).click();
+          await openCurrentScenePublication(page);
           const editedTitle = `Sextant working clue ${key}`;
           await sceneTitle.fill(editedTitle);
           const save = page.waitForResponse(
@@ -137,14 +142,14 @@ for (const viewport of [
               r.request().postDataJSON()?.action === "SAVE",
           );
           const saveStarted = performance.now();
-          await page.getByRole("button", { name: "Save draft", exact: true }).click();
+          await saveCurrentWorkingDraft(page);
           expect((await save).status()).toBe(200);
-          await expect(page.getByRole("status")).toHaveText("Working draft saved");
+          await expect(currentStudioStatus(page)).toHaveText("Working draft saved");
           recordFeedback("Creator working Save", saveStarted);
           // Refresh the URL bound by the actual Save action, never a manufactured definition URL.
           const reopenStarted = performance.now();
           await page.reload();
-          await expect(page.getByText("Working draft opened", { exact: true })).toBeVisible();
+          await expect(currentStudioStatus(page)).toHaveText("Working draft opened");
           await settings.click();
           await expect(sceneTitle).toHaveValue(editedTitle);
           recordFeedback("Creator working reopen", reopenStarted);
@@ -156,8 +161,7 @@ for (const viewport of [
           await enterClosureJournal(crew);
           await expect(journal).toHaveAttribute("data-voyage-id", fixture.voyageId);
           await comparePublishedClue("after-working-save");
-          await settings.click();
-          await page.getByText("Library, reuse & publication", { exact: true }).click();
+          await openCurrentScenePublication(page);
           await page.getByRole("textbox", { name: "Experience title", exact: true }).fill("A message between worlds");
           const restore = page.waitForResponse(
             (r) =>
@@ -165,9 +169,9 @@ for (const viewport of [
               r.request().method() === "POST" &&
               r.request().postDataJSON()?.action === "SAVE",
           );
-          await page.getByRole("button", { name: "Save draft", exact: true }).click();
+          await saveCurrentWorkingDraft(page);
           expect((await restore).status()).toBe(200);
-          await expect(page.getByRole("status")).toHaveText("Working draft saved");
+          await expect(currentStudioStatus(page)).toHaveText("Working draft saved");
           await ownerMenu.click();
           await page.getByRole("link", { name: "Personal Harbor", exact: true }).click();
           await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
