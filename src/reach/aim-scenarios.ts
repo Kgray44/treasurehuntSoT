@@ -12,6 +12,7 @@ export function runPhase2Oracle(scenario: (typeof phase2ScenarioIds)[number]) {
   const aim = new AimSession();
   const target = {
     id: "chart",
+    registration: Symbol("chart"),
     version: 1,
     epoch: 1,
     rect: { left: 72, top: 62, right: 128, bottom: 118 },

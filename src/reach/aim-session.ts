@@ -1,8 +1,8 @@
 import type { Point } from "./coordinates";
 
 type Rect = { left: number; top: number; right: number; bottom: number };
-type TargetKey = { id: string; version: number; epoch: number };
-export type AimTarget = TargetKey & { rect: Rect; canSelect: () => boolean };
+export type AimTargetKey = { id: string; version: number; epoch: number; registration: symbol };
+export type AimTarget = AimTargetKey & { rect: Rect; canSelect: () => boolean };
 export type AimFrame = {
   sequence: number;
   at: number;
@@ -12,11 +12,19 @@ export type AimFrame = {
   uncertainty: number;
   pinch: number | null;
 };
+export type AimObservationIdentity = Pick<AimFrame, "at" | "sequence" | "context">;
+export type AimSelection = Readonly<AimTargetKey & AimObservationIdentity>;
+const confirmedSelections = new WeakSet<AimSelection>();
+
+export function isConfirmedSelection(selection: AimSelection): boolean {
+  return confirmedSelections.has(selection);
+}
+
 type AimState = {
   candidateId: string | null;
   highlightedId: string | null;
   ambiguous: boolean;
-  selection: TargetKey | null;
+  selection: AimSelection | null;
 };
 
 export const aimPolicy = {
@@ -34,32 +42,34 @@ export const aimPolicy = {
   openAt: 0.45,
 } as const;
 const empty = (): AimState => ({ candidateId: null, highlightedId: null, ambiguous: false, selection: null });
-const same = (a: TargetKey | null, b: TargetKey) => a?.id === b.id && a.version === b.version && a.epoch === b.epoch;
-const key = ({ id, version, epoch }: TargetKey): TargetKey => ({ id, version, epoch });
+export const sameAimTarget = (a: AimTargetKey | null, b: AimTargetKey) =>
+  a?.id === b.id && a.version === b.version && a.epoch === b.epoch && a.registration === b.registration;
+const key = ({ id, version, epoch, registration }: AimTargetKey): AimTargetKey => ({
+  id,
+  version,
+  epoch,
+  registration,
+});
 const distance = (p: Point, r: Rect) =>
   Math.hypot(Math.max(r.left - p.x, p.x - r.right, 0), Math.max(r.top - p.y, p.y - r.bottom, 0));
 
-function eligible(target: AimTarget) {
-  const { left, right, top, bottom } = target.rect;
-  return (
-    [left, right, top, bottom].every(Number.isFinite) &&
-    right - left >= aimPolicy.minTargetSize &&
-    bottom - top >= aimPolicy.minTargetSize &&
-    target.canSelect()
-  );
+export function hasAimRoom({ left, right, top, bottom }: Rect, minimum: number = aimPolicy.minTargetSize): boolean {
+  return [left, right, top, bottom].every(Number.isFinite) && right - left >= minimum && bottom - top >= minimum;
 }
+
+const eligible = (target: AimTarget) => hasAimRoom(target.rect) && target.canSelect();
 
 export class AimSession {
   private sequence = -1;
   private at = -Infinity;
   private context = "";
-  private candidate: TargetKey | null = null;
+  private candidate: AimTargetKey | null = null;
   private candidateAt = 0;
-  private highlight: TargetKey | null = null;
+  private highlight: AimTargetKey | null = null;
   private neutralAt: number | null = null;
   private armed = false;
   private transitionAt: number | null = null;
-  private closure: { target: TargetKey; at: number; frames: number } | null = null;
+  private closure: { target: AimTargetKey; at: number; frames: number } | null = null;
 
   cancel() {
     this.candidate = null;
@@ -108,7 +118,7 @@ export class AimSession {
     // Some valid pinches briefly obscure the pointing posture, leaving no estimate.
     if (pinch < aimPolicy.openAt && !this.closure && this.highlight && pointer) {
       const current = this.aimedTarget(pointer, uncertainty, targets);
-      if (current.ambiguous || !current.target || !same(this.highlight, current.target))
+      if (current.ambiguous || !current.target || !sameAimTarget(this.highlight, current.target))
         return { ...this.cancel(), ambiguous: current.ambiguous };
     }
 
@@ -117,7 +127,7 @@ export class AimSession {
         this.closure ||
         !this.armed ||
         !this.highlight ||
-        targets.filter((target) => same(this.highlight, target) && eligible(target)).length !== 1
+        targets.filter((target) => sameAimTarget(this.highlight, target) && eligible(target)).length !== 1
       )
         return this.cancel();
       this.transitionAt ??= at;
@@ -134,13 +144,15 @@ export class AimSession {
       this.candidate = null;
       if (!this.closure) return this.cancel();
       const locked = this.closure;
-      if (targets.filter((t) => same(locked.target, t) && eligible(t)).length !== 1) return this.cancel();
+      if (targets.filter((t) => sameAimTarget(locked.target, t) && eligible(t)).length !== 1) return this.cancel();
       locked.frames++;
       const state = { ...empty(), highlightedId: locked.target.id };
       if (locked.frames < 3 || at - locked.at < aimPolicy.confirmMs) return state;
       this.closure = null;
       this.highlight = null;
-      return { ...state, selection: locked.target };
+      const selection = Object.freeze({ ...locked.target, at, sequence, context });
+      confirmedSelections.add(selection);
+      return { ...state, selection };
     }
 
     if (this.closure || this.transitionAt !== null) return this.cancel();
@@ -148,7 +160,7 @@ export class AimSession {
 
     const { target: next, ambiguous } = this.aimedTarget(pointer, uncertainty, targets);
     if (!next) return { ...this.cancel(), ambiguous };
-    if (!same(this.candidate, next)) {
+    if (!sameAimTarget(this.candidate, next)) {
       this.cancel();
       this.candidate = key(next);
       this.candidateAt = at;
@@ -161,7 +173,7 @@ export class AimSession {
 
   private aimedTarget(pointer: Point, uncertainty: number, targets: readonly AimTarget[]) {
     if (uncertainty > aimPolicy.maxUncertaintyPx) return { target: null, ambiguous: false };
-    const snapRadius = (target: AimTarget) => aimPolicy.maxSnapPx + (same(this.highlight, target) ? 2 : 0);
+    const snapRadius = (target: AimTarget) => aimPolicy.maxSnapPx + (sameAimTarget(this.highlight, target) ? 2 : 0);
     const possible = targets.filter(
       (target) => eligible(target) && distance(pointer, target.rect) <= Math.max(snapRadius(target), uncertainty),
     );

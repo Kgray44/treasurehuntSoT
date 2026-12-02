@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { AimSession, type AimTarget } from "./aim-session";
+import { AimSession, aimPolicy, type AimFrame, type AimTarget } from "./aim-session";
+import { InteractionTargetRegistry } from "./interaction-targets";
 import type { Point } from "./coordinates";
 import type { HandObservation } from "./observation";
 import styles from "./ReachLaboratory.module.css";
@@ -11,6 +12,7 @@ const practiceTargets = [
   { id: "chart", label: "Chart" },
 ] as const;
 type PracticeTarget = (typeof practiceTargets)[number];
+const playgroundSurface = "reach.pointing-playground";
 export const aimPracticeLayouts = {
   STANDARD: { label: "Standard", compass: "29%", chart: "71%" },
   EDGE: { label: "Near edges", compass: "13%", chart: "87%" },
@@ -69,6 +71,7 @@ export function AimPractice({
 }) {
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const session = useRef(new AimSession());
+  const registeredTargets = useRef(new InteractionTargetRegistry("REACH", playgroundSurface));
   const geometry = useRef({ epoch: 0, signature: "" });
   const [highlight, setHighlight] = useState<string | null>(null);
   const [ambiguous, setAmbiguous] = useState(false);
@@ -82,7 +85,38 @@ export function AimPractice({
 
   useLayoutEffect(() => {
     const aimSession = session.current;
+    const registry = registeredTargets.current;
+    const visibleRects = new Map<string, AimTarget["rect"]>();
+    const disposers = practiceTargets.map((target) =>
+      registry.register({
+        targetId: target.id,
+        targetVersion: 1,
+        owner: "REACH",
+        surfaceId: playgroundSurface,
+        semanticObject: { ref: target.id, version: 1 },
+        visibilityScope: () => {
+          const button = buttons.current.get(target.id);
+          return Boolean(
+            button?.isConnected &&
+              !button.closest("[hidden], [inert], [aria-hidden=true]") &&
+              getComputedStyle(button).visibility === "visible",
+          );
+        },
+        geometryProvider: () => {
+          const rect = visibleRects.get(target.id);
+          return rect ? { rect, epoch: geometry.current.epoch } : null;
+        },
+        supportedOperations: ["HIGHLIGHT", "SELECT"],
+        constraints: { minVisibleSize: aimPolicy.minTargetSize, confirmation: "PINCH_EDGE", interruption: "CANCEL" },
+        feedbackPolicy: "VISIBLE_HIGHLIGHT_AND_RESULT",
+        permissionEvaluator: () => buttons.current.get(target.id)?.disabled === false,
+        onSelect: () => setSelected({ target, releaseHint: true }),
+        fallbackActions: { select: () => setSelected({ target, releaseHint: false }) },
+      }),
+    );
+
     function snapshot() {
+      visibleRects.clear();
       const surface = plane.current;
       if (!surface || !surface.offsetWidth) return null;
       const area = surface.getBoundingClientRect();
@@ -115,7 +149,7 @@ export function AimPractice({
         geometry.current = { signature: fingerprint, epoch: geometry.current.epoch + 1 };
         cancel();
       }
-      const targets: AimTarget[] = nodes.flatMap(({ id, element, box }) => {
+      for (const { id, element, box } of nodes) {
         if (
           !element ||
           !box ||
@@ -124,27 +158,15 @@ export function AimPractice({
           box.top < area.top ||
           box.bottom > area.bottom
         )
-          return [];
-        return [
-          {
-            id,
-            version: 1,
-            epoch: geometry.current.epoch,
-            rect: {
-              left: Math.max(box.left, left),
-              top: Math.max(box.top, top),
-              right: Math.min(box.right, right),
-              bottom: Math.min(box.bottom, bottom),
-            },
-            canSelect: () =>
-              element.isConnected &&
-              !element.disabled &&
-              !element.closest("[hidden], [inert]") &&
-              getComputedStyle(element).visibility === "visible",
-          },
-        ];
-      });
-      return { area, targets };
+          continue;
+        visibleRects.set(id, {
+          left: Math.max(box.left, left),
+          top: Math.max(box.top, top),
+          right: Math.min(box.right, right),
+          bottom: Math.min(box.bottom, bottom),
+        });
+      }
+      return { area, targets: registry.snapshot() };
     }
 
     const api: AimPracticeInput = {
@@ -175,34 +197,19 @@ export function AimPractice({
           return;
         }
         const { area, targets } = current;
-        const result = session.current.update(
-          {
-            at: observation.monotonicCaptureTime,
-            sequence: observation.sequence,
-            now,
-            context: context + ":" + geometry.current.epoch,
-            pointer: pointer ? { x: area.left + pointer.x * area.width, y: area.top + pointer.y * area.height } : null,
-            uncertainty: uncertainty * Math.hypot(area.width, area.height),
-            pinch: pinchDistance(observation, hand),
-          },
-          targets,
-        );
+        const frame: AimFrame = {
+          at: observation.monotonicCaptureTime,
+          sequence: observation.sequence,
+          now,
+          context: context + ":" + geometry.current.epoch,
+          pointer: pointer ? { x: area.left + pointer.x * area.width, y: area.top + pointer.y * area.height } : null,
+          uncertainty: uncertainty * Math.hypot(area.width, area.height),
+          pinch: pinchDistance(observation, hand),
+        };
+        const result = session.current.update(frame, targets);
         setHighlight(result.highlightedId);
         setAmbiguous(result.ambiguous);
-        const selection = result.selection;
-        if (
-          selection &&
-          targets.some(
-            (target) =>
-              target.id === selection.id &&
-              target.version === selection.version &&
-              target.epoch === selection.epoch &&
-              target.canSelect(),
-          )
-        ) {
-          const target = practiceTargets.find(({ id }) => id === selection.id);
-          if (target) setSelected({ target, releaseHint: true });
-        }
+        if (result.selection) registry.applySelection(result.selection, frame);
       },
     };
     function escape(event: KeyboardEvent) {
@@ -213,6 +220,7 @@ export function AimPractice({
     return () => {
       registerInput(null);
       aimSession.cancel();
+      for (const dispose of disposers) dispose();
       window.removeEventListener("keydown", escape);
     };
   }, [cancel, plane, ready, registerInput]);
@@ -238,7 +246,7 @@ export function AimPractice({
           onFocus={cancel}
           onClick={() => {
             cancel();
-            setSelected({ target, releaseHint: false });
+            registeredTargets.current.selectConventionally(target.id);
           }}
         >
           {target.label}

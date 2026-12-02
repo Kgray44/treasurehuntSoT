@@ -5,6 +5,7 @@ import { AimSession, type AimFrame, type AimTarget } from "./aim-session";
 const center = { x: 100, y: 90 };
 const target: AimTarget = {
   id: "chart",
+  registration: Symbol("chart"),
   version: 1,
   epoch: 1,
   rect: { left: 72, top: 62, right: 128, bottom: 118 },
