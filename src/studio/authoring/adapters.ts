@@ -29,6 +29,7 @@ export type ShipwrightAuthoringAdapter = {
 const purposeBuilt = new Set([
   "narrative",
   "choice",
+  "sequencePuzzle",
   "artifactReveal",
   "wait",
   "condition",

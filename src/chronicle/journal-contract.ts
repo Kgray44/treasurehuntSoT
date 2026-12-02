@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { spatialMomentSchema } from "@/parallax/contracts";
 import type { JsonObject, PublishedBlock } from "@/chronicle/types";
+import { hasSequencePuzzleRoutes, sequencePuzzleSchema, sequencePuzzleView } from "@/chronicle/sequence-puzzle";
 
 export const journalContentKinds = [
   "story",
@@ -114,6 +115,7 @@ export function sanitizePlayerObject(value: JsonObject): JsonObject {
 export function journalKindForBlock(blockType: string): ChronicleJournalContentKind | null {
   if (["narrative", "information", "image"].includes(blockType)) return "story";
   if (["riddle", "textAnswer"].includes(blockType)) return "riddle";
+  if (blockType === "sequencePuzzle") return "objective";
   if (
     ["travelDirection", "location", "livingChart", "waypointJourney", "routeJourney", "locationReveal"].includes(
       blockType,
@@ -168,7 +170,12 @@ export function projectPlayerBlock(
 ) {
   const kind = journalKindForBlock(block.blockType);
   if (!kind) return null;
-  const configuration = sanitizePlayerObject(block.configuration);
+  const puzzle = block.blockType === "sequencePuzzle" ? sequencePuzzleSchema.safeParse(block.configuration) : null;
+  const configuration: JsonObject = puzzle
+    ? puzzle.success && hasSequencePuzzleRoutes(block.connections)
+      ? sequencePuzzleView(puzzle.data)
+      : {}
+    : sanitizePlayerObject(block.configuration);
   if (block.blockType === "locationObservation" && !options.locationContextReached) delete configuration.prompt;
   if (options.releasedHintCount && Array.isArray(block.configuration.hints))
     configuration.releasedHints = sanitizePlayerValue(block.configuration.hints.slice(0, options.releasedHintCount));
@@ -184,7 +191,7 @@ export function projectPlayerBlock(
       ? { locationContextReached: Boolean(options.locationContextReached) }
       : {}),
     presentation: parseJournalPresentation(block.presentation, block.blockType),
-    connections: block.connections
+    connections: (puzzle ? [] : block.connections)
       .filter((connection) => connection.connectionType === "CHOICE")
       .map((connection) => ({
         targetBlockId: connection.targetBlockId,

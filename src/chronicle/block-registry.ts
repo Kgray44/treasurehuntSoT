@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { InspectorField, JsonObject, VerificationProviderType } from "@/chronicle/types";
+import { sequencePuzzleSchema } from "@/chronicle/sequence-puzzle";
 
 const completionOptions = [
   { value: "playerConfirmation", label: "Continue button" },
@@ -682,6 +683,34 @@ export const blockRegistry = {
       completion(),
     ],
   }),
+  sequencePuzzle: {
+    ...define({
+      type: "sequencePuzzle",
+      displayName: "Sequence Puzzle",
+      category: "Interactions",
+      icon: "▦",
+      description: "Arrange tiles to discover one of several story outcomes.",
+      defaultTitle: "Sequence Puzzle",
+      defaultConfiguration: {
+        version: 1,
+        participation: "VOYAGE_PLAYER",
+        prompt: "Arrange the signals to send a message.",
+        tiles: [
+          { id: "moon", label: "Moon" },
+          { id: "sun", label: "Sun" },
+          { id: "star", label: "Star" },
+        ],
+        slots: 2,
+        solutions: [
+          { sequence: ["moon", "sun"], outcome: "SUCCESS" },
+          { sequence: ["star", "moon"], outcome: "CHOICE" },
+        ],
+        fallbackLabel: "Take another route",
+      },
+      fields: [],
+    }),
+    validationSchema: sequencePuzzleSchema,
+  },
   choice: define({
     type: "choice",
     displayName: "Choice",
@@ -900,7 +929,7 @@ export function providerForBlock(
   configuration: JsonObject,
   completion: JsonObject = {},
 ): VerificationProviderType | null {
-  if (["waypointJourney", "routeJourney"].includes(type)) return null;
+  if (["waypointJourney", "routeJourney", "sequencePuzzle"].includes(type)) return null;
   if (completion.mode === "landfall") return null;
   if (type === "captainApproval") return "captainManual";
   if (type === "textAnswer" || type === "riddle") return "textAnswer";
@@ -917,6 +946,7 @@ export function providerForBlock(
       "timer",
       "visionLocation",
       "visionObject",
+      "watchglass",
       "externalWebhook",
     ].includes(configured)
   )

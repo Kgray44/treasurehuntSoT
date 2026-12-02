@@ -3,6 +3,16 @@
   "status": "integrated-tideglass-phase-3-wakebook-phase-1-control-plane",
   "pathMappings": [
     {
+      "path": "src/chronicle/sequence-puzzle.ts",
+      "suiteIds": ["static.core", "unit.drydock", "browser.studio"],
+      "contractIds": ["chronicle.sc04.sequence-puzzle"]
+    },
+    {
+      "path": "tests/e2e/chronicle-sequence-puzzle.spec.ts",
+      "suiteIds": ["browser.studio"],
+      "contractIds": ["chronicle.sc04.sequence-puzzle"]
+    },
+    {
       "path": "src/components/studio/StudioHome.tsx",
       "suiteIds": ["static.core", "component.studio", "browser.studio"],
       "contractIds": ["chronicle.creation"]

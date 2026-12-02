@@ -100,6 +100,28 @@
     },
     {
       "captainOverride": "REQUIRED",
+      "faultModes": ["providerUnavailable", "incompatible", "untrustedEvidence", "expired"],
+      "id": "watchglass",
+      "outcomes": [
+        "CONFIRMED",
+        "NOT_AT_TARGET",
+        "AMBIGUOUS",
+        "INSUFFICIENT_EVIDENCE",
+        "STALE_OR_WRONG_CONTEXT",
+        "SYSTEM_ERROR",
+        "CANCELLED"
+      ],
+      "owner": "Project Watchglass",
+      "privacyClass": "PRIVATE_EVIDENCE",
+      "requiresFallback": true,
+      "retryPolicy": "CREATOR_DECLARED",
+      "runtimeCapability": "watchglass.exact-vision-evidence",
+      "simulatorCapability": "NOT_IMPLEMENTED_PHASE_1",
+      "state": "NOT_CONFIGURED",
+      "version": 1
+    },
+    {
+      "captainOverride": "REQUIRED",
       "faultModes": ["providerUnavailable", "timeout", "invalidEvidence"],
       "id": "externalWebhook",
       "outcomes": ["match", "notMatch", "uncertain"],
