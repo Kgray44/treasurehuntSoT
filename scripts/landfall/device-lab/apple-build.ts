@@ -1,6 +1,5 @@
 import { mkdir, writeFile, stat, readFile, readdir } from "node:fs/promises";
 import { createHash } from "node:crypto";
-import { createHash } from "node:crypto";
 import path from "node:path";
 import { discoverDeviceLabHost, labTool } from "./host";
 import { deviceLabProfileSchema, selectAppleLabDevice } from "../../../src/landfall/device-lab/device-profile";
