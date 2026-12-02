@@ -702,7 +702,7 @@ for (const motion of ["no-preference", "reduce"] as const)
             motion,
             timings,
             recordings: { desktop: await d.video()?.path(), phone: await p.video()?.path() },
-            hardware: "CHROMIUM_EMULATION",
+            hardware: `${browser.browserType().name().toUpperCase()}_EMULATION`,
             personAndMembershipUnchanged: true,
             continuation: {
               beforeSequence: before.sequence,

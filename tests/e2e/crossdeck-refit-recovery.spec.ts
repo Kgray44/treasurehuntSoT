@@ -71,6 +71,7 @@ async function purposeOptions(page: Page) {
 }
 
 test("recover pairing and transfers while preserving shared-screen privacy", async ({ browser, baseURL }) => {
+  const hardware = `${browser.browserType().name().toUpperCase()}_EMULATION`;
   if (!baseURL) throw new Error("CROSSDECK_OWNED_BROWSER_ORIGIN_REQUIRED");
   const databaseSha256 = process.env.DATABASE_URL ? digest(process.env.DATABASE_URL) : null;
   if (pairedBinding && (!databaseSha256 || databaseSha256 !== pairedBinding.databaseSha256))
@@ -81,11 +82,13 @@ test("recover pairing and transfers while preserving shared-screen privacy", asy
   const companionSession = await createAccountSession(account.id, "Synthetic Crossdeck recovery phone");
   const desktop = await browser.newContext({
     viewport: { width: 1440, height: 1000 },
+    deviceScaleFactor: 1,
     reducedMotion: "no-preference",
     recordVideo: { dir: directory },
   });
   const phone = await browser.newContext({
     viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 1,
     reducedMotion: "no-preference",
     isMobile: true,
     hasTouch: true,
@@ -414,7 +417,7 @@ test("recover pairing and transfers while preserving shared-screen privacy", asy
       `${directory}/observations.json`,
       JSON.stringify(
         {
-          hardware: "CHROMIUM_EMULATION",
+          hardware,
           physicalDeviceProof: "NOT_CLAIMED",
           ownerAcceptance: "NOT_CLAIMED",
           motion: "no-preference",
@@ -440,7 +443,7 @@ test("recover pairing and transfers while preserving shared-screen privacy", asy
       `${directory}/failed-observations.json`,
       JSON.stringify(
         {
-          hardware: "CHROMIUM_EMULATION",
+          hardware,
           passed,
           faultInjection,
           recordings,
