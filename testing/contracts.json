@@ -9080,7 +9080,7 @@
                 "action": "assert",
                 "role": "main",
                 "name": "Voyage Journal",
-                "path": "/play/sextant-experience-chronicle/session/sextant-experience-voyage",
+                "path": "/player/playthroughs/sextant-experience-voyage/journal",
                 "returnPath": true,
                 "state": "RETURNED_TO_VOYAGE",
                 "text": "The Captain’s note"
@@ -9310,7 +9310,7 @@
                 "role": "dialog",
                 "name": "A message between worlds",
                 "kind": "outcome",
-                "path": "/play/sextant-experience-chronicle/session/sextant-experience-voyage",
+                "path": "/player/playthroughs/sextant-experience-voyage/journal",
                 "text": "The next bearing is written in the stars. Look for the northern light.",
                 "meaning": "The registered screen delivers the actual published clue through Guided View; a stored companion-role label is insufficient.",
                 "state": "GUIDED_CLUE_READY"
@@ -9324,7 +9324,7 @@
                 "action": "assert",
                 "role": "main",
                 "name": "Voyage Journal",
-                "path": "/play/sextant-experience-chronicle/session/sextant-experience-voyage",
+                "path": "/player/playthroughs/sextant-experience-voyage/journal",
                 "returnPath": true,
                 "state": "RETURNED_TO_VOYAGE",
                 "text": "The Captain’s note",
