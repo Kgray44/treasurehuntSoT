@@ -1,0 +1,107 @@
+{
+  "version": 1,
+  "candidateSha": "26373e2b76ed92bcd4a6e01ffa08ed6d3723604e",
+  "baseSha": "e5d583d600ad82e1a81c7067c77c48b66aaea3c5",
+  "contractId": "parallax.authored-library-and-simulation.experience",
+  "scope": "Creator attachment and publication of an Environment-backed Scene through the visible Passage routes",
+  "test": "tests/e2e/parallax-studio.spec.ts",
+  "testResult": "PASS",
+  "runtime": "Isolated production build through Sounding Line V3 browser authority",
+  "artifacts": [
+    {
+      "id": "SC03-R2-DESKTOP",
+      "path": "passage-pinned-scene-desktop.png",
+      "type": "screenshot",
+      "origin": "ACTUAL_APPLICATION",
+      "sha256": "186c504e535ed5abec0c816c64dc62731d12ed73f26138162e92c8278c832071"
+    },
+    {
+      "id": "SC03-R2-DETAIL",
+      "path": "passage-scene-details-desktop.png",
+      "type": "screenshot",
+      "origin": "ACTUAL_APPLICATION",
+      "sha256": "b960e4304229f0903f10e493a5180994c40cb585cb6053c86bccf3cb9b640e7c"
+    },
+    {
+      "id": "SC03-R2-MOBILE",
+      "path": "passage-pinned-scene-mobile.png",
+      "type": "screenshot",
+      "origin": "ACTUAL_APPLICATION",
+      "sha256": "a22404f45c2114ec689e14a987a2938b4a76408722b8b5d0c3ec4a589f7b9e22"
+    },
+    {
+      "id": "SC03-R2-RESTORED",
+      "path": "scene-context-restored.png",
+      "type": "screenshot",
+      "origin": "ACTUAL_APPLICATION",
+      "sha256": "dbf31c23439bcfa49d25fa6540447ffefc704622e2d187bd53c8e14bfe077a1b"
+    },
+    {
+      "id": "SC03-R2-GUIDED",
+      "path": "guided-scene.png",
+      "type": "screenshot",
+      "origin": "ACTUAL_APPLICATION",
+      "sha256": "17dda24fe28235cf2bf2f031a982b0b3575d5fe934b8c62a00604666cf52d06d"
+    },
+    {
+      "id": "SC03-R2-VIDEO",
+      "path": "video.webm",
+      "type": "recording",
+      "origin": "ACTUAL_APPLICATION",
+      "sha256": "65c901b0b55e269825146057020675c9b06f34e0b93b685970ce637082ab5784"
+    }
+  ],
+  "packetDigest": "03007fd4f5c06cd5278a79a727aeabc3842a4c60317164585c4deccd41a027be",
+  "review": {
+    "builder": "/root",
+    "reviewer": "/root/scene_experience_review",
+    "iteration": 2,
+    "disposition": "ACCEPTED",
+    "findings": [
+      {
+        "id": "SC03-VISIBLE-LINK",
+        "status": "RESOLVED",
+        "description": "The original journey used a constructed URL for the reopen action. The repair follows Edit in Parallax and confirms v1.0.0 and the nonempty contextual narrative.",
+        "evidenceIds": ["SC03-R2-VIDEO", "SC03-R2-DETAIL", "SC03-R2-RESTORED"]
+      },
+      {
+        "id": "SC03-MOBILE-ACTION-SPACING",
+        "status": "RESOLVED",
+        "description": "The edit link and the override label have separate, spaced rows at 390 px.",
+        "evidenceIds": ["SC03-R2-MOBILE"]
+      }
+    ],
+    "observations": [
+      {
+        "dimension": "Hierarchy and clarity",
+        "evidenceIds": ["SC03-R2-GUIDED", "SC03-R2-DETAIL"],
+        "observation": "The Scene title and immutable version distinguish the experience from its pinned Environment revision. The Guided canvas makes the same clue readable without camera use."
+      },
+      {
+        "dimension": "Accessibility and narrow layout",
+        "evidenceIds": ["SC03-R2-MOBILE", "SC03-R2-GUIDED"],
+        "observation": "The pin, manual trigger, Passage rule and fallback remain readable as text at 390 px."
+      },
+      {
+        "dimension": "Navigation and continuity",
+        "evidenceIds": ["SC03-R2-VIDEO", "SC03-R2-DESKTOP", "SC03-R2-RESTORED"],
+        "observation": "At 12.2 to 15.4 seconds the visible edit and return links reconnect the same Passage and Scene; the exact contextual sentence survives."
+      },
+      {
+        "dimension": "State and recovery",
+        "evidenceIds": ["SC03-R2-VIDEO"],
+        "observation": "At 9.0 to 9.5 seconds undo removes the pinned version and redo restores the pin and narrative."
+      },
+      {
+        "dimension": "Immutable publication",
+        "evidenceIds": ["SC03-R2-VIDEO"],
+        "observation": "The publication receipt appears around 25 seconds. The passing test checks that the published Scene binding, checksum and completion settings match the saved attached draft."
+      }
+    ],
+    "limitations": [
+      "The completion comparison uses the saved draft after attachment and redo.",
+      "Mobile keyboard and focus continuity, physical native behavior, production AR and other selected contract journeys require separate evidence."
+    ]
+  },
+  "ownerAcceptance": "NOT_CLAIMED"
+}
