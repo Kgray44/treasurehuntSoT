@@ -170,8 +170,12 @@ export function projectPlayerBlock(
 ) {
   const kind = journalKindForBlock(block.blockType);
   if (!kind) return null;
-  const configuration = sanitizePlayerObject(block.configuration);
   const puzzle = block.blockType === "sequencePuzzle" ? sequencePuzzleSchema.safeParse(block.configuration) : null;
+  const configuration: JsonObject = puzzle
+    ? puzzle.success
+      ? sequencePuzzleView(puzzle.data)
+      : {}
+    : sanitizePlayerObject(block.configuration);
   if (block.blockType === "locationObservation" && !options.locationContextReached) delete configuration.prompt;
   if (options.releasedHintCount && Array.isArray(block.configuration.hints))
     configuration.releasedHints = sanitizePlayerValue(block.configuration.hints.slice(0, options.releasedHintCount));
@@ -182,7 +186,7 @@ export function projectPlayerBlock(
     journalKind: kind,
     title: block.title,
     orderIndex: block.orderIndex,
-    configuration: puzzle ? (puzzle.success ? sequencePuzzleView(puzzle.data) : {}) : configuration,
+    configuration,
     ...(block.blockType === "locationObservation"
       ? { locationContextReached: Boolean(options.locationContextReached) }
       : {}),
