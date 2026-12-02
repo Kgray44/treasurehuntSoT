@@ -13,7 +13,7 @@ const camera = vi.hoisted(() => ({
 vi.mock("@/reach/browser-runtime", () => ({
   ReachBrowserRuntime: class {
     constructor(_video: HTMLVideoElement, _observe: (value: unknown) => void, update: (state: string) => void) {
-      camera.observe = (hands = []) => _observe({ hands });
+      camera.observe = (hands = []) => _observe({ hands, monotonicCaptureTime: 500 });
       camera.update = update;
     }
     start = camera.start;
@@ -87,7 +87,7 @@ it("shows recovery for the interrupted incoming Chart and clears it on release o
 
   camera.phase.mockReturnValue("RELEASED");
   act(() => camera.observe?.());
-  expect(release).toHaveBeenCalledExactlyOnceWith("chart-a");
+  expect(release).toHaveBeenCalledExactlyOnceWith("chart-a", new Date(performance.timeOrigin + 500).toISOString());
   expect(screen.queryByText(text)).toBeNull();
 
   view.rerender(<ChartGestureCamera {...props} incomingId="chart-b" />);
@@ -118,7 +118,7 @@ it("requires a fresh acquisition before showing readiness again after a held Cha
 
   camera.phase.mockReturnValue("HELD");
   act(() => camera.observe?.());
-  expect(hold).toHaveBeenCalledOnce();
+  expect(hold).toHaveBeenCalledExactlyOnceWith(new Date(performance.timeOrigin + 500).toISOString());
   view.rerender(<ChartGestureCamera {...props} holding />);
 
   view.rerender(<ChartGestureCamera {...props} holding={false} />);

@@ -6,8 +6,8 @@ import { storageKey } from "@/crossdeck/client";
 import type { SyncSnapshot } from "@/crossdeck/sync-contracts";
 vi.mock("./ChartGesturePreference", () => ({ useChartGestureEnabled: () => mocks.gestureEnabled }));
 vi.mock("./ChartGestureCamera", () => ({
-  ChartGestureCamera: ({ sourceKey, hold }: { sourceKey: string | null; hold: () => void }) =>
-    sourceKey ? <button onClick={hold}>Simulate a camera grab</button> : null,
+  ChartGestureCamera: ({ sourceKey, hold }: { sourceKey: string | null; hold: (observedAt: string) => void }) =>
+    sourceKey ? <button onClick={() => hold("2026-12-02T09:00:00.000Z")}>Simulate a camera grab</button> : null,
 }));
 
 const mocks = vi.hoisted(() => ({
@@ -321,7 +321,7 @@ it("keeps an explicit Journal purpose when an older artifact view remains recove
   expect(mocks.send).not.toHaveBeenCalled();
 });
 
-it("opens the manual destination picker without sending when two devices see the release", async () => {
+it("opens the claimant picker without retiring the Chart or sending when two devices see the release", async () => {
   mocks.gestureEnabled = true;
   const observedAt = new Date().toISOString();
   const object = { family: "MAP", objectId: "chart", version: "released-edition" } as const;
@@ -358,9 +358,13 @@ it("opens the manual destination picker without sending when two devices see the
     ...initial,
     revision: 3,
     nextSequence: 2,
-    gesture: { id: "gesture", sourceId: "surface", expiresAt: observedAt },
+    gesture: {
+      id: "gesture",
+      sourceId: "surface",
+      expiresAt: new Date(Date.parse(observedAt) + 12_000).toISOString(),
+    },
   };
-  mocks.send.mockResolvedValueOnce(armed).mockResolvedValueOnce({ ...initial, revision: 5, nextSequence: 3 });
+  mocks.send.mockResolvedValueOnce(armed);
   render(
     <CrossdeckHandoff voyageId="voyage" csrfToken="csrf" object={object} context={{}} gestureSource resume={vi.fn()} />,
   );
@@ -374,10 +378,12 @@ it("opens the manual destination picker without sending when two devices see the
   await act(async () => mocks.next!(initial));
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Simulate a camera grab" })));
   await act(async () =>
-    mocks.next!({ ...armed, revision: 4, gesture: { ...armed.gesture, decisionAt: observedAt, receiverCount: 2 } }),
+    mocks.next!({
+      ...armed,
+      revision: 4,
+      gesture: { ...armed.gesture, decisionAt: observedAt, receiverCount: 2, claimingReceiverIds: ["phone", "tablet"] },
+    }),
   );
-
-  await waitFor(() => expect(mocks.send).toHaveBeenCalledTimes(2));
   expect(mocks.requestHaptic).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ cue: "TICK", purpose: "Chart picked up" }),
   );
@@ -386,7 +392,7 @@ it("opens the manual destination picker without sending when two devices see the
   expect(screen.getByRole("radio", { name: /^Phone/ })).toBeEnabled();
   expect(screen.getByRole("radio", { name: /^Tablet/ })).toBeEnabled();
   expect(screen.getByRole("button", { name: "Send view" })).toBeDisabled();
-  expect(mocks.send.mock.calls.map(([command]) => command.payload.action)).toEqual(["gesture-arm", "gesture-cancel"]);
+  expect(mocks.send.mock.calls.map(([command]) => command.payload.action)).toEqual(["gesture-arm"]);
 });
 
 it("explains when a newer sync already retired the pickup before its response arrived", async () => {
