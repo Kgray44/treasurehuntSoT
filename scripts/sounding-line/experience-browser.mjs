@@ -154,13 +154,15 @@ export function experienceChangedPaths(root, baseSha, candidateSha) {
 
 // Only the canonical sign-in prefix is reusable. Everything after it belongs
 // to each fresh browser context, including tab-scoped device registration.
-export function roleSetupAuthenticationResume(setup) {
+// A journey that signs out revokes its starting session on the server.
+export function roleSetupAuthenticationResume(setup, journeySteps = []) {
   const prefix = [
     { action: "fill", role: "textbox", name: "Email or Player name" },
     { action: "fill", role: "textbox", name: "Password" },
     { action: "click", role: "button", name: "Sign in" },
   ];
   if (
+    journeySteps.some(({ action, role, name }) => action === "click" && role === "button" && name === "Sign out") ||
     !Array.isArray(setup?.steps) ||
     prefix.some((expected, index) =>
       Object.entries(expected).some(([key, value]) => setup.steps[index]?.[key] !== value),
@@ -974,7 +976,7 @@ export async function captureProductExperience({
                     )
                   : null;
               const setup = sc07?.setup ?? roleSetup;
-              const authenticationResume = roleSetupAuthenticationResume(setup);
+              const authenticationResume = roleSetupAuthenticationResume(setup, journey.steps);
               const authenticationKey = authenticationResume
                 ? digest(Buffer.from(JSON.stringify({ role, entryPoint: setup.entryPoint, steps: setup.steps })))
                 : null;

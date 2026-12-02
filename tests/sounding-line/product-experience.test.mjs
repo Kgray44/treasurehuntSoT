@@ -100,6 +100,12 @@ test("authentication reuse recognizes only canonical login and a bounded same-or
       { stepCount: 3, entryPoint: "/setup?context=owned" },
     );
   assert.equal(
+    roleSetupAuthenticationResume({ entryPoint: "/sign-in?returnTo=%2Fsetup", steps }, [
+      { action: "click", role: "button", name: "Sign out" },
+    ]),
+    null,
+  );
+  assert.equal(
     roleSetupAuthenticationResume({
       entryPoint: "/sign-in?returnTo=%2Fsetup",
       steps: [{ ...steps[0], name: "Unrecognized login" }, ...steps.slice(1)],
