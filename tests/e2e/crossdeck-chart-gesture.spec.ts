@@ -110,11 +110,15 @@ async function enableGestures(page: Page, baseURL: string) {
 
 test.afterAll(() => db.$disconnect());
 
-for (const reducedMotion of ["reduce", "no-preference"] as const) {
-  test(`a palm-fist and fist-palm transfer opens the pinned Chart without a picker (${reducedMotion})`, async ({
-    browser,
-    baseURL,
-  }, testInfo) => {
+for (const { reducedMotion, reconnect } of [
+  { reducedMotion: "reduce", reconnect: false },
+  { reducedMotion: "no-preference", reconnect: false },
+  { reducedMotion: "reduce", reconnect: true },
+] as const) {
+  const name = reconnect
+    ? "a returning receiver needs a fresh camera release"
+    : `a palm-fist and fist-palm transfer opens the pinned Chart without a picker (${reducedMotion})`;
+  test(name, async ({ browser, baseURL }, testInfo) => {
     if (!baseURL) throw new Error("An isolated origin is required");
     const fixture = await createCrossdeckRefitFixture();
     const { account, voyage } = fixture;
@@ -187,11 +191,36 @@ for (const reducedMotion of ["reduce", "no-preference"] as const) {
         (response) =>
           response.url().includes("/api/crossdeck/sync") && response.request().method() === "GET" && response.ok(),
       );
+      const setReceiverLifecycle = async (lifecycle: "BACKGROUND" | "ACTIVE") => {
+        await expect
+          .poll(
+            async () => {
+              await phone.evaluate((next) => {
+                if (next === "BACKGROUND")
+                  Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+                else Reflect.deleteProperty(document, "visibilityState");
+                document.dispatchEvent(new Event("visibilitychange"));
+              }, lifecycle);
+              const surface = await db.crossdeckSurfaceSession.findFirst({
+                where: { accountSessionId: secondSession.id },
+              });
+              return surface?.lifecycle;
+            },
+            { timeout: 3_000 },
+          )
+          .toBe(lifecycle);
+      };
+      const isGestureSend = (request: import("@playwright/test").Request) =>
+        request.method() === "POST" && request.postDataJSON()?.payload?.action === "gesture-send";
       const attempts: string[] = [];
       await source.route("**/api/crossdeck/sync?**", async (route) => {
         const request = route.request();
-        if (request.method() !== "POST" || request.postDataJSON()?.payload?.action !== "gesture-send")
+        if (!isGestureSend(request)) return route.continue();
+        if (reconnect) {
+          await setReceiverLifecycle("BACKGROUND");
+          await setReceiverLifecycle("ACTIVE");
           return route.continue();
+        }
         attempts.push(request.postDataJSON().messageId);
         if (attempts.length === 1) {
           const upstream = await route.fetch();
@@ -201,8 +230,26 @@ for (const reducedMotion of ["reduce", "no-preference"] as const) {
         return route.continue();
       });
       const releasedAt = Date.now();
+      const interrupted = reconnect
+        ? desktop.waitForResponse(
+            (response) => response.url().includes("/api/crossdeck/sync") && isGestureSend(response.request()),
+          )
+        : undefined;
       await setPose(phone, "open");
       const received = phone.locator("[data-companion-object]");
+      if (interrupted) {
+        const response = await interrupted;
+        expect(response.status()).toBe(409);
+        await expect(desktop.getByText(/The Chart stayed here|The Chart gesture ended/)).toBeVisible();
+        expect((await deck())?.handoffs).toEqual([]);
+        await expect(phone.getByRole("heading", { name: "Journal companion" })).toBeVisible();
+        await expect(phone.locator("[data-crossdeck-companion]")).toHaveAttribute("data-companion-role", "JOURNAL");
+        await testInfo.attach("chart-stayed-on-source-after-reconnect", {
+          body: await desktop.screenshot(),
+          contentType: "image/png",
+        });
+        return;
+      }
       await expect(received).toHaveAttribute("data-companion-object", voyage.activeId);
       await expect(received.getByLabel("Virtual Landfall chart", { exact: true })).toBeVisible();
       await expect(phone.getByRole("button", { name: /^Receive / })).toHaveCount(0);

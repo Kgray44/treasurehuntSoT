@@ -243,6 +243,52 @@ describe("camera-directed Chart handoff", () => {
     expect((await offer("SEND_VIEW", "MAP")).state).toBe("OFFERED");
   });
 
+  it("requires a fresh release when a claiming receiver backgrounds and returns between syncs", async () => {
+    const gestureId = await arm();
+    await command("target", { action: "gesture-receive", gestureId });
+
+    await f.service.act(f.receiver, { action: "heartbeat", surfaceId: target, lifecycle: "BACKGROUND" });
+    await f.service.act(f.receiver, { action: "heartbeat", surfaceId: target, lifecycle: "ACTIVE" });
+    f.advance(GESTURE_DECISION_MS);
+
+    await expect(command("source", { action: "gesture-send", gestureId })).rejects.toThrow("The Chart gesture ended.");
+    expect((await sync.read(f.actor, f.voyage.id, f.source)).handoffs).toEqual([]);
+    expect(await arm()).not.toBe(gestureId);
+  });
+
+  it("ends the gesture instead of selecting the remaining claimant after a receiver session is revoked", async () => {
+    const extra = await f.service.act(f.actor, f.claim(await f.challenge()));
+    if (!("surface" in extra) || !extra.surface) throw new Error("Second receiver missing");
+    const gestureId = await arm();
+    await command("target", { action: "gesture-receive", gestureId });
+    await sync.command(f.actor, {
+      messageId: randomUUID(),
+      surfaceId: extra.surface.surfaceId,
+      voyageId: f.voyage.id,
+      sequence: 1,
+      payloadSchemaVersion: 1,
+      payload: { action: "gesture-receive", gestureId },
+    });
+
+    await f.db.accountSession.update({ where: { id: f.phone.id }, data: { revokedAt: f.now() } });
+    const source = await sync.read(f.actor, f.voyage.id, f.source);
+    expect(source.gesture).toBeUndefined();
+    expect(source.handoffs).toEqual([]);
+  });
+
+  it("keeps a valid release when a device that did not claim it goes away", async () => {
+    const extra = await f.service.act(f.actor, f.claim(await f.challenge()));
+    if (!("surface" in extra) || !extra.surface) throw new Error("Other device missing");
+    const gestureId = await arm();
+    await command("target", { action: "gesture-receive", gestureId });
+
+    await f.service.act(f.actor, { action: "heartbeat", surfaceId: extra.surface.surfaceId, lifecycle: "BACKGROUND" });
+    f.advance(GESTURE_DECISION_MS);
+    const sent = await command("source", { action: "gesture-send", gestureId });
+
+    expect(sent.handoffs).toMatchObject([{ id: gestureId, targetId: target, state: "COMMITTED", mode: "SEND_VIEW" }]);
+  });
+
   it("refuses ambiguous releases", async () => {
     const extra = await f.service.act(f.receiver, f.claim(await f.challenge()));
     if (!("surface" in extra) || !extra.surface) throw new Error("Second receiver missing");

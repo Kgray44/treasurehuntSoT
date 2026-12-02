@@ -119,15 +119,16 @@ function roleAllowed(role: SurfaceRole, s: Surface, actor: Actor) {
   // Creator preview requires a future explicit authoring-session policy.
   if (role === "CREATOR_PREVIEW") throw new CrossdeckError(409, "Creator preview devices are not available yet.");
 }
-async function withdrawSourceGesture(tx: Store, membershipId: string, surfaceId: string) {
+async function withdrawParticipantGesture(tx: Store, membershipId: string, surfaceId: string) {
   const row = await tx.crossdeckDeck.findUnique({ where: { membershipId } });
   if (!row) {
     await tx.crossdeckDeck.create({ data: { membershipId, state: JSON.stringify(emptyDeck()) } });
     return;
   }
   const state = JSON.parse(row.state) as DeckState;
-  if (state.gesture?.sourceId === surfaceId) delete state.gesture;
-  // A concurrent arm that read the old lifecycle must contend on this revision, even before it has saved an intent.
+  const gesture = state.gesture;
+  if (gesture && (gesture.sourceId === surfaceId || gesture.receivers.includes(surfaceId))) delete state.gesture;
+  // An arm or claim that read the old lifecycle must contend on this revision before saving.
   const updated = await tx.crossdeckDeck.updateMany({
     where: { id: row.id, revision: row.revision },
     data: { state: JSON.stringify(state), revision: { increment: 1 } },
@@ -292,7 +293,7 @@ export function createCrossdeckService(db: PrismaClient, clock = () => new Date(
             data: { revokedAt: now, lifecycle: "REVOKED" },
           });
           await tx.crossdeckPairingChallenge.deleteMany({ where: { sourceId: s.id } });
-          await withdrawSourceGesture(tx, s.membershipId, s.surfaceId);
+          await withdrawParticipantGesture(tx, s.membershipId, s.surfaceId);
           return { removed: true };
         }
         if (action.action === "role") roleAllowed(action.role, s, actor);
@@ -312,7 +313,7 @@ export function createCrossdeckService(db: PrismaClient, clock = () => new Date(
           (action.action === "role" && s.role !== "SHARED_CREW_DISPLAY" && action.role === "SHARED_CREW_DISPLAY") ||
           (action.action === "heartbeat" && s.lifecycle === "ACTIVE" && action.lifecycle !== "ACTIVE")
         )
-          await withdrawSourceGesture(tx, s.membershipId, s.surfaceId);
+          await withdrawParticipantGesture(tx, s.membershipId, s.surfaceId);
         return { surface: dto(changed, actor, now) };
       });
     },

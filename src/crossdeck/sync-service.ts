@@ -107,6 +107,11 @@ export function createCrossdeckSyncService(
           const source = await eligible(tx, actor, gesture.sourceId, voyageId, now, gesture.visibility);
           const policy = await resolve(tx, actor, voyageId, gesture.object, gesture.context);
           ended = source.role === "SHARED_CREW_DISPLAY" || policy.visibility !== gesture.visibility;
+          if (!ended) {
+            // A lost claim invalidates the whole decision. It cannot turn an ambiguous release into a winner.
+            for (const receiverId of gesture.receivers)
+              await eligible(tx, actor, receiverId, voyageId, now, gesture.visibility);
+          }
         } catch (error) {
           if (!(error instanceof CrossdeckError)) throw error;
           ended = true;
