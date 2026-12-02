@@ -9,10 +9,14 @@ import {
   type Video,
 } from "@playwright/test";
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { db } from "../../src/lib/db";
 import type { DeckState, SyncSnapshot } from "../../src/crossdeck/sync-contracts";
+import { createCrossdeckPhase3Packs, crossdeckAirHandoffScenario } from "../../src/crossdeck/lab-phase3";
+import { loadDeviceLabRegistry } from "../../src/device-lab/registry";
+import { runDeviceLabScenario } from "../../src/device-lab/runner";
+import { deviceLabSourceIdentity } from "../../scripts/device-lab/source";
 import { createAccountSession } from "../../src/wayfarer/accounts";
 import { createCrossdeckRefitFixture, removeCrossdeckRefitFixture } from "./fixtures/crossdeck-refit";
 import { authenticateClosure, openClosureJournal, openClosureMap } from "./fixtures/landfall-closure";
@@ -959,15 +963,33 @@ async function exerciseAmbiguousChartRelease(
   baseURL: string | undefined,
   testInfo: TestInfo,
   resolution: "choose" | "expire" | "disconnect" | "cancel",
-  networkFailure?: "response-lost" | "request-lost",
+  options: {
+    networkFailure?: "response-lost" | "request-lost";
+    lab?: { screenshot: string; cleanupConfirmed: () => void };
+  } = {},
 ) {
   if (!baseURL) throw new Error("Isolated browser URL is required");
+  const { networkFailure, lab } = options;
   const fixture = await createCrossdeckRefitFixture();
   const { account, voyage } = fixture;
   const contexts: BrowserContext[] = [];
   try {
-    const source = await browser.newContext({ viewport: { width: 1440, height: 960 }, reducedMotion: "reduce" });
+    const source = await browser.newContext({
+      viewport: { width: 1440, height: 960 },
+      reducedMotion: lab ? "no-preference" : "reduce",
+    });
     contexts.push(source);
+    if (lab)
+      await source.addInitScript(() => {
+        const pulses: number[][] = [];
+        Object.defineProperty(window, "crossdeckHapticPulses", { value: pulses });
+        Object.defineProperty(navigator, "vibrate", {
+          value: (pattern: number | number[]) => {
+            if (pattern !== 0) pulses.push(typeof pattern === "number" ? [pattern] : pattern);
+            return true;
+          },
+        });
+      });
     const receivers = [];
     for (const viewport of [
       { width: 390, height: 844 },
@@ -1022,6 +1044,10 @@ async function exerciseAmbiguousChartRelease(
     await Promise.all(offers);
     const held = (await deck())?.gesture;
     if (!held) throw new Error("The source did not hold the Chart");
+    if (lab)
+      await expect
+        .poll(() => desktop.evaluate(() => Reflect.get(window, "crossdeckHapticPulses") as number[][]))
+        .toEqual([[15]]);
     const gestureId = held.id;
     await Promise.all(claimants.map(({ page }) => setPose(page, "open")));
 
@@ -1156,12 +1182,16 @@ async function exerciseAmbiguousChartRelease(
     await expect(attribution).toBeInViewport({ ratio: 1 });
     await expect(attribution.locator("time")).toHaveAttribute("datetime", receipt.requestedAt);
     await testInfo.attach("pinned-chart-receipt-identifies-the-selected-phone", {
-      body: await desktop.screenshot(),
+      body: await desktop.screenshot(lab ? { path: lab.screenshot } : {}),
       contentType: "image/png",
     });
   } finally {
-    await Promise.all(contexts.map((context) => context.close()));
-    await removeCrossdeckRefitFixture(fixture);
+    try {
+      await Promise.all(contexts.map((context) => context.close()));
+    } finally {
+      await removeCrossdeckRefitFixture(fixture);
+    }
+    lab?.cleanupConfirmed();
   }
 }
 
@@ -1169,10 +1199,10 @@ test("two release claims require one explicit read-only destination", ({ browser
   exerciseAmbiguousChartRelease(browser, baseURL, testInfo, "choose"));
 
 test("two release claims recover a saved offer after its response is lost", ({ browser, baseURL }, testInfo) =>
-  exerciseAmbiguousChartRelease(browser, baseURL, testInfo, "choose", "response-lost"));
+  exerciseAmbiguousChartRelease(browser, baseURL, testInfo, "choose", { networkFailure: "response-lost" }));
 
 test("two release claims retry the same offer if the request never arrives", ({ browser, baseURL }, testInfo) =>
-  exerciseAmbiguousChartRelease(browser, baseURL, testInfo, "choose", "request-lost"));
+  exerciseAmbiguousChartRelease(browser, baseURL, testInfo, "choose", { networkFailure: "request-lost" }));
 
 test("two release claims expire with no offer and restore keyboard focus", ({ browser, baseURL }, testInfo) =>
   exerciseAmbiguousChartRelease(browser, baseURL, testInfo, "expire"));
@@ -1182,6 +1212,78 @@ test("two release claims end when either claimant disconnects", ({ browser, base
 
 test("two release claims can be cancelled from the keyboard", ({ browser, baseURL }, testInfo) =>
   exerciseAmbiguousChartRelease(browser, baseURL, testInfo, "cancel"));
+
+test("runs the registered Air Handoff in Device Lab D1", async ({ browser, browserName, baseURL }, testInfo) => {
+  test.skip(browserName !== "chromium", "Device Lab D1 uses the Chromium mobile browser profile");
+  const screenshot = testInfo.outputPath("chart-receipt.png");
+  let cleanupConfirmed = false;
+  let executionError: unknown;
+  const packs = createCrossdeckPhase3Packs("D1", {
+    async execute({ signal }) {
+      signal.throwIfAborted();
+      try {
+        await exerciseAmbiguousChartRelease(browser, baseURL, testInfo, "choose", {
+          lab: {
+            screenshot,
+            cleanupConfirmed: () => {
+              cleanupConfirmed = true;
+            },
+          },
+        });
+        signal.throwIfAborted();
+        return {
+          assertions: [
+            { id: "crossdeck.phase2.continuity", state: "PASS" },
+            { id: "crossdeck.air-handoff.explicit-browser-receiver", state: "PASS" },
+            { id: "crossdeck.air-handoff.browser-haptic-request", state: "PASS" },
+          ],
+          unsupportedCapabilities: [],
+          artifacts: [
+            {
+              path: screenshot,
+              sha256: createHash("sha256")
+                .update(await readFile(screenshot))
+                .digest("hex"),
+              kind: "SCREENSHOT",
+            },
+          ],
+        };
+      } catch (cause) {
+        executionError = cause;
+        throw cause;
+      }
+    },
+    async cleanup() {
+      const ownedResources = ["paired-browser-contexts", "synthetic-account-and-voyage"];
+      return {
+        result: cleanupConfirmed ? "PASS" : "FAIL",
+        ownedResources,
+        remainingResources: cleanupConfirmed ? [] : ownedResources,
+      };
+    },
+  });
+  const receipt = await runDeviceLabScenario(packs, crossdeckAirHandoffScenario, {
+    source: await deviceLabSourceIdentity([
+      "tests/e2e/crossdeck-chart-gesture.spec.ts",
+      "tests/e2e/fixtures/crossdeck-refit.ts",
+      "tests/e2e/fixtures/landfall-closure.ts",
+    ]),
+    baseSha: loadDeviceLabRegistry().repositoryBaseline,
+    tier: "D1",
+    profile: "chromium-mobile",
+    hostOs: process.platform,
+    runtimeVersion: process.version,
+    capabilitySnapshot: ["surface.handoff", "perception.visual-evidence", "device.haptics"],
+  });
+  const path = testInfo.outputPath("crossdeck.air-handoff-D1.json");
+  await writeFile(path, JSON.stringify(receipt, null, 2));
+  await testInfo.attach("Crossdeck Air Handoff D1 receipt", { path, contentType: "application/json" });
+  expect(
+    receipt.passFailDisposition,
+    executionError instanceof Error ? executionError.stack : JSON.stringify(receipt),
+  ).toBe("PASS");
+  expect(receipt.evidenceClass).toBe("BROWSER_EMULATION_PROVEN");
+});
 
 test("two simultaneous Chart pickups retire both attempts and explain the conflict", async ({
   browser,

@@ -291,7 +291,7 @@ describe("camera-directed Chart handoff", () => {
     );
     const consumerId = "crossdeck-device-lab";
     const deck = { membershipId: f.member.id };
-    const packs = createCrossdeckPhase3Packs({
+    const packs = createCrossdeckPhase3Packs("D0", {
       async execute({ signal }) {
         signal.throwIfAborted();
         const before = await f.counts();

@@ -3,7 +3,8 @@ import { DeviceLabScenarioPacks, type DeviceLabAdapter } from "@/device-lab/scen
 
 export const crossdeckAirHandoffScenario = "crossdeck.air-handoff";
 
-export function createCrossdeckPhase3Packs(adapter: DeviceLabAdapter) {
+export function createCrossdeckPhase3Packs(tier: "D0" | "D1", adapter: DeviceLabAdapter) {
+  const browser = tier === "D1";
   const packs = new DeviceLabScenarioPacks(loadDeviceLabRegistry());
   packs.register({
     owner: "CROSSDECK",
@@ -13,16 +14,18 @@ export function createCrossdeckPhase3Packs(adapter: DeviceLabAdapter) {
           scenarioId: crossdeckAirHandoffScenario,
           version: 1,
           owner: "CROSSDECK",
-          description: "Chart pickup, receiver release and acknowledgment with deterministic provider simulation",
-          tiers: ["D0"],
-          preferredProfiles: ["synthetic"],
+          description: browser
+            ? "Paired browser Chart pickup, receiver choice and read-only delivery"
+            : "Chart pickup, receiver release and acknowledgment with deterministic provider simulation",
+          tiers: [tier],
+          preferredProfiles: [browser ? "chromium-mobile" : "synthetic"],
           fixtures: ["crossdeck-air-handoff-owned-v1"],
           protectedContracts: ["crossdeck.phase2.continuity"],
-          expectedArtifacts: [],
+          expectedArtifacts: browser ? ["SCREENSHOT"] : [],
           timeoutMs: 120_000,
           soundingLineTests: ["src/crossdeck/sync-service.test.ts", "src/crossdeck/chart-transfer-gesture.test.ts"],
           requiredFutureGates: [
-            "D1_BROWSER_EMULATION",
+            ...(browser ? [] : ["D1_BROWSER_EMULATION"]),
             "D2_D3_NATIVE_DEVICE_PROFILES",
             "REACH_QUALIFIED_SELECTION_AND_GRIP",
             "SEXTANT_QUALIFIED_CAMERA_HAPTICS_AND_PROXIMITY",
