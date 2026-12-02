@@ -765,7 +765,13 @@ export function ReachLaboratory({
           );
         })}
       </ol>
-      <div ref={workspace} className={styles.workspace} data-plane={showPlane} data-training={training}>
+      <div
+        ref={workspace}
+        className={styles.workspace}
+        data-plane={showPlane}
+        data-training={training}
+        data-aim={aimPractice}
+      >
         <div className={styles.cameraStage}>
           <div className={styles.stageHeader}>
             <span>
@@ -834,7 +840,7 @@ export function ReachLaboratory({
             </div>
           )}
         </div>
-        {showPlane && (
+        {showPlane && !aimPractice && (
           <div className={styles.mobileFocus}>
             <p>
               {step === "RESULTS"
@@ -1255,19 +1261,19 @@ export function ReachLaboratory({
                 {!aimPractice && source === "DEMO" && practiceTarget && (
                   <button onClick={moveDemoToTarget}>Move demo hand to target</button>
                 )}
-                <button
-                  className={styles.primary}
-                  onClick={() => {
-                    setAimPractice(false);
-                    demoPinchUntil.current = 0;
-                    const p =
-                      calibrationLayout.validation[Math.floor(Math.random() * calibrationLayout.validation.length)];
-                    setPracticeTarget(p);
-                    setMessage("Practice target shown. Move the cursor toward it; nothing activates.");
-                  }}
-                >
-                  Show a practice target
-                </button>
+                {!aimPractice && (
+                  <button
+                    className={styles.primary}
+                    onClick={() => {
+                      const p =
+                        calibrationLayout.validation[Math.floor(Math.random() * calibrationLayout.validation.length)];
+                      setPracticeTarget(p);
+                      setMessage("Practice target shown. Move the cursor toward it; nothing activates.");
+                    }}
+                  >
+                    Show a practice target
+                  </button>
+                )}
                 <button
                   onClick={() => {
                     setPracticeTarget(null);

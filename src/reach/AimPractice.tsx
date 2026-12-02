@@ -62,7 +62,7 @@ export function AimPractice({
   const geometry = useRef({ epoch: 0, signature: "" });
   const [highlight, setHighlight] = useState<string | null>(null);
   const [ambiguous, setAmbiguous] = useState(false);
-  const [selected, setSelected] = useState<PracticeTarget | null>(null);
+  const [selected, setSelected] = useState<{ target: PracticeTarget; releaseHint: boolean } | null>(null);
 
   const cancel = useCallback(() => {
     session.current.cancel();
@@ -163,7 +163,8 @@ export function AimPractice({
               target.canSelect(),
           )
         ) {
-          setSelected(practiceTargets.find(({ id }) => id === selection.id) ?? null);
+          const target = practiceTargets.find(({ id }) => id === selection.id);
+          if (target) setSelected({ target, releaseHint: true });
         }
       },
     };
@@ -186,7 +187,7 @@ export function AimPractice({
           key={target.id}
           type="button"
           data-aim-target={target.id}
-          aria-pressed={selected?.id === target.id}
+          aria-pressed={selected?.target.id === target.id}
           className={styles.aimTarget}
           data-highlighted={highlight === target.id}
           ref={(element) => {
@@ -197,7 +198,7 @@ export function AimPractice({
           onFocus={cancel}
           onClick={() => {
             cancel();
-            setSelected(target);
+            setSelected({ target, releaseHint: false });
           }}
         >
           {target.label}
@@ -209,7 +210,7 @@ export function AimPractice({
           : highlight
             ? `${practiceTargets.find(({ id }) => id === highlight)?.label} ready. Pinch thumb and index finger.`
             : selected
-              ? `${selected.label} selected. Open your fingers before selecting again.`
+              ? `${selected.target.label} selected.${selected.releaseHint ? " Open your fingers before selecting again." : ""}`
               : "Aim until a target is outlined, then pinch. You can also use either button."}
       </p>
     </>

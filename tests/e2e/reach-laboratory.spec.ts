@@ -127,6 +127,15 @@ for (const viewport of [
     await expect(compass).toHaveAttribute("aria-pressed", "false");
     await page.getByRole("button", { name: "Aim demo hand at Chart" }).click();
     await expect(feedback).toContainText("Chart ready");
+    if (viewport.name === "mobile") {
+      const board = page.getByRole("group", { name: "Pointing practice area" });
+      const guidance = page.getByRole("region", { name: "Reach guidance" });
+      const boardBox = await board.boundingBox();
+      const guidanceBox = await guidance.boundingBox();
+      expect(boardBox).not.toBeNull();
+      expect(guidanceBox).not.toBeNull();
+      expect(boardBox!.y + boardBox!.height).toBeLessThanOrEqual(guidanceBox!.y);
+    }
     await shot(page, "take-aim-" + viewport.name + "-highlighted", true);
     await expect(chart).toHaveAttribute("aria-pressed", "false");
     await page.getByRole("button", { name: "Pinch with demo hand" }).click();

@@ -1025,3 +1025,10 @@
   text-align: center;
   pointer-events: none;
 }
+
+@media (max-width: 760px) {
+  .workspace[data-aim="true"] .plane {
+    position: relative;
+    top: auto;
+  }
+}
