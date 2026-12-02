@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { ReachBrowserRuntime } from "@/reach/browser-runtime";
-import { ChartTransferGesture } from "@/crossdeck/chart-transfer-gesture";
+import { ChartTransferGesture } from "@/reach/chart-transfer-gesture";
 
 function subscribeVisibility(change: () => void) {
   document.addEventListener("visibilitychange", change);
@@ -54,7 +54,7 @@ export function ChartGestureCamera(inputs: CameraInputs) {
             recognizer = new ChartTransferGesture(!sourceKey || !!incomingId);
           binding = key;
         }
-        const phase = recognizer.observe(observation);
+        const phase = recognizer.observe(observation, !!incomingId || !!sourceKey);
         if (phase === "INTERRUPTED") {
           recognizer = new ChartTransferGesture(!sourceKey || !!incomingId);
           if (sourceKey && !incomingId) setStatus("");

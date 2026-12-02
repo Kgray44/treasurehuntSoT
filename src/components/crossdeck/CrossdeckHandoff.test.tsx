@@ -4,13 +4,27 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { CrossdeckHandoff } from "./CrossdeckHandoff";
 import { storageKey } from "@/crossdeck/client";
 import type { SyncSnapshot } from "@/crossdeck/sync-contracts";
-vi.mock("./ChartGesturePreference", () => ({ useChartGestureEnabled: () => false }));
+vi.mock("./ChartGesturePreference", () => ({ useChartGestureEnabled: () => mocks.gestureEnabled }));
+vi.mock("./ChartGestureCamera", () => ({
+  ChartGestureCamera: ({ sourceKey, hold }: { sourceKey: string | null; hold: () => void }) =>
+    sourceKey ? <button onClick={hold}>Simulate a camera grab</button> : null,
+}));
 
 const mocks = vi.hoisted(() => ({
+  gestureEnabled: false,
+  hapticStatus: vi.fn(() => ({ availability: "AVAILABLE" })),
+  requestHaptic: vi.fn(),
+  cancelHaptic: vi.fn(),
   next: null as null | ((snapshot: SyncSnapshot) => void),
   failed: null as null | ((error: Error) => void),
   unsubscribe: vi.fn(),
   send: vi.fn(),
+}));
+vi.mock("@/sextant/web-runtime", () => ({
+  webSextantRuntime: () => ({
+    status: mocks.hapticStatus,
+    haptics: { request: mocks.requestHaptic, cancelConsumer: mocks.cancelHaptic },
+  }),
 }));
 vi.mock("@/crossdeck/transport", () => ({
   SyncTransportError: class extends Error {
@@ -33,6 +47,7 @@ vi.mock("@/crossdeck/transport", () => ({
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.next = null;
+  mocks.gestureEnabled = false;
   mocks.failed = null;
   sessionStorage.setItem(storageKey("voyage"), "surface");
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ surfaces: [] }))));
@@ -303,4 +318,58 @@ it("keeps an explicit Journal purpose when an older artifact view remains recove
   await act(async () => mocks.next!({ ...snapshot, revision: 6 }));
   await waitFor(() => expect(resume).toHaveBeenCalledWith(object, {}, { mode: "SEND_VIEW", readOnly: true }));
   expect(mocks.send).not.toHaveBeenCalled();
+});
+
+it("opens the manual destination picker without sending when two devices see the release", async () => {
+  mocks.gestureEnabled = true;
+  const observedAt = new Date().toISOString();
+  const object = { family: "MAP", objectId: "chart", version: "released-edition" } as const;
+  const paired = [
+    { surfaceId: "phone", label: "Phone", presence: "ACTIVE", role: "CHART" },
+    { surfaceId: "tablet", label: "Tablet", presence: "ACTIVE", role: "CHART" },
+  ];
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ surfaces: paired }))));
+  const initial: SyncSnapshot = {
+    revision: 2,
+    nextSequence: 1,
+    surfaceId: "surface",
+    voyageId: "voyage",
+    observedAt,
+    focus: {},
+    presentations: [],
+    handoffs: [],
+  };
+  const armed = {
+    ...initial,
+    revision: 3,
+    nextSequence: 2,
+    gesture: { id: "gesture", sourceId: "surface", expiresAt: observedAt },
+  };
+  mocks.send.mockResolvedValueOnce(armed).mockResolvedValueOnce({ ...initial, revision: 5, nextSequence: 3 });
+  render(
+    <CrossdeckHandoff voyageId="voyage" csrfToken="csrf" object={object} context={{}} gestureSource resume={vi.fn()} />,
+  );
+  const dialog = screen.getByRole<HTMLDialogElement>("dialog", { hidden: true });
+  dialog.showModal = () => {
+    dialog.open = true;
+  };
+  dialog.close = () => {
+    dialog.open = false;
+  };
+  await act(async () => mocks.next!(initial));
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Simulate a camera grab" })));
+  await act(async () =>
+    mocks.next!({ ...armed, revision: 4, gesture: { ...armed.gesture, decisionAt: observedAt, receiverCount: 2 } }),
+  );
+
+  await waitFor(() => expect(mocks.send).toHaveBeenCalledTimes(2));
+  expect(mocks.requestHaptic).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ cue: "TICK", purpose: "Chart picked up" }),
+  );
+  const picker = await screen.findByRole("dialog", { name: "Send this view" });
+  expect(picker).toBeVisible();
+  expect(screen.getByRole("radio", { name: /^Phone/ })).toBeEnabled();
+  expect(screen.getByRole("radio", { name: /^Tablet/ })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Send view" })).toBeDisabled();
+  expect(mocks.send.mock.calls.map(([command]) => command.payload.action)).toEqual(["gesture-arm", "gesture-cancel"]);
 });

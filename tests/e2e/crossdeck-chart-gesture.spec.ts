@@ -243,3 +243,98 @@ for (const reducedMotion of ["reduce", "no-preference"] as const) {
     }
   });
 }
+
+test("two release claims require one explicit read-only destination", async ({ browser, baseURL }, testInfo) => {
+  if (!baseURL) throw new Error("Isolated browser URL is required");
+  const fixture = await createCrossdeckRefitFixture();
+  const { account, voyage } = fixture;
+  const contexts: BrowserContext[] = [];
+  try {
+    const source = await browser.newContext({ viewport: { width: 1440, height: 960 }, reducedMotion: "reduce" });
+    contexts.push(source);
+    const receivers = [];
+    for (const viewport of [
+      { width: 390, height: 844 },
+      { width: 820, height: 1024 },
+    ]) {
+      const context = await browser.newContext({ viewport, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
+      contexts.push(context);
+      const session = await createAccountSession(account.id, "Synthetic gesture receiver");
+      await context.addCookies([{ name: "wayfarer_account", value: session.token, url: baseURL, sameSite: "Lax" }]);
+      await simulateCamera(context);
+      receivers.push({ page: await context.newPage(), sessionId: session.id });
+    }
+    await Promise.all([simulateCamera(source), authenticateClosure(source, account, baseURL)]);
+    const desktop = await source.newPage();
+    await Promise.all(
+      [desktop, ...receivers.map((receiver) => receiver.page)].map((page) => enableGestures(page, baseURL)),
+    );
+    await openClosureJournal(desktop, voyage.id, baseURL);
+
+    for (const { page } of receivers) {
+      await desktop.getByRole("button", { name: "Connect another device", exact: true }).click();
+      const pair = desktop.getByRole("dialog", { name: "Bring your phone aboard" });
+      await pair.getByText("Use a code instead", { exact: true }).click();
+      const code = await pair.locator("code").innerText();
+      await page.goto(baseURL + "/devices/pair#code=" + code);
+      await page.getByRole("button", { name: "Join the Chronicle" }).click();
+      await expect(page.getByRole("heading", { name: "Journal companion" })).toBeVisible();
+      await expect(pair.getByRole("status")).toContainText(/(Phone|Tablet) connected/);
+      await pair.getByRole("button", { name: "Continue the Chronicle" }).click();
+      await setPose(page, "fist");
+    }
+
+    const deck = async () => {
+      const row = await db.crossdeckDeck.findFirst({ where: { membership: { playthroughId: voyage.id } } });
+      return row ? (JSON.parse(row.state) as DeckState) : undefined;
+    };
+    await openClosureMap(desktop);
+    await setPose(desktop, "open");
+    await expect(desktop.getByText("Ready to pick up this Chart.", { exact: true })).toBeVisible();
+    const offers = receivers.map(({ page }) =>
+      page.waitForResponse(
+        async (response) =>
+          response.url().includes("/api/crossdeck/sync") &&
+          response.request().method() === "GET" &&
+          response.ok() &&
+          Boolean((await response.json()).gesture?.id),
+      ),
+    );
+    await setPose(desktop, "fist");
+    await Promise.all(offers);
+    await Promise.all(receivers.map(({ page }) => setPose(page, "open")));
+
+    const picker = desktop.getByRole("dialog", { name: "Send this view" });
+    await expect(picker.getByText("More than one device saw the release.", { exact: false })).toBeVisible();
+    await expect(picker.getByRole("radio")).toHaveCount(2);
+    const send = picker.getByRole("button", { name: "Send view", exact: true });
+    await expect(send).toBeDisabled();
+    expect((await deck())?.handoffs).toEqual([]);
+    await testInfo.attach("ambiguous-release-choose-screen", {
+      body: await desktop.screenshot(),
+      contentType: "image/png",
+    });
+
+    const selection = picker.getByRole("radio").first();
+    await selection.check();
+    const targetId = await selection.inputValue();
+    const target = await db.crossdeckSurfaceSession.findUniqueOrThrow({ where: { surfaceId: targetId } });
+    const receiver = receivers.find(({ sessionId }) => sessionId === target.accountSessionId);
+    if (!receiver) throw new Error("The selected device must be a paired receiver");
+    await send.click();
+    await receiver.page.getByRole("button", { name: /^Receive / }).click();
+    await expect
+      .poll(async () => (await deck())?.handoffs)
+      .toMatchObject([
+        {
+          targetId,
+          mode: "SEND_VIEW",
+          object: { objectId: voyage.activeId, version: voyage.versionId },
+          state: "ACKNOWLEDGED",
+        },
+      ]);
+  } finally {
+    await Promise.all(contexts.map((context) => context.close()));
+    await removeCrossdeckRefitFixture(fixture);
+  }
+});

@@ -7511,6 +7511,7 @@
         "systems": ["project-crossdeck", "project-parallax", "one-voyage", "project-landfall", "player-journal"],
         "sourcePaths": [
           "src/components/crossdeck/CrossdeckHandoff.module.css",
+          "src/reach/chart-transfer-gesture.ts",
           "src/crossdeck",
           "src/components/crossdeck",
           "src/components/player/journal/ChronicleJournalSession.tsx",
@@ -7530,7 +7531,7 @@
         "devices": ["DESKTOP", "MOBILE"],
         "roles": ["PLAYER"],
         "accessibility": "Every named control is keyboard reachable with visible focus; reduced motion preserves the same task, hierarchy, purpose and safe return.",
-        "fallback": "Guided Lens preserves the released clue without camera permission; unavailable device purposes remain explained and disabled while Journal and safe return remain available. Manual Crossdeck send and acceptance remain available with hand gestures disabled or the camera unavailable.",
+        "fallback": "Guided Lens preserves the released clue without camera permission; unavailable device purposes remain explained and disabled while Journal and safe return remain available. Manual Crossdeck send and acceptance remain available with hand gestures disabled or the camera unavailable. When more than one device sees the release, the Chart stays on the source until the Player chooses one destination and starts a read-only send.",
         "references": [
           {
             "family": "Gateway / public entry",

@@ -1,7 +1,7 @@
 // @sounding-line-registration owner=project-crossdeck suite=unit.crossdeck contracts=crossdeck.phase2.continuity
 import { describe, expect, it } from "vitest";
 import { BrowserHandAdapter } from "@/watchglass/hand-provider";
-import { ChartTransferGesture } from "./chart-transfer-gesture";
+import { ChartTransferGesture } from "@/reach/chart-transfer-gesture";
 
 type Posture = "open" | "fist" | "soft-open" | "soft-fist" | "middle" | "lost" | "two" | "changed";
 function stream(receiver = false) {
@@ -26,13 +26,13 @@ function stream(receiver = false) {
       point(x, closed > i ? 0.49 : 0.33),
     ]),
   ];
-  const sample = (at: number, posture: Posture) => {
+  const sample = (at: number, posture: Posture, canRelease = true) => {
     const points = hand(posture === "fist" ? 4 : posture === "soft-fist" ? 3 : posture === "middle" ? 2 : 0);
     if (posture === "soft-open" || posture === "soft-fist") points[20].y = 0.395;
     const landmarks = posture === "lost" ? [] : posture === "two" ? [points, hand(0)] : [points];
     const observation = adapter.envelope({ landmarks, handedness: [] }, at, at, 640, 480);
     if (posture === "changed") observation.hands[0].trackGeneration++;
-    return gesture.observe(observation);
+    return gesture.observe(observation, canRelease);
   };
   return {
     sample,
@@ -66,6 +66,57 @@ describe("Chart transfer gesture", () => {
     expect(source.sample(280, "fist")).toBe("ACQUIRING");
     for (const at of [10, 80, 150]) expect(receiver.sample(at, "fist")).toBe("ACQUIRING");
     expect(receiver.sample(220, "fist")).toBe("HELD");
+  });
+
+  it("does not arm a fist completed at the grab deadline", () => {
+    const s = stream();
+    s.ready();
+    for (let at = 320; at <= 3020; at += 100) s.sample(at, "open");
+    s.sample(3080, "fist");
+    s.sample(3150, "fist");
+    expect(s.sample(3220, "fist")).toBe("INTERRUPTED");
+    expect(s.sample(3290, "fist")).toBeNull();
+  });
+
+  it("starts a fresh release window when the fist is confirmed", () => {
+    const s = stream();
+    s.ready();
+    for (let at = 320; at <= 3020; at += 100) s.sample(at, "open");
+    s.sample(3050, "fist");
+    s.sample(3120, "fist");
+    expect(s.sample(3190, "fist")).toBe("HELD");
+    s.sample(3260, "open");
+    s.sample(3330, "open");
+    expect(s.sample(3400, "open")).toBe("RELEASED");
+  });
+
+  it("interrupts an incoming release completed at its deadline", () => {
+    const s = stream(true);
+    for (const at of [10, 80, 150, 220]) s.sample(at, "fist");
+    for (let at = 320; at <= 3020; at += 100) s.sample(at, "fist");
+    s.sample(3080, "open");
+    s.sample(3150, "open");
+    expect(s.sample(3220, "open")).toBe("INTERRUPTED");
+    expect(s.sample(3290, "open")).toBeNull();
+  });
+
+  it("starts the release window when the receiver first observes a waiting offer", () => {
+    const s = stream(true);
+    for (const at of [10, 80, 150, 220]) s.sample(at, "fist", false);
+    for (let at = 320; at <= 3620; at += 100) s.sample(at, "fist", false);
+    expect(s.sample(3700, "fist")).toBe("HELD");
+    s.sample(3770, "open");
+    s.sample(3840, "open");
+    expect(s.sample(3910, "open")).toBe("RELEASED");
+  });
+
+  it("does not carry a release observed before the receiver had a waiting offer", () => {
+    const s = stream(true);
+    for (const at of [10, 80, 150, 220]) s.sample(at, "fist", false);
+    s.sample(290, "open", false);
+    s.sample(360, "open", false);
+    expect(s.sample(430, "open", false)).toBe("INTERRUPTED");
+    expect(s.sample(500, "open")).toBeNull();
   });
 
   it("rejects momentary fist and open-palm noise", () => {
