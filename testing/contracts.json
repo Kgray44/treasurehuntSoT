@@ -8994,7 +8994,7 @@
               "attribute": "data-voyage-id",
               "destination": {
                 "role": "region",
-                "name": "Voyage devices",
+                "name": "Connected devices",
                 "attribute": "data-voyage-id"
               }
             }

@@ -211,7 +211,13 @@ test.describe.serial("Project One Voyage Phase 2 compatibility acceptance", () =
       monitor.dispose();
     }
 
-    expect(monitor.writes).toEqual([{ method: "POST", path: "/api/player/access" }]);
+    const presencePath = `/api/player/playthroughs/${fixture.sessionId}/presence`;
+    const canonicalPresence = monitor.writes.filter(({ path }) => path === presencePath);
+    expect(canonicalPresence.length).toBeGreaterThan(0);
+    expect(canonicalPresence.every(({ method }) => method === "POST")).toBe(true);
+    expect(monitor.writes.filter(({ path }) => path !== presencePath)).toEqual([
+      { method: "POST", path: "/api/player/access" },
+    ]);
     expect(await db.taleSessionEvent.count({ where: { sessionId: fixture.sessionId } })).toBe(beforeEvents);
     expect(await db.platformAuditEvent.count({ where: { resourceId: fixture.sessionId } })).toBe(beforeAudit + 1);
     expect(

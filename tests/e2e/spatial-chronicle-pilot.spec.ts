@@ -342,9 +342,10 @@ test("complete published adventure, genuine phone handoff, recovery, feedback, a
       .locator("fieldset")
       .filter({ has: d.locator("legend").getByText("Selected spatial object", { exact: true }) })
       .screenshot({ path: `${evidence}/studio-selected-inspector.png` });
-    await d.getByRole("button", { name: /^Open (?:Saved Spatial Items|Library)$/ }).click();
+    const library = d.getByRole("button", { name: "Open Library", exact: true });
+    if ((await library.getAttribute("aria-pressed")) !== "true") await library.click();
     await d
-      .getByRole("region", { name: "Spatial Library", exact: true })
+      .getByRole("region", { name: "Spatial content library", exact: true })
       .screenshot({ path: `${evidence}/studio-library.png` });
     await d.getByRole("button", { name: "Open Scene Hierarchy", exact: true }).click();
     await d
@@ -355,7 +356,7 @@ test("complete published adventure, genuine phone handoff, recovery, feedback, a
     await d
       .getByRole("tabpanel", { name: "Timeline", exact: true })
       .screenshot({ path: `${evidence}/studio-behavior-timeline.png` });
-    await d.getByRole("button", { name: /^Open (?:Saved Spatial Items|Library)$/ }).click();
+    await library.click();
     await d.getByLabel(/^Search (?:Library|assets)$/).fill("missing-fictional-archive");
     await expect(d.getByText(/^(?:No saved items match\.|No items match these filters\.)/)).toBeVisible();
     await capture(d, "studio-library-empty");
