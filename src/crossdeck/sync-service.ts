@@ -107,12 +107,19 @@ export function createCrossdeckSyncService(
     let changed = false;
     const gesture = state.gesture;
     if (gesture) {
-      let ended = gesture.object.version.startsWith("draft:") || Date.parse(gesture.expiresAt) <= now.getTime();
+      // Arms persisted before pickup authorization was recorded must be started again.
+      let ended =
+        !gesture.allowedReceiverSurfaceIds ||
+        gesture.object.version.startsWith("draft:") ||
+        Date.parse(gesture.expiresAt) <= now.getTime();
       if (!ended) {
         try {
           const source = await eligible(tx, actor, gesture.sourceId, voyageId, now, gesture.visibility);
           const policy = await resolve(tx, actor, voyageId, gesture.object, gesture.context);
-          ended = source.role === "SHARED_CREW_DISPLAY" || policy.visibility !== gesture.visibility;
+          ended =
+            source.accountSessionId !== gesture.sourceAccountSessionId ||
+            source.role === "SHARED_CREW_DISPLAY" ||
+            policy.visibility !== gesture.visibility;
           if (!ended) {
             // A lost claim invalidates the whole decision. It cannot turn an ambiguous release into a winner.
             for (const receiverId of gesture.receivers)
@@ -190,7 +197,10 @@ export function createCrossdeckSyncService(
     const allowed = (v: string) => !shared || v === "CREW";
     const gesture = state.gesture;
     return {
-      ...(gesture && active(own, now) && allowed(gesture.visibility)
+      ...(gesture &&
+      (gesture.sourceId === id || gesture.allowedReceiverSurfaceIds?.includes(id)) &&
+      active(own, now) &&
+      allowed(gesture.visibility)
         ? {
             gesture: {
               id: gesture.id,
@@ -370,9 +380,24 @@ export function createCrossdeckSyncService(
             delete state.gesture;
             rejection = "COMPETING_GESTURE_SOURCE";
           } else if (!state.gesture) {
+            const candidates = await tx.crossdeckSurfaceSession.findMany({
+              where: { membershipId: row.membershipId, surfaceId: { not: input.surfaceId }, lifecycle: "ACTIVE" },
+              select: { surfaceId: true },
+            });
+            const allowedReceiverSurfaceIds: string[] = [];
+            for (const { surfaceId } of candidates) {
+              try {
+                await eligible(tx, actor, surfaceId, input.voyageId, now, policy.visibility);
+                allowedReceiverSurfaceIds.push(surfaceId);
+              } catch (error) {
+                if (!(error instanceof CrossdeckError)) throw error;
+              }
+            }
             state.gesture = {
               id: randomUUID(),
               sourceId: input.surfaceId,
+              sourceAccountSessionId: own.accountSessionId,
+              allowedReceiverSurfaceIds,
               object: payload.object,
               context: payload.context,
               visibility: policy.visibility,
@@ -383,7 +408,11 @@ export function createCrossdeckSyncService(
           }
         } else if (payload.action === "gesture-receive") {
           const gesture = state.gesture;
-          if (!gesture || gesture.id !== payload.gestureId || gesture.sourceId === input.surfaceId)
+          if (
+            !gesture ||
+            gesture.id !== payload.gestureId ||
+            !gesture.allowedReceiverSurfaceIds?.includes(input.surfaceId)
+          )
             throw new CrossdeckError(409, "There is no Chart waiting for this device.");
           if (gesture.decisionAt && Date.parse(gesture.decisionAt) <= now.getTime())
             throw new CrossdeckError(409, "That release window has ended.");

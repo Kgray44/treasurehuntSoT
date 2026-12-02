@@ -158,6 +158,33 @@ describe("camera-directed Chart handoff", () => {
     expect(next.gesture?.receiverCount).toBe(0);
     return next.gesture!.id;
   };
+  it("requires a fresh pickup before a newly paired screen can claim the Chart", async () => {
+    const gestureId = await arm();
+    const extra = await f.service.act(f.receiver, f.claim(await f.challenge()));
+    if (!("surface" in extra) || !extra.surface) throw new Error("New receiver missing");
+    const surfaceId = extra.surface.surfaceId;
+    const claim = (id: string) =>
+      sync.command(f.receiver, {
+        messageId: randomUUID(),
+        surfaceId,
+        voyageId: f.voyage.id,
+        sequence: 1,
+        payloadSchemaVersion: 1,
+        payload: { action: "gesture-receive", gestureId: id },
+      });
+
+    expect((await sync.read(f.receiver, f.voyage.id, surfaceId)).gesture).toBeUndefined();
+    await expect(claim(gestureId)).rejects.toMatchObject({ status: 409 });
+    await command("target", { action: "gesture-receive", gestureId });
+    expect((await sync.read(f.actor, f.voyage.id, f.source)).gesture?.receiverCount).toBe(1);
+
+    await command("source", { action: "gesture-cancel", gestureId });
+    const freshId = await arm();
+    expect((await sync.read(f.receiver, f.voyage.id, surfaceId)).gesture?.id).toBe(freshId);
+    await claim(freshId);
+    expect((await sync.read(f.actor, f.voyage.id, f.source)).gesture?.receiverCount).toBe(1);
+  });
+
   it("keeps the held Chart when a competing pickup refers to the wrong edition", async () => {
     const gestureId = await arm();
     await expect(

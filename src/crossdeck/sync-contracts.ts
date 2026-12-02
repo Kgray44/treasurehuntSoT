@@ -102,6 +102,8 @@ export type ChartGesture = GestureOffer & {
   object: ObjectRef;
   context: Continuity;
   visibility: Handoff["visibility"];
+  sourceAccountSessionId?: string;
+  allowedReceiverSurfaceIds?: string[];
   receivers: string[];
   intentOpenedAt?: string;
   receiverClaimedAtBySurface?: Record<string, string>;
