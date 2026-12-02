@@ -321,6 +321,11 @@ export async function dispatchLandfallHostedLab(
         : "landfall",
     )
     .replaceAll("__RUN_APPLE__", String(target === "all" || target === "ios"))
+    // Selected development scenarios need the simulator build, independently of companion and Lens test results.
+    .replaceAll(
+      "__RUN_APPLE_PREPARED_SCENARIOS__",
+      String(target === "ios" && tier === "development" && selectedScenarios !== undefined),
+    )
     .replaceAll("__RUN_APPLE_DEVICES__", String(target === "ios-devices"))
     .replaceAll(
       "__RUN_APPLE_PRESENTATION__",

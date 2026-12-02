@@ -408,6 +408,10 @@ for (const viewport of [
           await accountDestination(fixture.crewDisplayName, "Personal Harbor");
           await expect(heading("Overview")).toBeVisible();
           await expect(menu(fixture.crewDisplayName)).toBeVisible();
+          await expect(page.locator('[data-route-layer="/account"][data-route-role="incoming"]')).toHaveCSS(
+            "opacity",
+            "1",
+          );
           await capture("same-crew-account-return", heading("Overview"), ".personal-harbor");
           expect(await readProgress()).toEqual(progress);
           expect(await readEditions()).toEqual(editions);
