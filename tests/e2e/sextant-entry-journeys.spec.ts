@@ -251,7 +251,7 @@ for (const viewport of [
         const firstTrial = page.getByRole("main").locator("ol > li").first();
         await firstTrial.locator("summary").click();
         const syntheticNote = "Synthetic software note only; no hardware trial or owner judgment.";
-        await firstTrial.getByLabel("What happened?", { exact: true }).fill(syntheticNote);
+        await firstTrial.getByRole("textbox", { name: "What happened?", exact: true }).fill(syntheticNote);
         await measure(
           "Restore explicitly synthetic local feedback",
           () => page.reload(),
@@ -260,7 +260,9 @@ for (const viewport of [
               "Not started",
             );
             await firstTrial.locator("summary").click();
-            await expect(firstTrial.getByLabel("What happened?", { exact: true })).toHaveValue(syntheticNote);
+            await expect(firstTrial.getByRole("textbox", { name: "What happened?", exact: true })).toHaveValue(
+              syntheticNote,
+            );
           },
         );
         const downloadPending = page.waitForEvent("download");
@@ -272,7 +274,10 @@ for (const viewport of [
         expect(report.pilot).toBeNull();
         expect(report.cameraImageryIncluded).toBe(false);
         expect(report.activities[0]).toMatchObject({ state: "Not started", happened: syntheticNote });
-        await capture("pilot-synthetic-feedback", firstTrial.getByLabel("What happened?", { exact: true }));
+        await capture(
+          "pilot-synthetic-feedback",
+          firstTrial.getByRole("textbox", { name: "What happened?", exact: true }),
+        );
         await measure(
           "Return from unprepared pilot to Player Library",
           () =>

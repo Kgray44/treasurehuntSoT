@@ -171,7 +171,7 @@ export function LandfallLandmarkPanel(props: {
   if (props.historical) return null;
   return (
     <section aria-label="Natural landmark" data-landfall-landmark>
-      <h4>{props.landmark.name}</h4>
+      <h3>{props.landmark.name}</h3>
       <p>{props.landmark.guidance}</p>
       <p>
         Comparison uses a few small stills only while you ask. Player images are processed transiently and are not

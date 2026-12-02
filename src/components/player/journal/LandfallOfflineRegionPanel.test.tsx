@@ -100,3 +100,30 @@ it("reauthorizes an unexpired partial package at its original issue time across 
   );
   expect(downloadLandfallRegion).not.toHaveBeenCalled();
 });
+
+it("offers a full online Journal navigation when a saved region has no controlling service worker", async () => {
+  const journalHref = `/player/playthroughs/${props.sessionId}/journal`;
+  const originalUrl = location.href;
+  const worker = Object.assign(new EventTarget(), { controller: null as ServiceWorker | null });
+  vi.stubGlobal("navigator", { serviceWorker: worker, onLine: true });
+  window.history.replaceState(null, "", journalHref);
+  vi.mocked(restoreLandfallRegion).mockResolvedValueOnce(prepared);
+  vi.mocked(prepared.repository.status).mockResolvedValueOnce({
+    state: "READY",
+    totalBytes: 4096,
+    downloadedBytes: 4096,
+    expiresAt: prepared.descriptor.envelope.manifest.expiresAt,
+  });
+  try {
+    render(<LandfallOfflineRegionPanel {...props} />);
+    const reopen = await screen.findByRole("link", { name: "Reopen Journal online" });
+    expect(reopen).toHaveAttribute("href", journalHref);
+    worker.controller = {} as ServiceWorker;
+    fireEvent(worker, new Event("controllerchange"));
+    await waitFor(() => expect(screen.queryByRole("link", { name: "Reopen Journal online" })).toBeNull());
+  } finally {
+    cleanup();
+    window.history.replaceState(null, "", originalUrl);
+    vi.unstubAllGlobals();
+  }
+});

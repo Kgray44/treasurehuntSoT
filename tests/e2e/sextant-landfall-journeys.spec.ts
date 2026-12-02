@@ -340,7 +340,25 @@ for (const viewport of [
             );
             await capture("offline-region-ready", region.getByRole("status"), ".journal-objects-drawer.open");
             try {
-              await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+              const controlled = () => page.evaluate(() => Boolean(navigator.serviceWorker.controller));
+              if (!(await controlled())) {
+                const reopen = region.getByRole("link", { name: "Reopen Journal online", exact: true });
+                await expect(reopen).toBeVisible();
+                await capture("offline-shell-reopen", reopen, ".journal-objects-drawer.open");
+                await measure(
+                  "Reopen the authorized Journal to activate its offline shell",
+                  () => reopen.click(),
+                  async () => {
+                    await expect.poll(controlled).toBe(true);
+                    await expect(page.getByRole("main", { name: "Voyage Journal", exact: true })).toHaveAttribute(
+                      "data-voyage-id",
+                      fixture.landfallVoyageId,
+                    );
+                  },
+                  30000,
+                );
+              }
+              await expect.poll(controlled).toBe(true);
             } finally {
               await reportOfflineShell?.();
             }

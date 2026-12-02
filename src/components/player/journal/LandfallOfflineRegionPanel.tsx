@@ -46,6 +46,9 @@ function OfflineRegionPanel({
   const [status, setStatus] = useState("No offline region prepared.");
   const [available, setAvailable] = useState(false);
   const [prepared, setPrepared] = useState(false);
+  const [savedReady, setSavedReady] = useState(false);
+  const [canReopen, setCanReopen] = useState(false);
+  const journalHref = `/player/playthroughs/${encodeURIComponent(sessionId)}/journal`;
   const [details, setDetails] = useState<{
     totalBytes: number;
     downloadedBytes: number;
@@ -53,6 +56,20 @@ function OfflineRegionPanel({
     assets: number;
   } | null>(null);
   const generation = useRef(0);
+  useEffect(() => {
+    const worker = navigator.serviceWorker;
+    if (!worker || location.pathname !== journalHref) return;
+    const update = () => setCanReopen(navigator.onLine && !worker.controller);
+    update();
+    worker.addEventListener("controllerchange", update);
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => {
+      worker.removeEventListener("controllerchange", update);
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+    };
+  }, [journalHref]);
   useEffect(() => {
     let disposed = false;
     generation.current++;
@@ -76,6 +93,7 @@ function OfflineRegionPanel({
             assets: manifest.resources.filter((value) => value.kind === "ASSET").length,
           });
           setAvailable(info.state !== "NOT_AVAILABLE");
+          setSavedReady(info.state === "READY");
           setStatus(
             `Offline region: ${info.state.toLowerCase()}. ${Math.round(info.downloadedBytes / 1024)} KB saved. Authorization expires ${new Date(info.expiresAt ?? restored.binding.leaseExpiresAt).toLocaleTimeString()}.`,
           );
@@ -92,6 +110,7 @@ function OfflineRegionPanel({
       setDetails(null);
       setBusy(false);
       setAvailable(false);
+      setSavedReady(false);
       setStatus("Offline region removed because Voyage access changed.");
     };
     const invalidate = () => {
@@ -168,6 +187,7 @@ function OfflineRegionPanel({
       setDetails((previous) => (previous ? { ...previous, downloadedBytes: info.downloadedBytes } : null));
       setAvailable(true);
       setPrepared(false);
+      setSavedReady(state === "READY" && info.state === "READY");
       setStatus(
         `Offline region: ${state.toLowerCase()}. First-party assets: ${prepared.descriptor.availability.assets.toLowerCase()}. ${restart === "NATIVE_PREPARED" ? "The companion saved a bounded restart lease; keep the prepared offline shell available." : restart === "TAB_ONLY" ? "Keep this tab open to retain offline access." : "Restart access could not be prepared; keep this view open."} External map tiles require a connection. Evidence remains unconfirmed until the Voyage accepts it online.`,
       );
@@ -192,6 +212,7 @@ function OfflineRegionPanel({
       await removeLandfallRegionLease(sessionId);
       if (owned !== generation.current) return;
       setAvailable(false);
+      setSavedReady(false);
       setPrepared(false);
       setDetails(null);
       setStatus("Offline region removed from this device.");
@@ -204,6 +225,13 @@ function OfflineRegionPanel({
   return (
     <section aria-label="Offline region">
       <p role="status">{status}</p>
+      {savedReady && canReopen && !busy && (
+        <p>
+          The region is saved. Reopen this Journal while connected to prepare offline opening in this tab.{" "}
+          {/* A full navigation lets the scoped worker control the Journal document. */}
+          <a href={journalHref}>Reopen Journal online</a>
+        </p>
+      )}
       {details && (
         <div>
           <p>
