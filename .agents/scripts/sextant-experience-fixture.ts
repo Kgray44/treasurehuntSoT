@@ -230,6 +230,9 @@ export async function seedSextantExperience() {
     throw new Error("SEXTANT_SHARED_FIXTURE_OWNED_DATABASE_REQUIRED");
   const now = new Date();
   const accountId = "sextant-experience-navigator";
+  const creatorId = "sextant-experience-creator";
+  const creatorName = "Synthetic Sextant Creator";
+  const creatorEmail = "sextant.creator.experience@example.test";
   const existing = await db.userAccount.findUnique({
     where: { id: accountId },
     include: { emails: true, profile: true },
@@ -243,13 +246,21 @@ export async function seedSextantExperience() {
     const version = await db.publishedTaleVersion.findUniqueOrThrow({
       where: { id: voyage.publishedVersionId },
     });
+    const creator = await db.userAccount.findUniqueOrThrow({
+      where: { id: creatorId },
+      include: { emails: true, profile: true },
+    });
     if (
       existing.status !== "ACTIVE" ||
       existing.profile?.displayName !== "Synthetic Sextant Navigator" ||
       !existing.emails.some(
         (email) => email.normalizedEmail === "sextant.experience@example.test" && email.isPrimary,
       ) ||
-      tale.creatorAccountId !== accountId ||
+      creator.status !== "ACTIVE" ||
+      creator.profile?.displayName !== creatorName ||
+      !creator.emails.some((email) => email.normalizedEmail === creatorEmail && email.isPrimary) ||
+      (await db.playthroughMembership.count({ where: { player: { accountId: creatorId } } })) !== 0 ||
+      tale.creatorAccountId !== creatorId ||
       voyage.taleId !== tale.id ||
       version.taleId !== tale.id ||
       createHash("sha256").update(version.contentSnapshot).digest("hex") !== version.checksum
@@ -264,43 +275,54 @@ export async function seedSextantExperience() {
       activeId: "sextant-experience-note",
     };
   }
-  const account = await db.userAccount.create({
-    data: {
-      id: accountId,
-      status: "ACTIVE",
-      claimedAt: now,
-      ordinaryWorkspaceEntryAt: now,
-      profile: {
-        create: {
-          displayName: "Synthetic Sextant Navigator",
-          normalizedDisplayName: "synthetic sextant navigator",
-          status: "ACTIVE",
-          claimedAt: now,
+  // Public synthetic personas exist only inside the exact-source, nonce-owned database.
+  const createPersona = (id: string, displayName: string, email: string, passwordHash: string) =>
+    db.userAccount.create({
+      data: {
+        id,
+        status: "ACTIVE",
+        claimedAt: now,
+        ordinaryWorkspaceEntryAt: now,
+        profile: {
+          create: { displayName, normalizedDisplayName: displayName.toLowerCase(), status: "ACTIVE", claimedAt: now },
         },
-      },
-      emails: {
-        create: {
-          normalizedEmail: "sextant.experience@example.test",
-          displayEmail: "sextant.experience@example.test",
-          isPrimary: true,
-          verificationState: "VERIFIED",
-          verifiedAt: now,
+        emails: {
+          create: {
+            normalizedEmail: email,
+            displayEmail: email,
+            isPrimary: true,
+            verificationState: "VERIFIED",
+            verifiedAt: now,
+          },
         },
+        credential: { create: { passwordHash } },
       },
-      // Public synthetic persona credential, usable only after the exact-source,
-      // nonce-owned database guards above. This never configures a real account.
-      credential: { create: { passwordHash: await hash("Synthetic-Sextant-Review-2026!", 12) } },
-    },
-    include: { profile: true },
+      include: { profile: true },
+    });
+  const navigator = await createPersona(
+    accountId,
+    "Synthetic Sextant Navigator",
+    "sextant.experience@example.test",
+    await hash("Synthetic-Sextant-Review-2026!", 12),
+  );
+  const creator = await createPersona(
+    creatorId,
+    creatorName,
+    creatorEmail,
+    await hash("Synthetic-Sextant-Creator-2026!", 12),
+  );
+  await db.accountRoleAssignment.createMany({
+    data: [
+      { accountId, role: "PLAYER", scopeType: "GLOBAL" },
+      { accountId: creatorId, role: "CREATOR", scopeType: "GLOBAL" },
+    ],
   });
-  for (const role of ["PLAYER", "CREATOR"])
-    await db.accountRoleAssignment.create({ data: { accountId, role, scopeType: "GLOBAL" } });
-  const actor = {
-    id: accountId,
+  const persona = (account: typeof navigator) => ({
+    id: account.id,
     profileId: account.profile!.id,
     token: "NOT_USED_FOR_BROWSER_AUTHENTICATION",
-  };
-  const voyage = await closureVoyage(actor, actor, "narrative", {
+  });
+  const voyage = await closureVoyage(persona(creator), persona(navigator), "narrative", {
     fixtureIds: {
       tale: "sextant-experience-chronicle",
       session: "sextant-experience-voyage",
@@ -317,7 +339,7 @@ export async function seedSextantExperience() {
   block.title = "The Captain’s note";
   block.configuration = { heading: "The Captain’s note", body: "Open the Lens to read the released clue." };
   const moment = syntheticSpatialMoment(voyage.activeId);
-  moment.definition.ownerPersonId = accountId;
+  moment.definition.ownerPersonId = creatorId;
   block.presentation = { spatialMoment: moment };
   block.completion = { mode: "playerConfirmation" };
   const contentSnapshot = JSON.stringify(snapshot);
@@ -337,8 +359,8 @@ export async function seedSextantExperience() {
   const draft = await db.taleDraft.create({
     data: {
       taleId: voyage.taleId,
-      createdBy: accountId,
-      createdByAccountId: accountId,
+      createdBy: creatorId,
+      createdByAccountId: creatorId,
     },
   });
   await db.chronicle.update({ where: { id: voyage.taleId }, data: { currentDraftRevisionId: draft.id } });
@@ -349,7 +371,7 @@ export async function seedSextantExperience() {
       tale: snapshot.tale,
       chapters: snapshot.chapters,
     }),
-    accountId,
+    creatorId,
   );
   const persisted = await db.chronicle.findUniqueOrThrow({ where: { id: voyage.taleId } });
   if (persisted.slug !== snapshot.tale.slug) throw new Error("SEXTANT_SYNTHETIC_ROUTE_IDENTITY_MISMATCH");

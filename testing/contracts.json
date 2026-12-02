@@ -9101,7 +9101,7 @@
       "owners": ["project-sextant"],
       "critical": true,
       "experience": {
-        "persona": "An authenticated Creator and Player comparing a working spatial clue with its pinned published presentation; returning to a Journal previously opened through its ordinary visible first-open action",
+        "persona": "Distinct authenticated Creator and Player synthetic accounts compare a working spatial clue with its pinned presentation in a Journal prepared through its ordinary first opening",
         "entryPoint": "/player/playthroughs/sextant-experience-voyage/journal",
         "devices": ["DESKTOP", "MOBILE"],
         "roles": ["CREATOR", "PLAYER"],
@@ -9193,7 +9193,7 @@
           "The accepted spatial-pilot.experience Assistant contract, its synthetic account, fixtures, journeys and review obligations remain unchanged. This native-consumer contract makes no claim about additional paid model calls or new edition publication.",
           "These consumer journeys use a returning-reader persona prepared through an actual ordinary first opening; its separate first-entry recording must be retained. Full-opening replay is measured on each device/motion variant. Protected role preparation is still unqualified and cannot be inferred from local storageState."
         ],
-        "navigation": "Use the readable returning Journal, explicitly replay its full opening, then enter contextual Devices or Creator Studio. Continue Voyage uses the canonical /play/{slug}/session/{voyageId} route; Continue Adventure uses the Player-library Journal route. Preserve the same Voyage landmark and destination identity through every outcome and return.",
+        "navigation": "From the returning Journal, replay its full opening before entering contextual Devices or switching through ordinary account sign-out and sign-in to the separate Creator. Compare the pinned presentation as the original Player, using Continue Adventure to reach the canonical Player-library Journal. Preserve the same Voyage landmark and destination identity.",
         "designTarget": "Preserve the readable Journal clue hierarchy, group Voyage connection before optional inputs, expose a clear screen fallback, and restore the exact parent task without a device-dependent dead end. Prepare the returning-reader persona through an actual first opening, retain that first-entry evidence, and measure the visible Replay full opening action in every normal/reduced capture. Await readable readiness on automatic returns before using the header. Preserve the visible connected count as the Devices action description. Edit the Experience title through the ordinary Inspector, save and reopen the working scene to witness persistence. Restore the synthetic working title before comparing the independently pinned Player clue. Saving a working draft never counts as publication.",
         "objective": "Use optional device input while preserving a released Voyage clue and compare the Creator working draft with its pinned Player presentation",
         "visibleOutcome": "Truthful optional-input capability or screen fallback accompanies the actual readable pinned clue, with safe return to the same Voyage and a distinct editable working draft",
@@ -9338,7 +9338,7 @@
           {
             "id": "creator-draft-to-published-clue",
             "roles": ["CREATOR"],
-            "outcome": "The Creator edits, saves and reopens a working clue, restores the synthetic working title, and compares the unchanged pinned Player clue before returning to the same Voyage",
+            "outcome": "The Creator edits, saves, reopens and restores a working clue. The separately authenticated Player reads the unchanged pinned clue and returns to the same Voyage.",
             "steps": [
               {
                 "action": "assert",
@@ -9361,6 +9361,78 @@
                 "action": "click",
                 "role": "button",
                 "name": "Synthetic Sextant Navigator"
+              },
+              {
+                "action": "click",
+                "role": "link",
+                "name": "All Workspaces"
+              },
+              {
+                "action": "assert",
+                "role": "main",
+                "name": "",
+                "text": "Active Chronicle safety lock",
+                "absentRole": {
+                  "role": "link",
+                  "name": "Enter Creator"
+                }
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Synthetic Sextant Navigator"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Sign out"
+              },
+              {
+                "action": "assert",
+                "role": "button",
+                "name": "Account",
+                "path": "/",
+                "absentRole": {
+                  "role": "button",
+                  "name": "Synthetic Sextant Navigator"
+                }
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Account"
+              },
+              {
+                "action": "click",
+                "role": "link",
+                "name": "Sign In"
+              },
+              {
+                "action": "fill",
+                "role": "textbox",
+                "name": "Email or Player name",
+                "value": "sextant.creator.experience@example.test"
+              },
+              {
+                "action": "fill",
+                "role": "textbox",
+                "name": "Password",
+                "value": "Synthetic-Sextant-Creator-2026!"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Sign in"
+              },
+              {
+                "action": "assert",
+                "role": "button",
+                "name": "Synthetic Sextant Creator"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Synthetic Sextant Creator"
               },
               {
                 "action": "click",
@@ -9437,13 +9509,13 @@
                 "action": "assert",
                 "role": "status",
                 "name": "",
-                "text": "Working draft opened",
+                "text": "Working draft saved",
                 "feedbackBoundary": true
               },
               {
                 "action": "click",
                 "role": "button",
-                "name": "Synthetic Sextant Navigator"
+                "name": "Synthetic Sextant Creator"
               },
               {
                 "action": "click",
@@ -9515,8 +9587,60 @@
                 "action": "assert",
                 "role": "status",
                 "name": "",
-                "text": "Working draft opened",
+                "text": "Working draft saved",
                 "feedbackBoundary": true
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Synthetic Sextant Creator"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Sign out"
+              },
+              {
+                "action": "assert",
+                "role": "button",
+                "name": "Account",
+                "path": "/",
+                "absentRole": {
+                  "role": "button",
+                  "name": "Synthetic Sextant Creator"
+                }
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Account"
+              },
+              {
+                "action": "click",
+                "role": "link",
+                "name": "Sign In"
+              },
+              {
+                "action": "fill",
+                "role": "textbox",
+                "name": "Email or Player name",
+                "value": "sextant.experience@example.test"
+              },
+              {
+                "action": "fill",
+                "role": "textbox",
+                "name": "Password",
+                "value": "Synthetic-Sextant-Review-2026!"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Sign in"
+              },
+              {
+                "action": "assert",
+                "role": "button",
+                "name": "Synthetic Sextant Navigator"
               },
               {
                 "action": "click",
