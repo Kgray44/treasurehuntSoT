@@ -99,9 +99,23 @@ export function createCrossdeckSyncService(
   }
   async function reconcile(tx: Store, actor: Actor, voyageId: string, state: DeckState, now: Date) {
     let changed = false;
-    if (state.gesture && Date.parse(state.gesture.expiresAt) <= now.getTime()) {
-      delete state.gesture;
-      changed = true;
+    const gesture = state.gesture;
+    if (gesture) {
+      let ended = gesture.object.version.startsWith("draft:") || Date.parse(gesture.expiresAt) <= now.getTime();
+      if (!ended) {
+        try {
+          const source = await eligible(tx, actor, gesture.sourceId, voyageId, now, gesture.visibility);
+          const policy = await resolve(tx, actor, voyageId, gesture.object, gesture.context);
+          ended = source.role === "SHARED_CREW_DISPLAY" || policy.visibility !== gesture.visibility;
+        } catch (error) {
+          if (!(error instanceof CrossdeckError)) throw error;
+          ended = true;
+        }
+      }
+      if (ended) {
+        delete state.gesture;
+        changed = true;
+      }
     }
     for (const h of state.handoffs) {
       if (!["OFFERED", "COMMITTED"].includes(h.state)) continue;
@@ -211,9 +225,10 @@ export function createCrossdeckSyncService(
     },
     async command(actor: Actor, input: SyncCommand) {
       const now = clock();
-      const committedRevision = await transact(async (tx) => {
+      const result = await transact(async (tx) => {
         const { own, row, state } = await load(tx, actor, input.voyageId, input.surfaceId, now);
         if (!active(own, now)) conflict("Return to this device before sending or receiving.");
+        const priorGestureId = state.gesture?.id;
         await reconcile(tx, actor, input.voyageId, state, now);
         const digest = createHash("sha256").update(JSON.stringify(input)).digest("hex");
         const prior = state.messages.find((m) => m.id === input.messageId);
@@ -225,6 +240,23 @@ export function createCrossdeckSyncService(
         if (input.sequence !== (state.sequences[input.surfaceId] ?? 0) + 1)
           conflict("This device needs to reconnect before trying again.");
         const payload = input.payload;
+        // Preserve the observed retirement even when the command that discovered it must be rejected.
+        if (
+          (payload.action === "gesture-send" || payload.action === "gesture-receive") &&
+          payload.gestureId === priorGestureId &&
+          !state.gesture
+        ) {
+          await persist(tx, row, state);
+          return {
+            revision: row.revision + 1,
+            rejection: new CrossdeckError(
+              409,
+              payload.action === "gesture-send"
+                ? "The Chart gesture ended."
+                : "There is no Chart waiting for this device.",
+            ),
+          };
+        }
         let command = payload;
         let gestureId: string | undefined;
         if (payload.action === "gesture-send") {
@@ -303,7 +335,11 @@ export function createCrossdeckSyncService(
             delete state.gesture;
           }
         } else if (payload.action === "gesture-arm") {
-          if (own.role === "SHARED_CREW_DISPLAY" || payload.object.family !== "MAP")
+          if (
+            own.role === "SHARED_CREW_DISPLAY" ||
+            payload.object.family !== "MAP" ||
+            payload.object.version.startsWith("draft:")
+          )
             throw new CrossdeckError(403, "Open a released Chart on your personal screen.");
           if (state.gesture) {
             // Competing sources must not select a winner by transaction order.
@@ -423,13 +459,16 @@ export function createCrossdeckSyncService(
         return row.revision + 1;
       });
       // Database commit is complete even if the subsequent authorized snapshot fails.
-      if (committedRevision !== null) {
+      const rejection = typeof result === "object" && result !== null ? result : undefined;
+      const committedRevision = typeof result === "number" ? result : rejection?.revision;
+      if (committedRevision !== undefined) {
         try {
           notify({ accountId: actor.accountId, voyageId: input.voyageId, revision: committedRevision });
         } catch {
           /* Snapshot recovery remains authoritative. */
         }
       }
+      if (rejection) throw rejection.rejection;
       return this.read(actor, input.voyageId, input.surfaceId);
     },
   };

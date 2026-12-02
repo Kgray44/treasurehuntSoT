@@ -2,6 +2,8 @@ import { createHash, randomBytes } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { CHALLENGE_MS, CrossdeckError, presence, type CrossdeckAction, type SurfaceRole } from "./contracts";
 
+import { emptyDeck, type DeckState } from "./sync-contracts";
+
 export type Actor = { accountId: string; id: string };
 type Store = Prisma.TransactionClient;
 const digest = (code: string) => createHash("sha256").update(`crossdeck:v1:${code}`).digest("hex");
@@ -116,6 +118,21 @@ function roleAllowed(role: SurfaceRole, s: Surface, actor: Actor) {
     fail();
   // Creator preview requires a future explicit authoring-session policy.
   if (role === "CREATOR_PREVIEW") throw new CrossdeckError(409, "Creator preview devices are not available yet.");
+}
+async function withdrawSourceGesture(tx: Store, membershipId: string, surfaceId: string) {
+  const row = await tx.crossdeckDeck.findUnique({ where: { membershipId } });
+  if (!row) {
+    await tx.crossdeckDeck.create({ data: { membershipId, state: JSON.stringify(emptyDeck()) } });
+    return;
+  }
+  const state = JSON.parse(row.state) as DeckState;
+  if (state.gesture?.sourceId === surfaceId) delete state.gesture;
+  // A concurrent arm that read the old lifecycle must contend on this revision, even before it has saved an intent.
+  const updated = await tx.crossdeckDeck.updateMany({
+    where: { id: row.id, revision: row.revision },
+    data: { state: JSON.stringify(state), revision: { increment: 1 } },
+  });
+  if (updated.count !== 1) throw new CrossdeckError(409, "This device changed. Refresh and try again.");
 }
 export function createCrossdeckService(db: PrismaClient, clock = () => new Date()) {
   return {
@@ -275,6 +292,7 @@ export function createCrossdeckService(db: PrismaClient, clock = () => new Date(
             data: { revokedAt: now, lifecycle: "REVOKED" },
           });
           await tx.crossdeckPairingChallenge.deleteMany({ where: { sourceId: s.id } });
+          await withdrawSourceGesture(tx, s.membershipId, s.surfaceId);
           return { removed: true };
         }
         if (action.action === "role") roleAllowed(action.role, s, actor);
@@ -290,6 +308,11 @@ export function createCrossdeckService(db: PrismaClient, clock = () => new Date(
                 },
           include: included,
         });
+        if (
+          (action.action === "role" && s.role !== "SHARED_CREW_DISPLAY" && action.role === "SHARED_CREW_DISPLAY") ||
+          (action.action === "heartbeat" && s.lifecycle === "ACTIVE" && action.lifecycle !== "ACTIVE")
+        )
+          await withdrawSourceGesture(tx, s.membershipId, s.surfaceId);
         return { surface: dto(changed, actor, now) };
       });
     },

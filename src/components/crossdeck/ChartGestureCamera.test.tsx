@@ -1,0 +1,56 @@
+// @sounding-line-registration owner=project-crossdeck suite=unit.crossdeck contracts=crossdeck.phase2.continuity
+import { act, render } from "@testing-library/react";
+import { expect, it, vi } from "vitest";
+import { ChartGestureCamera } from "./ChartGestureCamera";
+
+const camera = vi.hoisted(() => ({
+  start: vi.fn(),
+  stop: vi.fn(),
+  update: undefined as ((state: string) => void) | undefined,
+}));
+vi.mock("@/reach/browser-runtime", () => ({
+  ReachBrowserRuntime: class {
+    constructor(_video: HTMLVideoElement, _observe: (value: unknown) => void, update: (state: string) => void) {
+      camera.update = update;
+    }
+    start = camera.start;
+    stop = camera.stop;
+  },
+}));
+
+it("ends the held Chart when device settings disable the camera", () => {
+  const suspend = vi.fn();
+  const props = {
+    sourceKey: "chart:edition:source",
+    incomingId: null,
+    holding: true,
+    hold: vi.fn(),
+    release: vi.fn(),
+    suspend,
+  };
+  const view = render(<ChartGestureCamera {...props} enabled />);
+  expect(camera.start).toHaveBeenCalledOnce();
+
+  view.rerender(<ChartGestureCamera {...props} enabled={false} />);
+  expect(camera.stop).toHaveBeenCalledOnce();
+  expect(suspend).toHaveBeenCalledOnce();
+  view.unmount();
+});
+
+it("reports suspension once when a terminal runtime status is followed by teardown", () => {
+  const suspend = vi.fn();
+  const view = render(
+    <ChartGestureCamera
+      enabled
+      sourceKey="chart:edition:source"
+      incomingId={null}
+      holding
+      hold={vi.fn()}
+      release={vi.fn()}
+      suspend={suspend}
+    />,
+  );
+  act(() => camera.update?.("SUSPENDED"));
+  view.unmount();
+  expect(suspend).toHaveBeenCalledOnce();
+});

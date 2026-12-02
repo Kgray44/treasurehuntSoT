@@ -1,5 +1,5 @@
 // @sounding-line-registration owner=project-crossdeck suite=unit.crossdeck contracts=crossdeck.phase2.continuity
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { beforeAll, afterAll, beforeEach, describe, expect, it } from "vitest";
 import { crossdeckFixture } from "./test-fixture";
@@ -91,7 +91,7 @@ beforeEach(async () => {
   });
   await f.db.taleSession.update({
     where: { id: f.voyage.id },
-    data: { previewSnapshot: JSON.stringify(snapshot()), currentBlockId: "artifact" },
+    data: { publishedVersionId: null, previewSnapshot: JSON.stringify(snapshot()), currentBlockId: "artifact" },
   });
 });
 afterAll(async () => {
@@ -128,8 +128,32 @@ async function offer(
   return next.handoffs.at(-1)!;
 }
 describe("camera-directed Chart handoff", () => {
+  let editionId: string;
+  const chart = () => ({ ...ref("MAP"), version: editionId });
+
+  beforeAll(async () => {
+    const contentSnapshot = JSON.stringify(snapshot());
+    const edition = await f.db.publishedTaleVersion.create({
+      data: {
+        taleId: f.tale.id,
+        versionNumber: 1,
+        versionLabel: "Chart gesture fixture",
+        publishedBy: f.tale.creatorId,
+        contentSnapshot,
+        checksum: createHash("sha256").update(contentSnapshot).digest("hex"),
+      },
+    });
+    editionId = edition.id;
+  });
+
+  beforeEach(async () => {
+    await f.db.taleSession.update({
+      where: { id: f.voyage.id },
+      data: { publishedVersionId: editionId, previewSnapshot: null },
+    });
+  });
   const arm = async () => {
-    const next = await command("source", { action: "gesture-arm", object: ref("MAP"), context: { blockId: "map" } });
+    const next = await command("source", { action: "gesture-arm", object: chart(), context: { blockId: "map" } });
     expect(next.handoffs).toEqual([]);
     expect(next.gesture?.receiverCount).toBe(0);
     return next.gesture!.id;
@@ -151,7 +175,72 @@ describe("camera-directed Chart handoff", () => {
     await expect(command("source", { action: "gesture-send", gestureId })).rejects.toThrow();
     const received = await command("target", { action: "acknowledge", handoffId: gestureId });
     expect(received.handoffs[0].state).toBe("ACKNOWLEDGED");
-    expect(received.presentations[0]).toMatchObject({ object: ref("MAP"), custody: f.source });
+    expect(received.presentations[0]).toMatchObject({ object: chart(), custody: f.source });
+  });
+
+  it("ends a held Chart when the source backgrounds, even if the camera cancellation never arrives", async () => {
+    const gestureId = await arm();
+    const claim = await command("target", { action: "gesture-receive", gestureId });
+    await f.db.crossdeckSurfaceSession.update({
+      where: { surfaceId: f.source },
+      data: { lifecycle: "BACKGROUND" },
+    });
+
+    await expect(
+      sync.command(f.receiver, {
+        messageId: randomUUID(),
+        surfaceId: target,
+        voyageId: f.voyage.id,
+        sequence: claim.nextSequence,
+        payloadSchemaVersion: 1,
+        payload: { action: "gesture-receive", gestureId },
+      }),
+    ).rejects.toThrow("There is no Chart waiting for this device.");
+    await f.db.crossdeckSurfaceSession.update({
+      where: { surfaceId: f.source },
+      data: { lifecycle: "ACTIVE" },
+    });
+    f.advance(GESTURE_DECISION_MS);
+    await expect(command("source", { action: "gesture-send", gestureId })).rejects.toThrow("The Chart gesture ended.");
+    expect((await sync.read(f.actor, f.voyage.id, f.source)).handoffs).toEqual([]);
+    expect(await arm()).not.toBe(gestureId);
+  });
+
+  it("retires the old arm through a background heartbeat even if the source returns before the next sync", async () => {
+    const gestureId = await arm();
+    await command("target", { action: "gesture-receive", gestureId });
+
+    await f.service.act(f.actor, { action: "heartbeat", surfaceId: f.source, lifecycle: "BACKGROUND" });
+    await f.service.act(f.actor, { action: "heartbeat", surfaceId: f.source, lifecycle: "ACTIVE" });
+    f.advance(GESTURE_DECISION_MS);
+
+    await expect(command("source", { action: "gesture-send", gestureId })).rejects.toThrow("The Chart gesture ended.");
+    expect((await sync.read(f.receiver, f.voyage.id, target)).gesture).toBeUndefined();
+    expect((await sync.read(f.actor, f.voyage.id, f.source)).handoffs).toEqual([]);
+    expect(await arm()).not.toBe(gestureId);
+  });
+
+  it("withdraws a released claim from the receiver when the source account session is revoked", async () => {
+    const gestureId = await arm();
+    await command("target", { action: "gesture-receive", gestureId });
+    await f.db.accountSession.update({ where: { id: f.desktop.id }, data: { revokedAt: f.now() } });
+
+    const receiver = await sync.read(f.receiver, f.voyage.id, target);
+    expect(receiver.gesture).toBeUndefined();
+    expect(receiver.handoffs).toEqual([]);
+  });
+
+  it("requires a published Chart even when the draft is available for manual send", async () => {
+    await f.db.taleSession.update({
+      where: { id: f.voyage.id },
+      data: { publishedVersionId: null, previewSnapshot: JSON.stringify(snapshot()) },
+    });
+    const object = ref("MAP");
+    await expect(command("source", { action: "gesture-arm", object, context: { blockId: "map" } })).rejects.toThrow(
+      "Open a released Chart on your personal screen.",
+    );
+    expect((await sync.read(f.receiver, f.voyage.id, target)).gesture).toBeUndefined();
+    expect((await offer("SEND_VIEW", "MAP")).state).toBe("OFFERED");
   });
 
   it("refuses ambiguous releases", async () => {

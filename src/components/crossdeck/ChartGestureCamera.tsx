@@ -37,6 +37,12 @@ export function ChartGestureCamera(inputs: CameraInputs) {
     let recognizer = new ChartTransferGesture();
     let stopped = false;
     let released = "";
+    let suspended = false;
+    const suspendSession = () => {
+      if (suspended) return;
+      suspended = true;
+      live.current.suspend();
+    };
     const runtime = new ReachBrowserRuntime(
       video.current,
       (observation) => {
@@ -77,12 +83,12 @@ export function ChartGestureCamera(inputs: CameraInputs) {
         if (state === "READY") return;
         if (state === "PERMISSION_DENIED") {
           setStatus("Camera access is off. You can still send this view manually.");
-          live.current.suspend();
+          suspendSession();
         } else if (state === "SUSPENDED") {
-          live.current.suspend();
+          suspendSession();
         } else if (!["DISABLED", "REQUESTING", "MODEL_STARTING", "STALE_OR_INVALID_OBSERVATION"].includes(state)) {
           setStatus("Camera unavailable. You can still send this view manually.");
-          live.current.suspend();
+          suspendSession();
         } else if (state === "STALE_OR_INVALID_OBSERVATION") {
           binding = "";
         }
@@ -92,6 +98,7 @@ export function ChartGestureCamera(inputs: CameraInputs) {
     return () => {
       stopped = true;
       runtime.stop();
+      suspendSession();
     };
   }, [inputs.enabled, isVisible]);
 
