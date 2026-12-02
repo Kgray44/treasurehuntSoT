@@ -20,11 +20,12 @@ import { deviceLabSourceIdentity } from "../../scripts/device-lab/source";
 import { createAccountSession } from "../../src/wayfarer/accounts";
 import { createCrossdeckRefitFixture, removeCrossdeckRefitFixture } from "./fixtures/crossdeck-refit";
 import { authenticateClosure, openClosureJournal, openClosureMap } from "./fixtures/landfall-closure";
+import { onOwnedCrossdeckAndroid } from "./fixtures/crossdeck-android-lab";
 
 type CameraPose = "open" | "fist" | "empty" | "two";
 
 // Only the camera and model boundary is synthetic. Both pages use the app and the real Crossdeck service.
-async function simulateCamera(context: BrowserContext) {
+async function simulateCamera(context: BrowserContext | Page) {
   await context.addInitScript(() => {
     let pose: CameraPose = "empty";
     let inferenceDelayMs = 0;
@@ -965,7 +966,7 @@ async function exerciseAmbiguousChartRelease(
   resolution: "choose" | "expire" | "disconnect" | "cancel",
   options: {
     networkFailure?: "response-lost" | "request-lost";
-    lab?: { screenshot: string; cleanupConfirmed: () => void };
+    lab?: { screenshot: string; cleanupConfirmed: () => void; android?: BrowserContext };
   } = {},
 ) {
   if (!baseURL) throw new Error("Isolated browser URL is required");
@@ -973,6 +974,7 @@ async function exerciseAmbiguousChartRelease(
   const fixture = await createCrossdeckRefitFixture();
   const { account, voyage } = fixture;
   const contexts: BrowserContext[] = [];
+  let androidPage: Page | undefined;
   try {
     const source = await browser.newContext({
       viewport: { width: 1440, height: 960 },
@@ -990,18 +992,25 @@ async function exerciseAmbiguousChartRelease(
           },
         });
       });
-    const receivers = [];
+    const receivers: { page: Page; sessionId: string }[] = [];
     for (const viewport of [
       { width: 390, height: 844 },
       { width: 414, height: 896 },
       { width: 430, height: 932 },
     ]) {
-      const context = await browser.newContext({ viewport, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
-      contexts.push(context);
+      const useAndroid = receivers.length === 1 ? lab?.android : undefined;
+      const context =
+        useAndroid ?? (await browser.newContext({ viewport, isMobile: true, hasTouch: true, reducedMotion: "reduce" }));
+      if (!useAndroid) contexts.push(context);
       const session = await createAccountSession(account.id, "Synthetic gesture receiver");
       await context.addCookies([{ name: "wayfarer_account", value: session.token, url: baseURL, sameSite: "Lax" }]);
-      await simulateCamera(context);
-      receivers.push({ page: await context.newPage(), sessionId: session.id });
+      const page = await context.newPage();
+      if (useAndroid) {
+        androidPage = page;
+        expect(await page.evaluate(() => navigator.userAgent)).toMatch(/Android/u);
+      }
+      await simulateCamera(page);
+      receivers.push({ page, sessionId: session.id });
     }
     await Promise.all([simulateCamera(source), authenticateClosure(source, account, baseURL)]);
     const desktop = await source.newPage();
@@ -1182,12 +1191,20 @@ async function exerciseAmbiguousChartRelease(
     await expect(attribution).toBeInViewport({ ratio: 1 });
     await expect(attribution.locator("time")).toHaveAttribute("datetime", receipt.requestedAt);
     await testInfo.attach("pinned-chart-receipt-identifies-the-selected-phone", {
-      body: await desktop.screenshot(lab ? { path: lab.screenshot } : {}),
+      body: await desktop.screenshot(lab && !androidPage ? { path: lab.screenshot } : {}),
       contentType: "image/png",
     });
+    if (lab && androidPage) {
+      await expect(androidPage.getByText(/^Read-only companion view\./u)).toBeVisible();
+      await testInfo.attach("android-receiver-read-only-chart", {
+        body: await androidPage.screenshot({ path: lab.screenshot }),
+        contentType: "image/png",
+      });
+    }
   } finally {
     try {
-      await Promise.all(contexts.map((context) => context.close()));
+      await Promise.all([...contexts.map((context) => context.close()), androidPage?.close()]);
+      await lab?.android?.clearCookies({ name: "wayfarer_account", domain: "127.0.0.1" });
     } finally {
       await removeCrossdeckRefitFixture(fixture);
     }
@@ -1213,28 +1230,54 @@ test("two release claims end when either claimant disconnects", ({ browser, base
 test("two release claims can be cancelled from the keyboard", ({ browser, baseURL }, testInfo) =>
   exerciseAmbiguousChartRelease(browser, baseURL, testInfo, "cancel"));
 
-test("runs the registered Air Handoff in Device Lab D1", async ({ browser, browserName, baseURL }, testInfo) => {
-  test.skip(browserName !== "chromium", "Device Lab D1 uses the Chromium mobile browser profile");
+async function runRegisteredAirHandoff(
+  tier: "D1" | "D2",
+  browser: Browser,
+  baseURL: string | undefined,
+  testInfo: TestInfo,
+) {
   const screenshot = testInfo.outputPath("chart-receipt.png");
-  let cleanupConfirmed = false;
+  let browserCleanupConfirmed = false;
+  let androidCleanupConfirmed = tier === "D1";
+  let unavailable: string | null = null;
   let executionError: unknown;
-  const packs = createCrossdeckPhase3Packs("D1", {
+  const packs = createCrossdeckPhase3Packs(tier, {
     async execute({ signal }) {
       signal.throwIfAborted();
       try {
-        await exerciseAmbiguousChartRelease(browser, baseURL, testInfo, "choose", {
-          lab: {
-            screenshot,
-            cleanupConfirmed: () => {
-              cleanupConfirmed = true;
+        const execute = async (android?: BrowserContext) =>
+          exerciseAmbiguousChartRelease(browser, baseURL, testInfo, "choose", {
+            lab: {
+              screenshot,
+              android,
+              cleanupConfirmed: () => {
+                browserCleanupConfirmed = true;
+              },
             },
-          },
-        });
+          });
+        if (tier === "D2") {
+          unavailable = await onOwnedCrossdeckAndroid(baseURL, execute);
+          androidCleanupConfirmed = true;
+          if (unavailable) {
+            browserCleanupConfirmed = true;
+            return {
+              assertions: [{ id: "crossdeck.phase2.continuity", state: "UNSUPPORTED", reason: unavailable }],
+              unsupportedCapabilities: ["android-emulator"],
+              artifacts: [],
+            };
+          }
+        } else await execute();
         signal.throwIfAborted();
         return {
           assertions: [
             { id: "crossdeck.phase2.continuity", state: "PASS" },
-            { id: "crossdeck.air-handoff.explicit-browser-receiver", state: "PASS" },
+            {
+              id:
+                tier === "D2"
+                  ? "crossdeck.air-handoff.android-receiver"
+                  : "crossdeck.air-handoff.explicit-browser-receiver",
+              state: "PASS",
+            },
             { id: "crossdeck.air-handoff.browser-haptic-request", state: "PASS" },
           ],
           unsupportedCapabilities: [],
@@ -1254,7 +1297,14 @@ test("runs the registered Air Handoff in Device Lab D1", async ({ browser, brows
       }
     },
     async cleanup() {
-      const ownedResources = ["paired-browser-contexts", "synthetic-account-and-voyage"];
+      const ownedResources = unavailable
+        ? []
+        : [
+            "paired-browser-contexts",
+            "synthetic-account-and-voyage",
+            ...(tier === "D2" ? ["android-cdp-and-app-tunnel"] : []),
+          ];
+      const cleanupConfirmed = browserCleanupConfirmed && androidCleanupConfirmed;
       return {
         result: cleanupConfirmed ? "PASS" : "FAIL",
         ownedResources,
@@ -1267,22 +1317,41 @@ test("runs the registered Air Handoff in Device Lab D1", async ({ browser, brows
       "tests/e2e/crossdeck-chart-gesture.spec.ts",
       "tests/e2e/fixtures/crossdeck-refit.ts",
       "tests/e2e/fixtures/landfall-closure.ts",
+      "tests/e2e/fixtures/crossdeck-android-lab.ts",
     ]),
     baseSha: loadDeviceLabRegistry().repositoryBaseline,
-    tier: "D1",
-    profile: "chromium-mobile",
+    tier,
+    profile: tier === "D2" ? "android-emulator" : "chromium-mobile",
     hostOs: process.platform,
     runtimeVersion: process.version,
     capabilitySnapshot: ["surface.handoff", "perception.visual-evidence", "device.haptics"],
   });
-  const path = testInfo.outputPath("crossdeck.air-handoff-D1.json");
+  const path = testInfo.outputPath(`crossdeck.air-handoff-${tier}.json`);
   await writeFile(path, JSON.stringify(receipt, null, 2));
-  await testInfo.attach("Crossdeck Air Handoff D1 receipt", { path, contentType: "application/json" });
+  await testInfo.attach(`Crossdeck Air Handoff ${tier} receipt`, { path, contentType: "application/json" });
+  if (receipt.passFailDisposition === "UNSUPPORTED") {
+    expect(tier).toBe("D2");
+    expect(receipt.evidenceClass).toBe("UNSUPPORTED_IN_CURRENT_LAB");
+    test.skip(true, unavailable ?? "The Android emulator is unavailable.");
+  }
   expect(
     receipt.passFailDisposition,
     executionError instanceof Error ? executionError.stack : JSON.stringify(receipt),
   ).toBe("PASS");
-  expect(receipt.evidenceClass).toBe("BROWSER_EMULATION_PROVEN");
+  expect(receipt.evidenceClass).toBe(tier === "D2" ? "EMULATOR_PROVEN" : "BROWSER_EMULATION_PROVEN");
+}
+
+test("runs the registered Air Handoff in Device Lab D1", async ({ browser, browserName, baseURL }, testInfo) => {
+  test.skip(browserName !== "chromium", "Device Lab D1 uses the Chromium mobile browser profile");
+  await runRegisteredAirHandoff("D1", browser, baseURL, testInfo);
+});
+
+test("runs the registered Air Handoff in Device Lab D2", async ({ browser, browserName, baseURL }, testInfo) => {
+  test.skip(
+    browserName !== "chromium" || process.env.CROSSDECK_RUN_D2 !== "1",
+    "Requires an opt-in Android emulator check",
+  );
+  await runRegisteredAirHandoff("D2", browser, baseURL, testInfo);
 });
 
 test("two simultaneous Chart pickups retire both attempts and explain the conflict", async ({
