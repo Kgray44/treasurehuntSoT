@@ -109,6 +109,7 @@ for (const viewport of [
         );
         if (!created?.id || !/^chronicle-[a-f0-9-]+$/.test(created.slug))
           throw new Error("SEXTANT_CREATED_DRAFT_IDENTITY_MISSING");
+        const createdId = created.id;
         await expect(page).toHaveURL(new RegExp(`/studio/tales/${created.id}$`));
         await rename("Untitled Chronicle").click();
         const titleInput = page.getByRole("textbox", { name: "Chronicle title", exact: true });
@@ -119,7 +120,7 @@ for (const viewport of [
         await chapterTitle.fill("A synthetic opening");
         await chapterTitle.press("Tab");
         await expect
-          .poll(async () => (await getStudioTale(created.id)).draft.chapters[0]?.title)
+          .poll(async () => (await getStudioTale(createdId)).draft.chapters[0]?.title)
           .toBe("A synthetic opening");
         const draft = await getStudioTale(created.id);
         expect(draft.tale).toMatchObject({
