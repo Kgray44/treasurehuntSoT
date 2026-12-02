@@ -630,7 +630,7 @@ function CrossdeckHandoffSession({
           <>
             <p id={pickerDescription}>
               {ambiguousRelease
-                ? "More than one device saw the release. Choose a screen to send the Chart manually."
+                ? "More than one device saw the release. Choose a screen for a read-only copy. The Chart stays here."
                 : "Choose where to open it. Your current place stays here."}
             </p>
             {destinations.length === 0 ? (

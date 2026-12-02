@@ -305,7 +305,8 @@ test("two release claims require one explicit read-only destination", async ({ b
     await Promise.all(receivers.map(({ page }) => setPose(page, "open")));
 
     const picker = desktop.getByRole("dialog", { name: "Send this view" });
-    await expect(picker.getByText("More than one device saw the release.", { exact: false })).toBeVisible();
+    await expect(picker).toHaveAccessibleDescription(/More than one device saw the release.*read-only copy/);
+    await expect(picker.getByRole("button", { name: "Close send options" })).toBeFocused();
     await expect(picker.getByRole("radio")).toHaveCount(2);
     const send = picker.getByRole("button", { name: "Send view", exact: true });
     await expect(send).toBeDisabled();
@@ -316,12 +317,19 @@ test("two release claims require one explicit read-only destination", async ({ b
     });
 
     const selection = picker.getByRole("radio").first();
-    await selection.check();
+    await desktop.keyboard.press("Tab");
+    await expect(selection).toBeFocused();
+    await desktop.keyboard.press("Space");
+    await expect(selection).toBeChecked();
     const targetId = await selection.inputValue();
     const target = await db.crossdeckSurfaceSession.findUniqueOrThrow({ where: { surfaceId: targetId } });
     const receiver = receivers.find(({ sessionId }) => sessionId === target.accountSessionId);
     if (!receiver) throw new Error("The selected device must be a paired receiver");
-    await send.click();
+    await desktop.keyboard.press("Tab");
+    await expect(send).toBeFocused();
+    await desktop.keyboard.press("Enter");
+    await expect(picker).toBeHidden();
+    await expect(desktop.getByRole("button", { name: "Send to another screen", exact: true })).toBeFocused();
     await receiver.page.getByRole("button", { name: /^Receive / }).click();
     await expect
       .poll(async () => (await deck())?.handoffs)
