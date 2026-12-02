@@ -28,15 +28,21 @@ type CameraInputs = {
 export function ChartGestureCamera(inputs: CameraInputs) {
   const video = useRef<HTMLVideoElement>(null);
   const live = useRef(inputs);
+  const binding = useRef("");
   const isVisible = useSyncExternalStore(subscribeVisibility, visible, () => false);
   const [status, setStatus] = useState("");
+  const [readyFor, setReadyFor] = useState<string | null>(null);
   const [interruptedIncomingId, setInterruptedIncomingId] = useState<string | null>(null);
   useLayoutEffect(() => {
+    if (live.current.sourceKey !== inputs.sourceKey) {
+      binding.current = "";
+      setReadyFor(null);
+    }
     live.current = inputs;
-  });
+  }, [inputs]);
   useEffect(() => {
     if (!inputs.enabled || !isVisible || !video.current) return;
-    let binding = "";
+    binding.current = "";
     let recognizer = new ChartTransferGesture();
     let stopped = false;
     let released = "";
@@ -47,33 +53,33 @@ export function ChartGestureCamera(inputs: CameraInputs) {
       live.current.suspend();
     };
     const interruptRecognition = () => {
-      binding = "";
+      binding.current = "";
       const { incomingId, sourceKey } = live.current;
       if (incomingId && released !== incomingId) setInterruptedIncomingId(incomingId);
-      if (sourceKey && !incomingId) setStatus("");
+      if (sourceKey && !incomingId) setReadyFor(null);
     };
     const runtime = new ReachBrowserRuntime(
       video.current,
       (observation) => {
         const { enabled, incomingId, sourceKey, holding, hold, release, suspend } = live.current;
-        if (!enabled || !visible()) return;
+        if (stopped || !enabled || !visible()) return;
         if (holding) {
           if (observation.hands.length > 1) suspend();
-          binding = "";
+          binding.current = "";
           return;
         }
         const key = incomingId ?? sourceKey ?? "receiver";
-        if (binding !== key) {
+        if (binding.current !== key) {
           // A receiver may already see the closed hand when the source's intent arrives.
-          if (!(binding === "receiver" && incomingId))
+          if (!(binding.current === "receiver" && incomingId))
             recognizer = new ChartTransferGesture(!sourceKey || !!incomingId);
-          binding = key;
+          binding.current = key;
         }
         const phase = recognizer.observe(observation, !!incomingId || !!sourceKey);
         if (phase === "INTERRUPTED") interruptRecognition();
-        if (phase === "READY" && sourceKey && !incomingId) setStatus("Ready to pick up this Chart.");
+        if (phase === "READY" && sourceKey && !incomingId) setReadyFor(sourceKey);
         if (phase === "HELD" && sourceKey && !incomingId) {
-          setStatus("");
+          setReadyFor(null);
           recognizer = new ChartTransferGesture();
           hold();
         }
@@ -97,6 +103,7 @@ export function ChartGestureCamera(inputs: CameraInputs) {
           suspendSession();
         } else if (state === "REQUESTING") {
           setStatus("");
+          setReadyFor(null);
         } else if (!["DISABLED", "MODEL_STARTING", "STALE_OR_INVALID_OBSERVATION"].includes(state)) {
           setStatus("Camera unavailable. You can still send this view manually.");
           suspendSession();
@@ -113,9 +120,10 @@ export function ChartGestureCamera(inputs: CameraInputs) {
     };
   }, [inputs.enabled, isVisible]);
 
+  const pickupStatus = status || (readyFor === inputs.sourceKey ? "Ready to pick up this Chart." : "");
   const feedback =
-    inputs.enabled && isVisible && inputs.sourceKey && !inputs.holding && status ? (
-      <small role="status">{status}</small>
+    inputs.enabled && isVisible && inputs.sourceKey && !inputs.holding && pickupStatus ? (
+      <small role="status">{pickupStatus}</small>
     ) : null;
   const receiveFeedback = inputs.enabled && isVisible && inputs.incomingId && (
     <div role="status">

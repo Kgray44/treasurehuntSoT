@@ -551,10 +551,12 @@ function CrossdeckHandoffSession({
     let timer: ReturnType<typeof setTimeout>;
     const finish = () => {
       const latest = current.current?.gesture;
+      const attempt = gestureAttempt.current;
       if (
         !sourceKeyRef.current ||
         document.visibilityState !== "visible" ||
-        gestureAttempt.current?.id !== gestureId ||
+        attempt?.id !== gestureId ||
+        attempt.key !== sourceKeyRef.current ||
         latest?.id !== gestureId
       )
         return;

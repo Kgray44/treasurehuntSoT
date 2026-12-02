@@ -307,6 +307,14 @@ for (const { name, reducedMotion, interruption, lostAcknowledgments, trackingLos
     trackingLoss: true,
     haptics: null,
   },
+  {
+    name: "turning away from the selected Chart retires the pickup and requires a fresh grab",
+    reducedMotion: "reduce",
+    interruption: "selection-change",
+    lostAcknowledgments: 0,
+    trackingLoss: false,
+    haptics: null,
+  },
 ] as const) {
   test(name, async ({ browser, baseURL }, testInfo) => {
     if (!baseURL) throw new Error("An isolated origin is required");
@@ -495,6 +503,36 @@ for (const { name, reducedMotion, interruption, lostAcknowledgments, trackingLos
           contentType: "image/png",
         });
         return;
+      }
+      if (interruption === "selection-change") {
+        const originalPickup = (await deck())?.gesture?.id;
+        expect(originalPickup).toBeTruthy();
+        await desktop.getByRole("button", { name: "Close journal tool drawer" }).press("Enter");
+        await desktop.getByRole("button", { name: "Next journal page" }).press("Enter");
+        await expect(held).toBeHidden();
+        await expect.poll(async () => (await deck())?.gesture).toBeUndefined();
+        await observePose(phone, "open");
+        expect((await deck())?.handoffs).toEqual([]);
+        await expect(phone.locator("[data-crossdeck-companion]")).toHaveAttribute("data-companion-role", "JOURNAL");
+        await testInfo.attach("journal-page-change-cancelled-chart-pickup", {
+          body: await desktop.screenshot(),
+          contentType: "image/png",
+        });
+
+        await desktop.getByRole("button", { name: "Previous journal page" }).press("Enter");
+        await openClosureMap(desktop);
+        await expect(readyToGrab).toBeHidden();
+        await observePose(desktop, "fist");
+        expect((await deck())?.gesture).toBeUndefined();
+
+        await setPose(phone, "fist");
+        await setPose(desktop, "open");
+        await expect(readyToGrab).toBeVisible();
+        await setPose(desktop, "fist");
+        await expect(held).toBeVisible();
+        const freshPickup = (await deck())?.gesture?.id;
+        expect(freshPickup).toBeTruthy();
+        expect(freshPickup).not.toBe(originalPickup);
       }
       // Wait for the actual receiver reconciliation, even if a live notification was missed.
       await phone.waitForResponse(

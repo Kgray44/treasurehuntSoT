@@ -152,3 +152,29 @@ it("clears pickup readiness when the observation gate rejects a frame", () => {
   expect(screen.queryByText(text)).toBeNull();
   expect(hold).not.toHaveBeenCalled();
 });
+
+it("keeps readiness bound to the selected Chart, even when returning before another frame", () => {
+  const text = "Ready to pick up this Chart.";
+  const props = {
+    enabled: true,
+    incomingId: null,
+    holding: false,
+    hold: vi.fn(),
+    release: vi.fn(),
+    suspend: vi.fn(),
+  };
+  const view = render(<ChartGestureCamera {...props} sourceKey="chart-a:edition:source" />);
+  camera.phase.mockReturnValue("READY");
+  act(() => camera.observe?.());
+  expect(screen.getByText(text)).toBeTruthy();
+
+  view.rerender(<ChartGestureCamera {...props} sourceKey="chart-b:edition:source" />);
+  expect(screen.queryByText(text)).toBeNull();
+  view.rerender(<ChartGestureCamera {...props} sourceKey="chart-a:edition:source" />);
+  expect(screen.queryByText(text)).toBeNull();
+
+  camera.phase.mockReturnValue("ACQUIRING");
+  act(() => camera.observe?.());
+  expect(screen.queryByText(text)).toBeNull();
+  expect(props.hold).not.toHaveBeenCalled();
+});
