@@ -33,7 +33,7 @@ import { observationContextReached } from "@/landfall/observation-context";
 import { playerLandfallEvidenceSchema, qualifyPlayerLandfallEvidence } from "@/landfall/server-evidence";
 
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
-const futureProviders = new Set(["visionLocation", "visionObject", "externalWebhook"]);
+const futureProviders = new Set(["visionLocation", "visionObject", "watchglass", "externalWebhook"]);
 const MAX_CANONICAL_PLAYER_PRESENTATION_HISTORY = 100;
 
 async function resolveCaptainActor(actorId: string): Promise<CanonicalCaptainActor> {
@@ -85,6 +85,7 @@ export const verificationSubmissionSchema = z.object({
     "timer",
     "visionLocation",
     "visionObject",
+    "watchglass",
     "externalWebhook",
   ]),
   providerInstanceId: z.string().max(160).optional(),

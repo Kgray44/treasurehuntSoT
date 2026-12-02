@@ -43,7 +43,7 @@ export function requiredScenarioClasses(snapshot: PublishedTaleSnapshot): readon
       policy("ANSWER_MATCH_AND_NO_MATCH", "TEXT_ANSWER", "Text-answer outcomes must both be deterministic."),
     );
   if (
-    ["visionLocation", "visionObject", "externalWebhook", "landfall"].some((mode) => modes.has(mode)) ||
+    ["visionLocation", "visionObject", "watchglass", "externalWebhook", "landfall"].some((mode) => modes.has(mode)) ||
     blocks.some((block) => ["waypointJourney", "routeJourney"].includes(block.blockType))
   )
     required.push(
