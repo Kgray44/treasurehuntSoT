@@ -7,7 +7,7 @@ export const applePresentationDiagnosticTests = [
 
 export function appleBuildScope(value: unknown, profile: unknown, extraArguments: readonly string[] = []) {
   const scope = value ?? "all";
-  if (scope !== "all" && scope !== "companion-only" && scope !== "presentation-diagnostic")
+  if (scope !== "all" && scope !== "companion-only" && scope !== "presentation-diagnostic" && scope !== "build-only")
     throw new Error("LANDFALL_APPLE_BUILD_SCOPE_INVALID");
   if (scope === "presentation-diagnostic" && profile !== "primary-phone")
     throw new Error("LANDFALL_APPLE_PRESENTATION_DIAGNOSTIC_PROFILE_INVALID");

@@ -414,6 +414,23 @@ export async function installCanonicalPhase3PlayerSession(page: Page, fixture: P
   ]);
 }
 
+export async function interceptCanonicalPhase3Reading(page: Page, fixture: Phase3CaseFixture) {
+  const voyage = await resolveLegacyCampaign(fixture.slug);
+  if (!voyage) throw new Error(`Phase 3 fixture ${fixture.caseId} has no canonical Voyage.`);
+  const route = `/api/player/playthroughs/${voyage.sessionId}`;
+  const presence = `${route}/presence`;
+  const readingState = `${route}/journal-state`;
+  await page.route(
+    (url) => url.pathname === presence,
+    (request) => (request.request().method() === "POST" ? request.fulfill({ status: 204 }) : request.fallback()),
+  );
+  await page.route(
+    (url) => url.pathname === readingState,
+    (request) => (request.request().method() === "POST" ? request.fulfill({ json: { ok: true } }) : request.fallback()),
+  );
+  return new Set([presence, readingState]);
+}
+
 /** Settles the canonical Chronicle opening ceremony after an initial visit or reload. */
 export async function ensurePhase3JournalReady(page: Page) {
   const open = page.getByRole("button", { name: "Open the journal" });

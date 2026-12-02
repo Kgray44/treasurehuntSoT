@@ -1,4 +1,4 @@
-import { mkdir, writeFile, stat, readFile } from "node:fs/promises";
+import { mkdir, writeFile, stat, readFile, readdir } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { discoverDeviceLabHost, labTool } from "./host";
@@ -24,6 +24,20 @@ async function main() {
   const profile = deviceLabProfileSchema.parse(process.env.LANDFALL_LAB_PROFILE ?? "primary-phone");
   const scope = appleBuildScope(process.argv[2], profile, process.argv.slice(3));
   const presentationDiagnostic = scope === "presentation-diagnostic";
+  const buildOnly = scope === "build-only";
+  const productTest = "LandfallCompanionUiTests/NativeLifecycleTests/testOwnedProductDevices";
+  let sourceTestCount = 0;
+  for (const directory of ["LandfallCompanionTests", "LandfallCompanionUiTests"]) {
+    const source = path.join(root, "native", "ios", directory);
+    for (const file of await readdir(source)) {
+      if (!file.endsWith("Tests.swift")) continue;
+      const tests = await readFile(path.join(source, file), "utf8");
+      sourceTestCount += [...tests.matchAll(/\bfunc\s+test\w+\s*\(/g)].length;
+    }
+  }
+  // The scenario driver requires a separate endpoint, and the product test
+  // requires its own isolated app and sign-in.
+  const passingTests = Math.max(31, sourceTestCount - 2) - (scope === "all" ? 0 : 2);
   const presentationRequired = scope === "all" || presentationDiagnostic;
   const diagnosticSourceSha = presentationDiagnostic ? (await labTool("git", ["rev-parse", "HEAD"])).trim() : undefined;
   const diagnosticSourceTree = presentationDiagnostic
@@ -58,8 +72,15 @@ async function main() {
             presentationAcceptance: false,
           }
         : {
-            scope: presentationRequired ? "COMPANION_AND_PRESENTATION" : "COMPANION_ONLY",
-            requiredPassingTests: presentationRequired ? 31 : 29,
+            scope: buildOnly
+              ? "COMPANION_BUILD_ONLY"
+              : presentationRequired
+                ? "COMPANION_AND_PRESENTATION"
+                : "COMPANION_ONLY",
+            requiredPassingTests: buildOnly ? 0 : passingTests,
+            nativeTestsPlanned: !buildOnly,
+            excludedProductTests: [productTest],
+            independentProductReceiptRequired: true,
             excludedPresentationTests: presentationRequired ? [] : presentationTests,
             independentPresentationReceiptRequired: !presentationRequired,
             presentationAcceptance: false,
@@ -196,7 +217,7 @@ async function main() {
       '["127.0.0.1"]',
       path.join(root, "native", "ios", "LandfallCompanion", "Info.plist"),
     ]);
-    executionStage = "NATIVE_BUILD_AND_XCTEST";
+    executionStage = buildOnly ? "NATIVE_BUILD_FOR_TESTING" : "NATIVE_BUILD_AND_XCTEST";
     const output = await labTool(
       "xcodebuild",
       [
@@ -214,12 +235,17 @@ async function main() {
         "CODE_SIGNING_ALLOWED=YES",
         "CODE_SIGN_IDENTITY=-",
         "LANDFALL_LAB_PRESENTATION=1",
-        ...(presentationDiagnostic
-          ? [`-only-testing:${presentationTests[0]}`]
-          : presentationRequired
-            ? [`-skip-testing:${presentationTests[1]}`]
-            : presentationTests.map((test) => `-skip-testing:${test}`)),
-        "test",
+        ...(buildOnly
+          ? []
+          : presentationDiagnostic
+            ? [`-only-testing:${presentationTests[0]}`]
+            : [
+                `-skip-testing:${productTest}`,
+                ...(presentationRequired ? [presentationTests[1]] : presentationTests).map(
+                  (test) => `-skip-testing:${test}`,
+                ),
+              ]),
+        buildOnly ? "build-for-testing" : "test",
       ],
       1200000,
     );
@@ -232,67 +258,62 @@ async function main() {
         )
         .join("\n"),
     );
-    // Quiet xcodebuild may emit no success text; archive the structured result
-    // on successful runs as well as failures instead of relying on that output.
-    executionStage = "ARCHIVE_XCTEST_SUMMARY";
-    const testSummary = await labTool("xcrun", [
-      "xcresulttool",
-      "get",
-      "test-results",
-      "summary",
-      "--path",
-      resultPath,
-    ]);
-    await writeFile(path.join(destination, "native-test-summary.json"), testSummary);
-    let nativeTests = JSON.parse(testSummary);
-    // Export the first bundle before the independent Motion test so a later
-    // failure preserves actual XXXL screenshots as well as the raw xcresult.
-    await labTool("xcrun", [
-      "xcresulttool",
-      "export",
-      "attachments",
-      "--path",
-      resultPath,
-      "--output-path",
-      path.join(destination, "test-attachments"),
-    ]);
-    if (presentationRequired) {
-      // Settings navigation and the readable XXXL shell are separate checks.
-      // Operate the real Reduce Motion switch at normal text size, retaining
-      // the first bundle's actual XXXL portrait/landscape proof independently.
-      executionStage = "CONFIGURE_OWNED_SETTINGS_TEXT";
-      await labTool("xcrun", ["simctl", "ui", id, "content_size", "large"]);
-      const settingsContentSize = (await labTool("xcrun", ["simctl", "ui", id, "content_size"])).trim().toLowerCase();
-      if (settingsContentSize !== "large") throw new Error("LANDFALL_APPLE_SETTINGS_TEXT_UNOBSERVED");
+    if (buildOnly) {
+      const appPath = path.join(
+        destination,
+        "DerivedData",
+        "Build",
+        "Products",
+        "Debug-iphonesimulator",
+        "LandfallCompanion.app",
+      );
+      if (!(await stat(path.join(appPath, "LandfallCompanion"))).isFile())
+        throw new Error("LANDFALL_APPLE_BUILT_BINARY_MISSING");
+      if (buildOnly) {
+        const products = path.join(destination, "DerivedData", "Build", "Products");
+        const testRuns = (await readdir(products)).filter((file) => file.endsWith(".xctestrun"));
+        const uiTests = path.join(
+          products,
+          "Debug-iphonesimulator",
+          "LandfallCompanionUiTests-Runner.app",
+          "PlugIns",
+          "LandfallCompanionUiTests.xctest",
+        );
+        if (testRuns.length !== 1 || !(await stat(uiTests)).isDirectory())
+          throw new Error("LANDFALL_APPLE_PRODUCT_TEST_BUILD_MISSING");
+        await writeFile(
+          path.join(destination, "prepared-product-test.json"),
+          JSON.stringify(
+            {
+              scope: "BUILD_FOR_TESTING_NO_XCTEST_EXECUTION",
+              testRun: testRuns[0],
+              uiTestProductPrepared: true,
+              testsExecuted: 0,
+              nativeTestAcceptance: false,
+            },
+            null,
+            2,
+          ),
+        );
+      }
       await writeFile(
-        path.join(destination, "settings-environment.json"),
-        JSON.stringify({ sourceClass: "ACTUAL_OWNED_SIMULATOR_SETTINGS", contentSize: "LARGE" }, null, 2),
+        path.join(root, "artifacts", "landfall-device-lab", "apple-app.json"),
+        JSON.stringify({
+          app: appPath,
+          binarySha256: createHash("sha256")
+            .update(await readFile(path.join(appPath, "LandfallCompanion")))
+            .digest("hex"),
+          buildScope: scope,
+          runtime: runtime.id,
+          deviceType: deviceType.identifier,
+          profile,
+        }),
       );
-      resultPath = path.join(destination, "ReducedMotionTests.xcresult");
-      executionStage = "NATIVE_REDUCED_MOTION_XCTEST";
-      await labTool(
-        "xcodebuild",
-        [
-          "-quiet",
-          "-project",
-          path.join(root, "native", "ios", "LandfallCompanion.xcodeproj"),
-          "-scheme",
-          "LandfallCompanion",
-          "-destination",
-          `platform=iOS Simulator,id=${id}`,
-          "-derivedDataPath",
-          path.join(destination, "DerivedData"),
-          "-resultBundlePath",
-          resultPath,
-          "CODE_SIGNING_ALLOWED=YES",
-          "CODE_SIGN_IDENTITY=-",
-          "LANDFALL_LAB_PRESENTATION=1",
-          `-only-testing:${presentationTests[1]}`,
-          "test",
-        ],
-        600000,
-      );
-      const motionSummary = await labTool("xcrun", [
+    } else {
+      // Quiet xcodebuild may emit no success text; archive the structured result
+      // on successful runs as well as failures instead of relying on that output.
+      executionStage = "ARCHIVE_XCTEST_SUMMARY";
+      const testSummary = await labTool("xcrun", [
         "xcresulttool",
         "get",
         "test-results",
@@ -300,39 +321,10 @@ async function main() {
         "--path",
         resultPath,
       ]);
-      await writeFile(path.join(destination, "reduced-motion-test-summary.json"), motionSummary);
-      const motionTests = JSON.parse(motionSummary);
-      if (presentationDiagnostic) diagnosticResult = applePresentationDiagnosticResult(nativeTests, motionTests);
-      else nativeTests = combineApplePresentationSummaries(nativeTests, motionTests);
-    }
-    if (!presentationDiagnostic) {
-      await writeFile(path.join(destination, "test-summary.json"), JSON.stringify(nativeTests, null, 2));
-      // The only expected package-build skip is the canonical scenario driver,
-      // which requires its separately started endpoint. The companion-only job
-      // excludes exactly two presentation tests; their independent closure job
-      // still requires all 31 passes, including the NCL asset/Scene tests, and
-      // cannot be substituted by this receipt.
-      if (
-        ![nativeTests.failedTests, nativeTests.passedTests, nativeTests.skippedTests].every(Number.isInteger) ||
-        nativeTests.failedTests !== 0 ||
-        nativeTests.passedTests < (presentationRequired ? 31 : 29) ||
-        nativeTests.skippedTests < 0 ||
-        nativeTests.skippedTests > 1
-      )
-        throw new Error(
-          presentationRequired
-            ? "LANDFALL_APPLE_PRESENTATION_TESTS_REQUIRED"
-            : "LANDFALL_APPLE_COMPANION_TESTS_REQUIRED",
-        );
-    }
-    executionStage = "EXPORT_XCTEST_ATTACHMENTS";
-    // Keep native capability values inspectable on the harvesting host. The
-    // passing assertion alone cannot establish the Simulator's NI capability.
-    await writeFile(
-      path.join(destination, "attachment-export-help.txt"),
-      await labTool("xcrun", ["xcresulttool", "help", "export", "attachments"]),
-    );
-    if (presentationRequired)
+      await writeFile(path.join(destination, "native-test-summary.json"), testSummary);
+      let nativeTests = JSON.parse(testSummary);
+      // Export the first bundle before the independent Motion test so a later
+      // failure preserves actual XXXL screenshots as well as the raw xcresult.
       await labTool("xcrun", [
         "xcresulttool",
         "export",
@@ -340,25 +332,112 @@ async function main() {
         "--path",
         resultPath,
         "--output-path",
-        path.join(destination, "reduced-motion-attachments"),
+        path.join(destination, "test-attachments"),
       ]);
-    if (!presentationDiagnostic)
+      if (presentationRequired) {
+        // Settings navigation and the readable XXXL shell are separate checks.
+        // Operate the real Reduce Motion switch at normal text size, retaining
+        // the first bundle's actual XXXL portrait/landscape proof independently.
+        executionStage = "CONFIGURE_OWNED_SETTINGS_TEXT";
+        await labTool("xcrun", ["simctl", "ui", id, "content_size", "large"]);
+        const settingsContentSize = (await labTool("xcrun", ["simctl", "ui", id, "content_size"])).trim().toLowerCase();
+        if (settingsContentSize !== "large") throw new Error("LANDFALL_APPLE_SETTINGS_TEXT_UNOBSERVED");
+        await writeFile(
+          path.join(destination, "settings-environment.json"),
+          JSON.stringify({ sourceClass: "ACTUAL_OWNED_SIMULATOR_SETTINGS", contentSize: "LARGE" }, null, 2),
+        );
+        resultPath = path.join(destination, "ReducedMotionTests.xcresult");
+        executionStage = "NATIVE_REDUCED_MOTION_XCTEST";
+        await labTool(
+          "xcodebuild",
+          [
+            "-quiet",
+            "-project",
+            path.join(root, "native", "ios", "LandfallCompanion.xcodeproj"),
+            "-scheme",
+            "LandfallCompanion",
+            "-destination",
+            `platform=iOS Simulator,id=${id}`,
+            "-derivedDataPath",
+            path.join(destination, "DerivedData"),
+            "-resultBundlePath",
+            resultPath,
+            "CODE_SIGNING_ALLOWED=YES",
+            "CODE_SIGN_IDENTITY=-",
+            "LANDFALL_LAB_PRESENTATION=1",
+            `-only-testing:${presentationTests[1]}`,
+            "test",
+          ],
+          600000,
+        );
+        const motionSummary = await labTool("xcrun", [
+          "xcresulttool",
+          "get",
+          "test-results",
+          "summary",
+          "--path",
+          resultPath,
+        ]);
+        await writeFile(path.join(destination, "reduced-motion-test-summary.json"), motionSummary);
+        const motionTests = JSON.parse(motionSummary);
+        if (presentationDiagnostic) diagnosticResult = applePresentationDiagnosticResult(nativeTests, motionTests);
+        else nativeTests = combineApplePresentationSummaries(nativeTests, motionTests);
+      }
+      if (!presentationDiagnostic) {
+        await writeFile(path.join(destination, "test-summary.json"), JSON.stringify(nativeTests, null, 2));
+        // The only expected package-build skip is the canonical scenario driver,
+        // which requires its separately started endpoint. The companion-only job
+        // excludes exactly two presentation tests; their independent closure job
+        // still requires all 31 passes, including the NCL asset/Scene tests, and
+        // cannot be substituted by this receipt.
+        if (
+          ![nativeTests.failedTests, nativeTests.passedTests, nativeTests.skippedTests].every(Number.isInteger) ||
+          nativeTests.failedTests !== 0 ||
+          nativeTests.passedTests < passingTests ||
+          nativeTests.skippedTests < 0 ||
+          nativeTests.skippedTests > 1
+        )
+          throw new Error(
+            presentationRequired
+              ? "LANDFALL_APPLE_PRESENTATION_TESTS_REQUIRED"
+              : "LANDFALL_APPLE_COMPANION_TESTS_REQUIRED",
+          );
+      }
+      executionStage = "EXPORT_XCTEST_ATTACHMENTS";
+      // Keep native capability values inspectable on the harvesting host. The
+      // passing assertion alone cannot establish the Simulator's NI capability.
       await writeFile(
-        path.join(root, "artifacts", "landfall-device-lab", "apple-app.json"),
-        JSON.stringify({
-          app: path.join(
-            destination,
-            "DerivedData",
-            "Build",
-            "Products",
-            "Debug-iphonesimulator",
-            "LandfallCompanion.app",
-          ),
-          runtime: runtime.id,
-          deviceType: deviceType.identifier,
-          profile,
-        }),
+        path.join(destination, "attachment-export-help.txt"),
+        await labTool("xcrun", ["xcresulttool", "help", "export", "attachments"]),
       );
+      if (presentationRequired)
+        await labTool("xcrun", [
+          "xcresulttool",
+          "export",
+          "attachments",
+          "--path",
+          resultPath,
+          "--output-path",
+          path.join(destination, "reduced-motion-attachments"),
+        ]);
+      if (!presentationDiagnostic)
+        await writeFile(
+          path.join(root, "artifacts", "landfall-device-lab", "apple-app.json"),
+          JSON.stringify({
+            app: path.join(
+              destination,
+              "DerivedData",
+              "Build",
+              "Products",
+              "Debug-iphonesimulator",
+              "LandfallCompanion.app",
+            ),
+            runtime: runtime.id,
+            deviceType: deviceType.identifier,
+            profile,
+          }),
+        );
+    }
   } catch (error) {
     failureStage = executionStage;
     const hasResult = await stat(resultPath).then(

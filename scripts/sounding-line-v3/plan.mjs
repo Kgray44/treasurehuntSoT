@@ -15,8 +15,15 @@ export function changes(base, tree) {
     .slice(0, -1);
   const result = [];
   for (let index = 0; index < entries.length; index += 2) {
-    const [, mode, , , status] = entries[index].split(" ");
-    result.push({ file: entries[index + 1], mode, status });
+    const [previousMode, mode, previousObject, object, status] = entries[index].split(" ");
+    result.push({
+      file: entries[index + 1],
+      mode,
+      status,
+      previousMode: previousMode.slice(1),
+      previousObject,
+      object,
+    });
   }
   return result;
 }

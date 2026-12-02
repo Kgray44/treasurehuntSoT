@@ -174,16 +174,18 @@ test("Creator renames, drags and resizes a real animated clip, observes motion a
   await expect.poll(async () => (await receipt()).status).toBe("IN_VIEW");
   const restoredStartX = (await receipt()).position[0];
   await page.getByRole("button", { name: "Play timeline", exact: true }).click();
-  const restoredSamples = await host.evaluate(async (element) => {
+  const restoredSamples = await host.evaluate(async (element, targetId) => {
     const result: { elapsedMs: number; x: number }[] = [];
     const began = performance.now();
     while (performance.now() - began < 1250) {
-      await new Promise((resolve) => setTimeout(resolve, 100));
-      const rendered = JSON.parse(element.getAttribute("data-scene-receipt")!)[0];
-      result.push({ elapsedMs: performance.now() - began, x: rendered.position[0] });
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      const rendered = (JSON.parse(element.getAttribute("data-scene-receipt")!) as RendererReceipt[]).find(
+        (item) => item.id === targetId,
+      );
+      if (rendered) result.push({ elapsedMs: performance.now() - began, x: rendered.position[0] });
     }
     return result;
-  });
+  }, entityId);
   await page.getByRole("button", { name: "Pause timeline", exact: true }).click();
   await writeFile(
     `${root}/refinement-saved-replay-motion.json`,

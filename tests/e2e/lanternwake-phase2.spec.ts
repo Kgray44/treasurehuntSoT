@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
   installCanonicalPhase3PlayerSession,
   installPhase3EvidenceProbe,
+  interceptCanonicalPhase3Reading,
   readPreseededPhase3BaseFixture,
   readPreseededPhase3FixtureFromEnv,
   type Phase3CaseFixture,
@@ -345,6 +346,7 @@ async function publishDefaultProgression(page: Page) {
 
 async function installReadOnlyPlayerNetwork(page: Page, fixture: Phase3CaseFixture) {
   const eventId = fixture.prerequisiteEventId;
+  await interceptCanonicalPhase3Reading(page, fixture);
   await page.route(`**/api/player/${fixture.slug}/events**`, (route) => route.abort("blockedbyclient"));
   await page.route(`**/api/player/${fixture.slug}/presence`, (route) => route.fulfill({ status: 204, body: "" }));
   await page.route(`**/api/player/${fixture.slug}/viewed**`, async (route) => {
@@ -381,9 +383,10 @@ async function openReadOnlyPhase3Player(
     String(test.info().project.use.baseURL ?? "http://127.0.0.1:3100"),
   );
   await page.goto(`${fixture.path}?section=${section}&journalSpeed=0.25`);
-  const open = page.getByRole("button", { name: "Open the journal" });
-  await expect(open).toBeVisible({ timeout: 15_000 });
-  await open.click();
+  const open = page.getByRole("button", { name: "Open the journal", exact: true });
+  const ready = page.locator('.chronicle-journal-shell[data-journal-phase="JOURNAL_READY"]');
+  await expect(open.or(ready).first()).toBeVisible({ timeout: 15_000 });
+  if (await open.isVisible()) await open.click();
   if (skipOpening) {
     const skip = page.getByRole("button", { name: "Skip ceremony" });
     if (await skip.isVisible({ timeout: 4_000 }).catch(() => false)) await skip.click();

@@ -91,7 +91,9 @@ async function signInPlayer(page: Page) {
   expect(accessResponse.status()).toBe(200);
   expect((await accessResponse.json()) as { ok?: unknown }).toEqual(expect.objectContaining({ ok: true }));
   await expect(page.locator(".voyage-shell")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Open the journal" })).toBeVisible({ timeout: 15_000 });
+  const firstOpening = page.getByRole("button", { name: "Open the journal", exact: true });
+  const returningJournal = page.locator('.chronicle-journal-shell[data-journal-phase="JOURNAL_READY"]');
+  await expect(firstOpening.or(returningJournal).first()).toBeVisible({ timeout: 15_000 });
 }
 
 async function openJournal(page: Page, { skipOpening = true }: { skipOpening?: boolean } = {}) {

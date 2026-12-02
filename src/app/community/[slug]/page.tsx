@@ -136,8 +136,8 @@ export default async function CommunityListingPage({ params }: Props) {
         </div>
       </article>
       {detail.card.itemType !== "CHRONICLE_TEMPLATE" && detail.card.itemType !== "STORY_BLOCK_PRESET" && (
-        <section className="community-detail-reviews" aria-labelledby="community-reviews-title">
-          <h2 id="community-reviews-title">Community reviews</h2>
+        <section className="community-detail-reviews" aria-labelledby="community-detail-reviews-title">
+          <h2 id="community-detail-reviews-title">Community reviews</h2>
           <CommunityReviewList listingId={detail.card.id} spatial={detail.card.itemType.startsWith("SPATIAL_")} />
         </section>
       )}

@@ -600,7 +600,13 @@ export function ChronicleLens({
     onClose();
   }
   return (
-    <dialog ref={dialog} className={styles.lens} aria-labelledby="chronicle-lens-title" onCancel={closeLens}>
+    <dialog
+      ref={dialog}
+      className={styles.lens}
+      aria-labelledby="chronicle-lens-title"
+      data-voyage-id={binding.sessionId}
+      onCancel={closeLens}
+    >
       <header>
         <div>
           <p>Chronicle Lens</p>

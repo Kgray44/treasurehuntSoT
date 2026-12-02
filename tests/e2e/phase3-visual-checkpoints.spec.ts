@@ -3,12 +3,14 @@ import {
   capturePhase3DbTruth,
   expect,
   installCanonicalPhase3PlayerSession,
+  interceptCanonicalPhase3Reading,
   phase3Test as test,
   readPreseededPhase3BaseFixture,
   setPhase3Motion,
+  type Phase3CaseFixture,
 } from "./fixtures/lanternwake-phase3";
 
-async function preserveReadOnlyJournalState(page: Page) {
+async function preserveReadOnlyJournalState(page: Page, fixture: Phase3CaseFixture) {
   const unsafeRequests: string[] = [];
   page.on("request", (request) => {
     const method = request.method().toUpperCase();
@@ -16,14 +18,12 @@ async function preserveReadOnlyJournalState(page: Page) {
     if (pathname.startsWith("/api/") && method !== "GET" && method !== "HEAD")
       unsafeRequests.push(`${method} ${pathname}`);
   });
-  await page.route("**/api/player/playthroughs/*/journal-state", async (route) => {
-    if (route.request().method().toUpperCase() !== "POST") return route.fallback();
-    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) });
-  });
+  const canonicalReading = await interceptCanonicalPhase3Reading(page, fixture);
+  const interceptedRequests = new Set([...canonicalReading].map((pathname) => `POST ${pathname}`));
   return () => {
     expect(
-      unsafeRequests.filter((request) => !/^POST \/api\/player\/playthroughs\/[^/]+\/journal-state$/u.test(request)),
-      "The canonical journal journey may persist only through its locally intercepted reading-state boundary.",
+      unsafeRequests.filter((request) => !interceptedRequests.has(request)),
+      "The read-only Journal journey may call only its locally intercepted presence and reading-state endpoints.",
     ).toEqual([]);
   };
 }
@@ -38,7 +38,7 @@ test("proves the canonical read-only journal journey across current product rout
   expect(process.env.FOREVER_VALIDATION_ISOLATION).toBe("1");
   const fixture = readPreseededPhase3BaseFixture();
   const before = await capturePhase3DbTruth(fixture);
-  const verifyRequests = await preserveReadOnlyJournalState(page);
+  const verifyRequests = await preserveReadOnlyJournalState(page, fixture);
   try {
     const mobile = browserName === "webkit";
     await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });

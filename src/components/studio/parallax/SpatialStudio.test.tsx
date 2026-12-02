@@ -510,8 +510,8 @@ it("keeps layout switches and panel preferences out of canonical edits and retai
   fireEvent.click(screen.getByLabelText("Open Library", { selector: "button", exact: true }));
   expect(screen.getByRole("tab", { name: "Environments" })).toHaveAttribute("aria-selected", "true");
   fireEvent.change(screen.getByLabelText("Workspace layout"), { target: { value: "FOCUS" } });
-  expect(screen.queryByRole("complementary", { name: "Spatial Library" })).toBeNull();
-  expect(screen.queryByRole("complementary", { name: "Spatial inspector" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Spatial Library" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Spatial inspector" })).toBeNull();
   fireEvent.change(screen.getByLabelText("Workspace layout"), { target: { value: "BEHAVIOR" } });
   expect(screen.getByRole("tabpanel", { name: "Timeline" })).toBeVisible();
   fireEvent.click(screen.getByLabelText("Reset Workspace Layout", { selector: "button", exact: true }));

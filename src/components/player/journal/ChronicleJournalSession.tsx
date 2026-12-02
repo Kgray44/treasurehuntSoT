@@ -1197,6 +1197,8 @@ function ChronicleJournalSessionIdentity({
       >
         <main
           ref={root}
+          aria-label="Voyage Journal"
+          data-voyage-id={sessionId}
           data-experience-voyage={state.session.id}
           data-experience-version={state.session.versionId}
           className={`voyage-shell chronicle-journal-shell ${styles.journalShell} mode-${state.journal.mode}${resetOpeningPresentation ? " journal-resetting" : ""}`}
@@ -1482,11 +1484,14 @@ function ChronicleJournalSessionIdentity({
               <button
                 className="wax-open"
                 aria-label="Open the journal"
+                aria-describedby="journal-opening-action-description"
                 onClick={(event) => void openJournal(event.currentTarget)}
               >
-                <span>✦</span>
+                <span aria-hidden="true">✦</span>
                 <strong>Open the journal</strong>
-                <small>{reading.hasOpened ? "Return to your place" : platformCopy.beginVoyage.value}</small>
+                <small id="journal-opening-action-description">
+                  {reading.hasOpened ? "Return to your place" : platformCopy.beginVoyage.value}
+                </small>
               </button>
               <Link href="/player/library">Return to {platformCopy.chronicleLibrary.value}</Link>
             </div>
