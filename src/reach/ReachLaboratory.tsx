@@ -24,6 +24,7 @@ import { SampleWindow, type Acquisition } from "./sample-window";
 import { syntheticObservation } from "./synthetic";
 import { ReachStage } from "./ReachStage";
 import { ReachTiming, type ReachVisualFrame } from "./visualization";
+import { AimPractice, practiceTargets, type AimPracticeInput } from "./AimPractice";
 import styles from "./ReachLaboratory.module.css";
 type Source = "OFF" | "LIVE" | "DEMO";
 type Step = "PREPARE" | "TRAINING" | "VALIDATION" | "RESULTS" | "PLAYGROUND";
@@ -94,6 +95,12 @@ export function ReachLaboratory({
     filter = useRef(new PointFilter()),
     visual = useRef<ReachVisualFrame>(emptyFrame()),
     timing = useRef(new ReachTiming());
+  const aimInput = useRef<AimPracticeInput | null>(null);
+  const registerAimInput = useCallback((input: AimPracticeInput | null) => {
+    aimInput.current = input;
+  }, []);
+  const demoPinchUntil = useRef(0);
+  const [aimPractice, setAimPractice] = useState(false);
   const epoch = useRef(1),
     lastObservation = useRef<HandObservation | null>(null),
     lastUI = useRef(0),
@@ -140,6 +147,9 @@ export function ReachLaboratory({
     plane.current?.focus({ preventScroll: true });
   }, [step]);
   const advance = useCallback((next: Step) => {
+    aimInput.current?.cancel();
+    demoPinchUntil.current = 0;
+    setAimPractice(false);
     stepRef.current = next;
     setStep(next);
   }, []);
@@ -154,6 +164,8 @@ export function ReachLaboratory({
   );
   const invalidate = useCallback(
     (reason?: string) => {
+      aimInput.current?.cancel();
+      demoPinchUntil.current = 0;
       trial.current = null;
       calibrationRef.current = null;
       setCalibration(null);
@@ -229,8 +241,32 @@ export function ReachLaboratory({
             : { ...previous, detectedCount: ready.detectedCount, hand: ready.hand, eligible: ready.eligible },
         );
       }
+      const observeAim = (pointer: Point | null) => {
+        const input = aimInput.current;
+        if (!input) return;
+        const c = calibrationRef.current;
+        if (!c || c.status !== "VALIDATED" || now >= c.expiresAt || stepRef.current !== "PLAYGROUND" || !ready.hand) {
+          aimInput.current?.cancel();
+          return;
+        }
+        const binding = bindingFor(o, ready.hand);
+        if (Object.entries(c.binding).some(([k, v]) => binding[k as keyof CalibrationBinding] !== v)) {
+          aimInput.current?.cancel();
+          return;
+        }
+        const hand = ["READY", "POSTURE"].includes(ready.condition) ? ready.hand : null;
+        input.observe({
+          observation: o,
+          hand,
+          context: JSON.stringify([binding, c.createdAt, c.mapping]),
+          pointer,
+          uncertainty: c.uncertaintyRadius ?? 1,
+          now,
+        });
+      };
       const t = trial.current;
       if (!ready.eligible || !ready.hand) {
+        observeAim(null);
         visual.current.raw = null;
         visual.current.filtered = null;
         filter.current.reset();
@@ -251,6 +287,7 @@ export function ReachLaboratory({
       try {
         features = pointingFeatures(ready.hand);
       } catch {
+        aimInput.current?.cancel();
         return;
       }
       if (t && !t.paused && now >= t.after && (sourceRef.current !== "DEMO" || t.demoTargetReady)) {
@@ -333,6 +370,7 @@ export function ReachLaboratory({
       visual.current.filtered = estimate ? filter.current.update(estimate, o.monotonicCaptureTime) : null;
       visual.current.uncertainty = isValidation ? null : (current?.uncertaintyRadius ?? null);
       visual.current.previewEstimate = !!isValidation;
+      observeAim(visual.current.filtered);
     };
   });
   useEffect(() => {
@@ -341,6 +379,7 @@ export function ReachLaboratory({
       (o) => accept.current(o),
       (state) => {
         setStatus(state);
+        if (state !== "READY") aimInput.current?.cancel();
         if (state === "READY")
           setMessage((previous) =>
             previous.startsWith("Allow camera access")
@@ -416,6 +455,7 @@ export function ReachLaboratory({
       const o = lastObservation.current,
         now = performance.now();
       if (o && now - o.monotonicCaptureTime > 150) {
+        aimInput.current?.cancel();
         visual.current.raw = null;
         visual.current.filtered = null;
         readyRef.current = { ...readyRef.current, eligible: false };
@@ -475,6 +515,10 @@ export function ReachLaboratory({
       if (demoFaultRef.current === "POSTURE") {
         o.hands[0].landmarks[8] = { ...o.hands[0].landmarks[5] };
         o.hands[0].pose = "UNKNOWN";
+      }
+      if (now < demoPinchUntil.current && stepRef.current === "PLAYGROUND" && demoFaultRef.current === "NONE") {
+        const landmarks = o.hands[0].landmarks;
+        landmarks[4] = { ...landmarks[8] };
       }
       accept.current(o);
     }, 50);
@@ -856,6 +900,9 @@ export function ReachLaboratory({
             overlay={overlay}
             active={showPlane && source !== "OFF"}
           />
+          {aimPractice && step === "PLAYGROUND" && (
+            <AimPractice registerInput={registerAimInput} plane={plane} ready={calibration?.status === "VALIDATED"} />
+          )}
           {(target || practiceTarget) && (
             <animated.div
               className={styles.target}
@@ -1161,12 +1208,58 @@ export function ReachLaboratory({
           {step === "PLAYGROUND" && (
             <>
               <div className={styles.actions}>
-                {source === "DEMO" && practiceTarget && (
+                <button
+                  type="button"
+                  aria-pressed={aimPractice}
+                  onClick={() => {
+                    aimInput.current?.cancel();
+                    demoPinchUntil.current = 0;
+                    setPracticeTarget(null);
+                    setAimPractice((enabled) => !enabled);
+                  }}
+                >
+                  {aimPractice ? "Exit selection practice" : "Try target selection"}
+                </button>
+                {aimPractice && source === "DEMO" && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        aimInput.current?.cancel();
+                        demoPoint.current = practiceTargets[0].point;
+                        setPoint(practiceTargets[0].point);
+                      }}
+                    >
+                      Aim demo hand at Compass
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        aimInput.current?.cancel();
+                        demoPoint.current = practiceTargets[1].point;
+                        setPoint(practiceTargets[1].point);
+                      }}
+                    >
+                      Aim demo hand at Chart
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        demoPinchUntil.current = performance.now() + 220;
+                      }}
+                    >
+                      Pinch with demo hand
+                    </button>
+                  </>
+                )}
+                {!aimPractice && source === "DEMO" && practiceTarget && (
                   <button onClick={moveDemoToTarget}>Move demo hand to target</button>
                 )}
                 <button
                   className={styles.primary}
                   onClick={() => {
+                    setAimPractice(false);
+                    demoPinchUntil.current = 0;
                     const p =
                       calibrationLayout.validation[Math.floor(Math.random() * calibrationLayout.validation.length)];
                     setPracticeTarget(p);

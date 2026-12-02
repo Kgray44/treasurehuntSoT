@@ -98,21 +98,50 @@ for (const viewport of [
     await expect(page).toHaveURL(/\/devices\/pair$/);
   });
 }
-test("relative movement uses separate setup, check and cursor claims", async ({ page }) => {
-  await demo(page, "RELATIVE");
-  await page.getByRole("button", { name: "Set up relative movement" }).click();
-  await page.waitForTimeout(2200);
-  await expect(page.getByLabel("Target 1 of 5", { exact: true })).toBeVisible();
-  await targets(page, 5);
-  await page.getByRole("button", { name: "Check five new targets" }).click();
-  await targets(page, 5);
-  await expect(page.getByText("Cursor error on new targets", { exact: true })).toBeVisible();
-  await expect(
-    page.getByText("This checks movement control. It does not measure where you physically point.", { exact: true }),
-  ).toHaveCount(0); // demo has its own stronger simulation disclosure
-  await page.getByRole("button", { name: "Open pointing playground" }).click();
-  await expect(page.getByText("Relative movement", { exact: true })).toBeVisible();
-});
+for (const viewport of [
+  { name: "desktop", width: 1280, height: 800 },
+  { name: "mobile", width: 390, height: 844 },
+]) {
+  test("relative movement uses separate setup, check and cursor claims on " + viewport.name, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await demo(page, "RELATIVE");
+    await page.getByRole("button", { name: "Set up relative movement" }).click();
+    await page.waitForTimeout(2200);
+    await expect(page.getByLabel("Target 1 of 5", { exact: true })).toBeVisible();
+    await targets(page, 5);
+    await page.getByRole("button", { name: "Check five new targets" }).click();
+    await targets(page, 5);
+    await expect(page.getByText("Cursor error on new targets", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText("This checks movement control. It does not measure where you physically point.", { exact: true }),
+    ).toHaveCount(0); // demo has its own stronger simulation disclosure
+    await page.getByRole("button", { name: "Open pointing playground" }).click();
+    await expect(page.getByText("Relative movement", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Try target selection" }).click();
+    const feedback = page.getByRole("status", { name: "Target selection feedback" });
+    const chart = page.getByRole("button", { name: "Chart", exact: true });
+    const compass = page.getByRole("button", { name: "Compass", exact: true });
+
+    await page.getByRole("button", { name: "Pinch with demo hand" }).click();
+    await expect(chart).toHaveAttribute("aria-pressed", "false");
+    await expect(compass).toHaveAttribute("aria-pressed", "false");
+    await page.getByRole("button", { name: "Aim demo hand at Chart" }).click();
+    await expect(feedback).toContainText("Chart ready");
+    await shot(page, "take-aim-" + viewport.name + "-highlighted", true);
+    await expect(chart).toHaveAttribute("aria-pressed", "false");
+    await page.getByRole("button", { name: "Pinch with demo hand" }).click();
+    await expect(feedback).toContainText("Chart selected");
+    await expect(chart).toHaveAttribute("aria-pressed", "true");
+    await shot(page, "take-aim-" + viewport.name + "-selected", true);
+
+    await compass.press("Enter");
+    await expect(feedback).toContainText("Compass selected");
+    await expect(compass).toHaveAttribute("aria-pressed", "true");
+    await expect(chart).toHaveAttribute("aria-pressed", "false");
+    await page.getByRole("button", { name: "Exit selection practice" }).click();
+    await expect(compass).toHaveCount(0);
+  });
+}
 test("posture rejection preserves detection and lets the current target recover", async ({ page }) => {
   await demo(page);
   await page.getByRole("button", { name: "Begin nine-point calibration" }).click();
