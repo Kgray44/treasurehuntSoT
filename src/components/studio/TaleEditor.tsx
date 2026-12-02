@@ -279,6 +279,7 @@ export function TaleEditor({
   const [blockSearch, setBlockSearch] = useState("");
   const [collapsedChapters, setCollapsedChapters] = useState<string[]>([]);
   const [previewBlock, setPreviewBlock] = useState(false);
+  const puzzlePreviewDialog = useRef<HTMLElement>(null);
   const [previewViewport, setPreviewViewport] = useState<"desktop" | "tablet" | "mobile">("desktop");
   const [previewReducedMotion, setPreviewReducedMotion] = useState(false);
   const [previewReplay, setPreviewReplay] = useState(0);
@@ -877,6 +878,16 @@ export function TaleEditor({
         .find((item) => item.block.id === selectedId) ?? null,
     [draft, selectedId],
   );
+  const puzzlePreviewOpen = previewBlock && selected?.block.blockType === "sequencePuzzle";
+  useLayoutEffect(() => {
+    if (!puzzlePreviewOpen) return;
+    const dialog = puzzlePreviewDialog.current;
+    const opener = document.activeElement;
+    dialog?.querySelector("button")?.focus();
+    return () => {
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+    };
+  }, [puzzlePreviewOpen]);
   const selectedDefinition = data?.registry.find((item) => item.type === selected?.block.blockType);
   const reusableParameterDestinations = useMemo(() => {
     if (!selected) return [];
@@ -3366,11 +3377,35 @@ export function TaleEditor({
         {previewBlock && selected && (
           <div className="block-preview-backdrop" role="presentation" onMouseDown={() => setPreviewBlock(false)}>
             <section
+              ref={puzzlePreviewOpen ? puzzlePreviewDialog : undefined}
               className="block-preview-dialog"
               role="dialog"
               aria-modal="true"
               aria-labelledby="block-preview-title"
               onMouseDown={(event) => event.stopPropagation()}
+              onKeyDown={
+                puzzlePreviewOpen
+                  ? (event) => {
+                      if (event.key === "Escape") {
+                        event.stopPropagation();
+                        setPreviewBlock(false);
+                        return;
+                      }
+                      if (event.key !== "Tab") return;
+                      const controls = [
+                        ...event.currentTarget.querySelectorAll<HTMLElement>(
+                          "button:enabled, input:enabled, select:enabled, textarea:enabled, a[href], [tabindex='0']",
+                        ),
+                      ].filter((control) => control.getClientRects().length);
+                      const first = controls[0];
+                      const last = controls.at(-1);
+                      if (event.shiftKey ? event.target === first : event.target === last) {
+                        event.preventDefault();
+                        (event.shiftKey ? last : first)?.focus();
+                      }
+                    }
+                  : undefined
+              }
             >
               <header>
                 <div>

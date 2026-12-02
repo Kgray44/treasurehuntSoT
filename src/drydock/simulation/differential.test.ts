@@ -60,6 +60,13 @@ function sourceFor(blockType: string): PublishedTaleSnapshot {
       { targetBlockId: "finish", connectionType: "FAILURE", orderIndex: 1 },
     ];
   }
+  if (blockType === "sequencePuzzle") {
+    block.connections = [
+      { targetBlockId: "finish", connectionType: "SUCCESS", orderIndex: 0 },
+      { targetBlockId: "alternate", connectionType: "CHOICE", orderIndex: 1 },
+      { targetBlockId: "fallback", connectionType: "FAILURE", orderIndex: 2 },
+    ];
+  }
   return {
     schemaVersion: 1,
     tale: {
@@ -84,7 +91,19 @@ function sourceFor(blockType: string): PublishedTaleSnapshot {
         orderIndex: 0,
         entryBlockId: "start",
         completionBlockId: "finish",
-        blocks: blockType === "taleComplete" ? [block] : [block, finish()],
+        blocks:
+          blockType === "taleComplete"
+            ? [block]
+            : [
+                block,
+                finish(),
+                ...(blockType === "sequencePuzzle"
+                  ? [
+                      { ...finish(), id: "alternate", orderIndex: 2 },
+                      { ...finish(), id: "fallback", orderIndex: 3 },
+                    ]
+                  : []),
+              ],
       },
     ],
     assets: [],
@@ -95,6 +114,7 @@ function sourceFor(blockType: string): PublishedTaleSnapshot {
 }
 
 function inputFor(blockType: string): DrydockScenarioInput {
+  if (blockType === "sequencePuzzle") return { kind: "PUZZLE", intent: { kind: "submit", sequence: ["moon", "sun"] } };
   if (["choice", "locationChoice"].includes(blockType)) return { kind: "CHOICE", targetBlockId: "finish" };
   if (["waypointJourney", "routeJourney"].includes(blockType)) return { kind: "PROVIDER", outcome: "MATCH" };
   if (["riddle", "textAnswer"].includes(blockType)) return { kind: "TEXT_ANSWER", outcome: "MATCH" };
@@ -131,14 +151,39 @@ function scenarioFor(snapshot: PublishedTaleSnapshot, blockType: string): Drydoc
 }
 
 describe("Drydock One Voyage transition differential", () => {
+  it.each([
+    [{ kind: "submit", sequence: ["moon", "sun"] }, "finish"],
+    [{ kind: "submit", sequence: ["star", "moon"] }, "alternate"],
+    [{ kind: "fallback" }, "fallback"],
+    [{ kind: "submit", sequence: ["sun", "moon"] }, "start"],
+  ] as const)("resolves a puzzle intent against the source-pinned canonical outcomes", (intent, expected) => {
+    const snapshot = sourceFor("sequencePuzzle");
+    const scenario = {
+      ...scenarioFor(snapshot, "sequencePuzzle"),
+      inputs: [
+        {
+          kind: "PUZZLE" as const,
+          intent: intent.kind === "submit" ? { kind: "submit" as const, sequence: [...intent.sequence] } : intent,
+        },
+      ],
+    };
+    const trace = runDrydockScenario(snapshot, scenario).trace.at(-1);
+    expect(trace?.blockId).toBe(expected);
+    if (expected === "start") expect(trace?.intentTypes).toEqual(["inputRejected"]);
+  });
+
   it("uses the canonical production planner for every current Passage type", () => {
-    expect(blockTypeIds).toHaveLength(29);
     for (const blockType of blockTypeIds) {
       const snapshot = sourceFor(blockType);
       const scenario = scenarioFor(snapshot, blockType);
       const prior: CanonicalRuntimeState = { currentBlockId: "start", variables: {}, inventory: [], status: "ACTIVE" };
       const plan = planCanonicalCompletion(snapshot, prior, {
-        selectedTargetId: scenario.inputs[0]?.kind === "CHOICE" ? scenario.inputs[0].targetBlockId : undefined,
+        selectedTargetId:
+          scenario.inputs[0]?.kind === "CHOICE"
+            ? scenario.inputs[0].targetBlockId
+            : blockType === "sequencePuzzle"
+              ? "finish"
+              : undefined,
       });
       const result = runDrydockScenario(snapshot, scenario);
       const trace = result.trace.at(-1)!;

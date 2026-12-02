@@ -1,5 +1,7 @@
 "use client";
 import { createBrowserUuid } from "@/lib/browser-uuid";
+import { sequencePuzzleViewSchema } from "@/chronicle/sequence-puzzle";
+import { SequencePuzzle } from "./SequencePuzzle";
 
 import Link from "next/link";
 import styles from "./ChronicleJournalSession.module.css";
@@ -1042,7 +1044,10 @@ function ChronicleJournalSessionIdentity({
     book.current?.flipTo(page);
   }
 
-  async function act(action: "continue" | "confirm" | "answer" | "choice" | "timer", extra: JsonObject = {}) {
+  async function act(
+    action: "continue" | "confirm" | "answer" | "choice" | "timer" | "puzzle",
+    extra: JsonObject = {},
+  ) {
     if (!state || state.journal.mode === "historical") return;
     const idempotencyKey = createBrowserUuid();
     setBusy(true);
@@ -1073,6 +1078,7 @@ function ChronicleJournalSessionIdentity({
           createdAt: new Date().toISOString(),
         });
         if (body.accepted) setAnswer("");
+        return body.accepted;
       }
     } catch {
       if (!request.controller.signal.aborted && !request.registry.isDisposed()) {
@@ -1600,7 +1606,7 @@ function ChronicleJournalSessionIdentity({
 
             {!historical ? (
               <aside
-                className={`chronicle-objective-tray persistent-objective ${styles.objectiveTray}`}
+                className={`chronicle-objective-tray persistent-objective ${styles.objectiveTray}${currentBlock?.blockType === "sequencePuzzle" ? ` ${styles.puzzleObjectiveTray}` : ""}`}
                 data-opening-actor="objective"
                 aria-label="Current objective"
                 aria-hidden={openingActive}
@@ -1678,7 +1684,10 @@ function JournalActions({
   setAnswer: (value: string) => void;
   waitRemaining: number;
   busy: boolean;
-  act: (action: "continue" | "confirm" | "answer" | "choice" | "timer", extra?: JsonObject) => Promise<void>;
+  act: (
+    action: "continue" | "confirm" | "answer" | "choice" | "timer" | "puzzle",
+    extra?: JsonObject,
+  ) => Promise<boolean | undefined>;
 }) {
   if (state.session.status === "PAUSED")
     return (
@@ -1687,6 +1696,18 @@ function JournalActions({
         <p>Your current Passage and progress are preserved.</p>
       </div>
     );
+  if (currentBlock?.blockType === "sequencePuzzle") {
+    const puzzle = sequencePuzzleViewSchema.safeParse(currentBlock.configuration);
+    if (!puzzle.success) return <p role="status">This puzzle is unavailable. Contact your Captain.</p>;
+    return (
+      <SequencePuzzle
+        key={currentBlock.id}
+        puzzle={puzzle.data}
+        busy={busy}
+        onAttempt={(puzzleIntent) => act("puzzle", { puzzleBlockId: currentBlock.id, puzzleIntent })}
+      />
+    );
+  }
   if (currentBlock?.blockType === "locationObservation" && !currentBlock.locationContextReached)
     return (
       <p role="status">Travel to the observation location. The response unlocks after your arrival is recorded.</p>
