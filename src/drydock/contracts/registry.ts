@@ -1,4 +1,5 @@
 import { blockRegistry } from "@/chronicle/block-registry";
+import { sequencePuzzleOutcomeTypes } from "@/chronicle/sequence-puzzle";
 import type { JsonObject } from "@/chronicle/types";
 import {
   drydockBlockTypeIds,
@@ -99,6 +100,15 @@ function assetRequirements(type: DrydockBlockType): DrydockAssetRequirement[] {
 }
 
 function connectionPolicy(type: DrydockBlockType): DrydockConnectionPolicy {
+  if (type === "sequencePuzzle")
+    return {
+      canonicalAuthority: "BLOCK_CONNECTION",
+      allowedTypes: [...sequencePuzzleOutcomeTypes],
+      minimum: 3,
+      maximum: 3,
+      terminal: false,
+      legacyMirrors: ["nextBlockId"],
+    };
   if (type === "taleComplete")
     return {
       canonicalAuthority: "BLOCK_CONNECTION",
@@ -238,7 +248,7 @@ const contracts = Object.fromEntries(
     const contract: DrydockBlockContract = {
       type,
       currentVersion: 2,
-      minimumReaderVersion: 1,
+      minimumReaderVersion: type === "sequencePuzzle" ? 2 : 1,
       configurationSchema: drydockConfigurationSchemas[type],
       presentationSchema: drydockPresentationSchema,
       completionSchema: drydockCompletionSchema,
@@ -251,7 +261,7 @@ const contracts = Object.fromEntries(
       variableWrites: references.writes,
       providerContract: providerByType[type] ?? "CONFIGURED_COMPLETION",
       accessibilityRules: accessibilityByType[type] ?? [],
-      migrations: [createV1ToV2BlockMigration(type)],
+      migrations: type === "sequencePuzzle" ? [] : [createV1ToV2BlockMigration(type)],
       canonicalization: {
         objectKeys: "LEXICOGRAPHIC",
         arrayOrder: "PRESERVE",
@@ -259,7 +269,7 @@ const contracts = Object.fromEntries(
         finiteNumbersOnly: true,
       },
       compatibility: {
-        legacyConfigurationVersion: 1,
+        legacyConfigurationVersion: type === "sequencePuzzle" ? 2 : 1,
         legacyCompletionField: "configuration.completionMode",
         duplicatedTargetFields: connectionPolicy(type).legacyMirrors,
       },

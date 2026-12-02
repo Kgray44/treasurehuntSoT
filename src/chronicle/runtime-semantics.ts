@@ -97,6 +97,13 @@ export function planCanonicalCompletion(
     ? enabledSnapshotBlocks(snapshot).find((candidate) => candidate.id === prior.currentBlockId)
     : null;
   if (!block) throw new Error("The current Passage is unavailable.");
+  if (
+    block.blockType === "sequencePuzzle" &&
+    (!input.selectedTargetId ||
+      !block.connections.some((edge) => edge.targetBlockId === input.selectedTargetId) ||
+      !enabledSnapshotBlocks(snapshot).some((candidate) => candidate.id === input.selectedTargetId))
+  )
+    throw new Error("This Passage requires a resolved puzzle outcome.");
 
   let variables: JsonObject = { ...prior.variables };
   let inventory = [...prior.inventory];

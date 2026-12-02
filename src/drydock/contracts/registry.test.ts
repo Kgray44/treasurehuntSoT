@@ -19,10 +19,10 @@ const frozenBlocks = fixture.blocks as Parameters<typeof parseDrydockBlock>[0][]
 
 describe("Drydock block contract registry", () => {
   it("governs every current Story Block exactly once", () => {
-    expect(drydockBlockTypeIds).toHaveLength(29);
-    expect(new Set(drydockBlockTypeIds).size).toBe(29);
+    expect(drydockBlockTypeIds).toContain("sequencePuzzle");
+    expect(new Set(drydockBlockTypeIds).size).toBe(drydockBlockTypeIds.length);
     expect(Object.keys(drydockBlockContracts).sort()).toEqual([...drydockBlockTypeIds].sort());
-    expect(serializeDrydockBlockContractRegistry()).toHaveLength(29);
+    expect(serializeDrydockBlockContractRegistry()).toHaveLength(drydockBlockTypeIds.length);
     expect(studioRegistryFromDrydock().every((item) => item.schemaVersion === 2)).toBe(true);
     expect(
       drydockBlockContracts.setVariable.variableWrites.find(

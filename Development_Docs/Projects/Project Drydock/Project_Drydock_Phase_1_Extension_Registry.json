@@ -1,5 +1,6 @@
 {
   "extensions": [
+    { "activation": "ACTIVE", "namespace": "voyagewright.sextant", "owner": "Project Sextant", "version": 1 },
     {
       "activation": "PRESERVE_INACTIVE",
       "namespace": "voyagewright.compatibility",

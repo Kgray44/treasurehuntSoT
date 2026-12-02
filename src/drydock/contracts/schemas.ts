@@ -3,6 +3,7 @@ import { journalPresentationSchema } from "@/chronicle/journal-contract";
 import type { JsonObject } from "@/chronicle/types";
 import { drydockExpressionSchema } from "@/drydock/expressions";
 import { drydockExtensionsSchema } from "@/drydock/extensions";
+import { sequencePuzzleSchema } from "@/chronicle/sequence-puzzle";
 import { landfallCompletionOptionsSchema } from "@/landfall/completion";
 
 const id = z
@@ -353,6 +354,7 @@ export const drydockConfigurationSchemas = {
     confirmationStyle: z.enum(["standard", "warning", "ceremonial"]),
     captainOverride: z.boolean(),
   }),
+  sequencePuzzle: sequencePuzzleSchema,
   choice: withExtensions({
     prompt: requiredText(4000),
     choices: z.array(choiceSchema).min(2).max(20),

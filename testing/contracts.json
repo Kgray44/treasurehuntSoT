@@ -3,6 +3,134 @@
   "status": "integrated-tideglass-phase-3-wakebook-phase-1-control-plane",
   "contracts": [
     {
+      "id": "chronicle.sc04.sequence-puzzle",
+      "name": "Create and play a 2D sequence puzzle",
+      "authority": "one-voyage",
+      "owners": ["one-voyage"],
+      "critical": true,
+      "experience": {
+        "persona": "A Chronicle Creator composing an ordered-tile challenge and checking it from the Player perspective.",
+        "objective": "Insert a Sequence Puzzle in an owned Chronicle, set its challenge and outcome destinations, and try the same accessible 2D controls a Player receives.",
+        "visibleOutcome": "A Creator can save and reopen the puzzle, recover from a wrong order, and see solved, alternate and fallback paths in Preview Voyage.",
+        "integrationOwner": "Chronicle Creator SC-04",
+        "systems": ["one-voyage"],
+        "sourcePaths": [
+          "src/components/studio/inspector/SequencePuzzleEditor.tsx",
+          "src/components/player/journal/SequencePuzzle.tsx",
+          "src/components/player/journal/SequencePuzzle.module.css"
+        ],
+        "projectionPaths": ["src/chronicle/sequence-puzzle.ts", "src/chronicle/journal-contract.ts"],
+        "entryPoint": "/studio/library",
+        "states": ["EDITOR_READY", "PUZZLE_CONFIGURED", "ORDER_REJECTED", "ALTERNATE_RESOLVED", "LIBRARY_RETURNED"],
+        "devices": ["DESKTOP", "MOBILE"],
+        "roles": ["CREATOR"],
+        "accessibility": "Native controls expose tile names, placed order and completion feedback. Every action is available to keyboard and touch. Removing a tile permits retry without resetting the Voyage.",
+        "fallback": "A deliberately chosen fallback advances to its own authored Passage. Camera and motion effects are optional to participation.",
+        "navigation": "Open the Chronicle editor from Creator Library, add a puzzle from the Passage library, preview it in context, and return through the Studio link.",
+        "designTarget": "Keep authoring in the existing inspector, with a clear objective, grouped tile and outcome controls, and contextual validation. The Player sees ordered slots before the tile bank, live feedback by the submission action, and a secondary fallback action.",
+        "references": [
+          {
+            "family": "Gateway / public entry",
+            "path": "Development_Docs/Projects/Project_Homeport/evidence/phase6/HP-P6-EV-002-root-modern-mobile.png",
+            "sourceSha": "e02ee0dae0469a2ba573beaf409c0b34e8668d09",
+            "maturity": "ACCEPTED_HOMEPORT_VISUAL_REFERENCE",
+            "reason": "Use the accepted clear action hierarchy and reading order on mobile.",
+            "preserve": "Readable controls, visible focus and contextual navigation at phone widths."
+          }
+        ],
+        "homeportScreenIds": ["screen-page-studio-library", "screen-page-studio-tales-new"],
+        "homeportJourneyIds": ["B"],
+        "browserTests": ["tests/e2e/chronicle-sequence-puzzle.spec.ts"],
+        "fixtureProfile": "generic",
+        "recordingRequired": true,
+        "limitations": [
+          "This increment supports one 2D mechanism and the current Voyage Player policy. Reusable library publication, crew contribution policies, hardware interactions and the full Puzzle Workshop are later increments."
+        ],
+        "roleSetup": {
+          "CREATOR": {
+            "entryPoint": "/sign-in?returnTo=%2Fstudio%2Flibrary",
+            "steps": [
+              {
+                "action": "fill",
+                "role": "textbox",
+                "name": "Email or Player name",
+                "value": "parallax-review-creator@example.test"
+              },
+              { "action": "fill", "role": "textbox", "name": "Password", "value": "Synthetic-Parallax-Review-2026!" },
+              { "action": "click", "role": "button", "name": "Sign in" }
+            ],
+            "witness": { "role": "heading", "name": "Voyagewright Studio", "text": "Voyagewright Studio" }
+          }
+        },
+        "journeys": [
+          {
+            "id": "creator-puzzle-preview",
+            "roles": ["CREATOR"],
+            "outcome": "The Creator opens the 2D Passage preview from a saved Studio puzzle, corrects the tile order, sees the alternate outcome, and returns to the Library.",
+            "steps": [
+              { "action": "click", "role": "link", "name": "Create Chronicle" },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Create Manually Begin with a blank canvas. Shape your Chapters and Passages as inspiration strikes. Begin creating →"
+              },
+              {
+                "action": "assert",
+                "role": "heading",
+                "name": "Untitled Chronicle",
+                "text": "Untitled Chronicle",
+                "state": "EDITOR_READY"
+              },
+              { "action": "click", "role": "button", "name": "Add Sequence Puzzle to first chapter" },
+              {
+                "action": "assert",
+                "role": "status",
+                "name": "Chronicle save status",
+                "text": "Saved at",
+                "state": "PUZZLE_CONFIGURED"
+              },
+              { "action": "click", "role": "button", "name": "Preview Passage" },
+              { "action": "click", "role": "button", "name": "Sun" },
+              { "action": "click", "role": "button", "name": "Moon" },
+              { "action": "click", "role": "button", "name": "Try this order" },
+              {
+                "action": "assert",
+                "role": "status",
+                "name": "Tile order feedback",
+                "text": "Rearrange the tiles and try again",
+                "state": "ORDER_REJECTED"
+              },
+              { "action": "click", "role": "button", "name": "Remove Sun from slot 1" },
+              { "action": "click", "role": "button", "name": "Remove Moon from slot 1" },
+              { "action": "click", "role": "button", "name": "Star" },
+              { "action": "click", "role": "button", "name": "Moon" },
+              { "action": "click", "role": "button", "name": "Try this order" },
+              {
+                "action": "assert",
+                "role": "status",
+                "name": "Puzzle preview outcome",
+                "text": "Alternate outcome",
+                "state": "ALTERNATE_RESOLVED"
+              },
+              { "action": "click", "role": "button", "name": "Close Passage preview" },
+              { "action": "click", "role": "link", "name": "← Studio" },
+              {
+                "action": "assert",
+                "role": "heading",
+                "name": "Voyagewright Studio",
+                "text": "Voyagewright Studio",
+                "state": "LIBRARY_RETURNED",
+                "path": "/studio/library",
+                "kind": "outcome",
+                "meaning": "The Creator has previewed the puzzle and can continue from the owned Chronicle library.",
+                "returnPath": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "id": "harborlight.sc07.creator-community.experience",
       "name": "Saved Creator work to moderated Community reuse",
       "authority": "one-voyage",

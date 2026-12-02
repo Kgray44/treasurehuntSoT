@@ -1,4 +1,5 @@
 import type { JsonObject, PublishedTaleSnapshot } from "@/chronicle/types";
+import { sequencePuzzleTarget } from "@/chronicle/sequence-puzzle";
 import {
   enabledSnapshotBlocks,
   planCanonicalCompletion,
@@ -182,6 +183,7 @@ function requiredInputKind(block: NonNullable<ReturnType<typeof blockAtCursor>>)
       block.configuration.completionMode ??
       "playerConfirmation",
   );
+  if (block.blockType === "sequencePuzzle") return "PUZZLE" as const;
   if (["choice", "locationChoice"].includes(block.blockType)) return "CHOICE" as const;
   if (provider === "textAnswer" || ["riddle", "textAnswer"].includes(block.blockType)) return "TEXT_ANSWER" as const;
   if (provider === "captainManual" || block.blockType === "captainApproval") return "CAPTAIN" as const;
@@ -226,7 +228,17 @@ function executeCompletion(runtime: MutableSimulation, scenario: DrydockScenario
       return;
     }
   }
-  const selectedTargetId = input.kind === "CHOICE" ? input.targetBlockId : undefined;
+  let selectedTargetId = input.kind === "CHOICE" ? input.targetBlockId : undefined;
+  if (input.kind === "PUZZLE") {
+    const block = blockAtCursor(runtime);
+    const target = block && sequencePuzzleTarget(block, input.intent);
+    if (!target) {
+      runtime.eventTypes.add("inputRejected");
+      appendTrace(runtime, scenario, input.kind, ["inputRejected"], []);
+      return;
+    }
+    selectedTargetId = target;
+  }
   const plan = planCanonicalCompletion(runtime.snapshot, runtime.state, {
     selectedTargetId,
   });

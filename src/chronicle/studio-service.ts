@@ -616,7 +616,8 @@ export async function saveStudioDraft(
         if (allBlockIds.has(failure))
           connections.push({ target: failure, type: "FAILURE", condition: json({ result: false }) });
       }
-      if (!connections.length && fallback) connections.push({ target: fallback, type: "DEFAULT" });
+      if (!connections.length && fallback && block.type !== "sequencePuzzle")
+        connections.push({ target: fallback, type: "DEFAULT" });
       await tx.storyBlock.update({ where: { id: block.id }, data: { nextBlockId: connections[0]?.target ?? null } });
       for (let connectionIndex = 0; connectionIndex < connections.length; connectionIndex += 1) {
         const connection = connections[connectionIndex];

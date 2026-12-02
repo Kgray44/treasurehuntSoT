@@ -45,6 +45,9 @@ function connectionIssues(block: CanonicalDrydockBlock): DrydockIssue[] {
   if (
     recognized.length < contract.connectionPolicy.minimum ||
     recognized.length > contract.connectionPolicy.maximum ||
+    (block.blockType === "sequencePuzzle" &&
+      (new Set(recognized.map(({ connectionType }) => connectionType)).size !== 3 ||
+        new Set(recognized.map(({ targetBlockId }) => targetBlockId)).size !== 3)) ||
     block.connections.some(
       (connection) => !contract.connectionPolicy.allowedTypes.includes(connection.connectionType as never),
     )
@@ -56,7 +59,10 @@ function connectionIssues(block: CanonicalDrydockBlock): DrydockIssue[] {
         severity: "ERROR",
         ruleVersion: 1,
         location: { blockId: block.id, blockType: block.blockType, fieldPath: "connections" },
-        message: "Passage connections do not match the versioned connection policy.",
+        message:
+          block.blockType === "sequencePuzzle"
+            ? "Connect the solved, alternate and fallback outcomes to three different Passages."
+            : "Passage connections do not match the versioned connection policy.",
         remediation: "Use only the allowed canonical BlockConnection types and count.",
       }),
     );
