@@ -1,5 +1,5 @@
 // @sounding-line suite=unit.landfall contract=landfall.player-live-position
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { LandfallOfflineRegionPanel } from "./LandfallOfflineRegionPanel";
 import {
@@ -119,7 +119,9 @@ it("offers a full online Journal navigation when a saved region has no controlli
     const reopen = await screen.findByRole("link", { name: "Reopen Journal online" });
     expect(reopen).toHaveAttribute("href", journalHref);
     worker.controller = {} as ServiceWorker;
-    fireEvent(worker, new Event("controllerchange"));
+    act(() => {
+      worker.dispatchEvent(new Event("controllerchange"));
+    });
     await waitFor(() => expect(screen.queryByRole("link", { name: "Reopen Journal online" })).toBeNull());
   } finally {
     cleanup();
