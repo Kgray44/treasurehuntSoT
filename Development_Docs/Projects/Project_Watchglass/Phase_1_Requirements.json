@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "phase": "Polish the Lens",
+  "authorities": [
+    "Watchglass Governing Document Part I §§5–10, 12–13, 16–20",
+    "Watchglass Governing Document Part II §§30–32, pp. 66–69",
+    "Watchglass Spatial Perception Integration Amendments v1.0 and v1.1"
+  ],
+  "requirements": [
+    {
+      "id": "WG1-01",
+      "requirement": "Current architecture and historical Vision audit",
+      "implementation": "Phase_1_Design_Record.md",
+      "verification": "Current-main source and archived specification reviewed"
+    },
+    {
+      "id": "WG1-02",
+      "requirement": "Canonical waypoint, version, evidence set, build, package, certification, binding, attempt and receipt",
+      "implementation": "src/watchglass/contracts.ts",
+      "verification": "Strict schema and version identity tests"
+    },
+    {
+      "id": "WG1-03",
+      "requirement": "Strategy, capture, compatibility and operational provider contracts",
+      "implementation": "src/watchglass/provider-contracts.ts",
+      "verification": "Strict contracts, unconfigured provider state, and browser diagnostics"
+    },
+    {
+      "id": "WG1-04",
+      "requirement": "Role access, ownership and cross-account denial",
+      "implementation": "src/watchglass/access.ts",
+      "verification": "Role matrix and isolated foreign-account journey"
+    },
+    {
+      "id": "WG1-05",
+      "requirement": "Protected media and package storage ports",
+      "implementation": "src/watchglass/storage-ports.ts",
+      "verification": "Reuse recognized Sealed Hold port types without creating a store"
+    },
+    {
+      "id": "WG1-06",
+      "requirement": "Build and package serialization, digest and signature",
+      "implementation": "src/watchglass/package-identity.ts",
+      "verification": "Order, tampering, signature, and unsafe-path tests"
+    },
+    {
+      "id": "WG1-07",
+      "requirement": "Evidence privacy, consent, and sanitized receipts",
+      "implementation": "src/watchglass/privacy.ts",
+      "verification": "Capture policy, typed synthetic receipts, and redaction"
+    },
+    {
+      "id": "WG1-08",
+      "requirement": "Drydock validation and One Voyage completion port",
+      "implementation": "src/watchglass/completion.ts",
+      "verification": "Exact pin, configured state, fallback and progression isolation"
+    },
+    {
+      "id": "WG1-09",
+      "requirement": "Lanternwake presentation seams",
+      "implementation": "src/animation/watchglass/scenes.ts",
+      "verification": "Contract-only scene states and text fallback"
+    },
+    {
+      "id": "WG1-10",
+      "requirement": "Additive SQLite and MySQL models and migrations",
+      "implementation": "prisma/migrations/20261122190000_watchglass_phase1/migration.sql",
+      "verification": "SQLite empty and upgrade with FK check; MySQL schema validation"
+    },
+    {
+      "id": "WG1-11",
+      "requirement": "Persisted fixture attempt, immutable versions and correction history",
+      "implementation": "tests/e2e/watchglass-foundation.spec.ts",
+      "verification": "Isolated data, exact pinned history, and no TaleSessionEvent writes"
+    },
+    {
+      "id": "WG1-12",
+      "requirement": "Creator Library, binding inspector and authorized registry",
+      "implementation": "testing/contracts.json",
+      "verification": "Desktop and mobile browser journeys and independent review"
+    }
+  ],
+  "outOfPhase": [
+    "Physical capture",
+    "Production inference",
+    "Automatic progression",
+    "Live provider certification",
+    "Field recognition reliability",
+    "Community distribution"
+  ]
+}

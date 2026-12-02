@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { outcome, receiptSchema } from "@/watchglass/contracts";
+import { watchglassCompletionOptionsSchema } from "@/watchglass/completion";
 import { landfallCompletionOptionsSchema } from "@/landfall/completion";
 
 export const drydockProviderIds = [
@@ -9,6 +11,7 @@ export const drydockProviderIds = [
   "landfall",
   "visionLocation",
   "visionObject",
+  "watchglass",
   "externalWebhook",
 ] as const;
 
@@ -155,6 +158,22 @@ export const drydockProviderRegistry = {
     captainOverride: "REQUIRED",
     configurationSchema: z.object({ providerInstanceId: z.string().min(1).max(128) }).strict(),
     evidenceSchema: z.object({ result: z.enum(["match", "notMatch", "uncertain"]) }).strict(),
+  },
+  watchglass: {
+    id: "watchglass",
+    version: 1,
+    owner: "Project Watchglass",
+    state: "NOT_CONFIGURED",
+    runtimeCapability: "watchglass.exact-vision-evidence",
+    simulatorCapability: "NOT_IMPLEMENTED_PHASE_1",
+    outcomes: outcome.options,
+    faultModes: ["providerUnavailable", "incompatible", "untrustedEvidence", "expired"],
+    retryPolicy: "CREATOR_DECLARED",
+    privacyClass: "PRIVATE_EVIDENCE",
+    requiresFallback: true,
+    captainOverride: "REQUIRED",
+    configurationSchema: watchglassCompletionOptionsSchema,
+    evidenceSchema: receiptSchema,
   },
   externalWebhook: {
     id: "externalWebhook",

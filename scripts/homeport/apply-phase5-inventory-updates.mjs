@@ -96,6 +96,7 @@ function writeCsv(name, headers, records) {
 const shipwrightMigrationRoute = "/api/studio/tales/[taleId]/migrations/[blockId]";
 
 function sourceOwner(source) {
+  if (source.pathPattern === "/studio/vision-waypoints") return "watchglass";
   if (source.pathPattern === shipwrightMigrationRoute) return "shipwright";
   if (
     source.pathPattern.startsWith("/admin") ||
@@ -113,6 +114,7 @@ function sourceOwner(source) {
 }
 
 function sourceProductArea(source) {
+  if (source.pathPattern === "/studio/vision-waypoints") return "Creator Studio";
   if (
     source.pathPattern.startsWith("/admin") ||
     source.pathPattern.startsWith("/api/admin") ||
@@ -577,7 +579,7 @@ for (const source of handlers) {
   };
 }
 routeInventory.classifications = routeClassifications;
-routeInventory.knownOwners = unique([...routeInventory.knownOwners, "project-admiralty", "shipwright"]);
+routeInventory.knownOwners = unique([...routeInventory.knownOwners, "project-admiralty", "shipwright", "watchglass"]);
 routeInventory.totals = {
   ...routeInventory.totals,
   routeFiles: routeInventory.routes.length,
