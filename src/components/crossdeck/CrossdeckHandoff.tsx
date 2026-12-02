@@ -54,6 +54,8 @@ type HandoffProps = {
 export function CrossdeckHandoff(props: HandoffProps) {
   return <CrossdeckHandoffSession key={`${props.voyageId}:${props.csrfToken}`} {...props} />;
 }
+const gestureRecoveryMessage = "The Chart stayed here. Pick it up again or use the Send button.";
+
 function useChartHandoffHaptics(enabled: boolean, pickupId?: string, acknowledgedId?: string) {
   const consumerId = useId();
   const last = useRef<{ pickup?: string; acknowledged?: string }>({});
@@ -327,7 +329,18 @@ function CrossdeckHandoffSession({
           setRetryPayload(null);
         }
         if (!signalOnly || payload.action === "gesture-arm") {
-          setMessage(error instanceof Error ? error.message : "Check the transfer before trying again.");
+          const endedGesture =
+            payload.action === "gesture-send" &&
+            error instanceof SyncTransportError &&
+            error.status === 409 &&
+            error.message === "The Chart gesture ended.";
+          setMessage(
+            endedGesture
+              ? gestureRecoveryMessage
+              : error instanceof Error
+                ? error.message
+                : "Check the transfer before trying again.",
+          );
         }
       } finally {
         if (stillCurrent()) {
@@ -509,8 +522,7 @@ function CrossdeckHandoffSession({
     const attempt = gestureAttempt.current;
     if (!attempt?.id || projectedGestureId === attempt.id) return;
     gestureAttempt.current = null;
-    if (current.current?.handoffs.every((h) => h.id !== attempt.id))
-      setMessage("The Chart stayed here. Pick it up again when the receiving device is ready.");
+    if (current.current?.handoffs.every((h) => h.id !== attempt.id)) setMessage(gestureRecoveryMessage);
   }, [projectedGestureId]);
 
   const send = () => {

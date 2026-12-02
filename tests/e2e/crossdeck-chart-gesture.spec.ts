@@ -240,7 +240,9 @@ for (const { reducedMotion, reconnect } of [
       if (interrupted) {
         const response = await interrupted;
         expect(response.status()).toBe(409);
-        await expect(desktop.getByText(/The Chart stayed here|The Chart gesture ended/)).toBeVisible();
+        await expect(
+          desktop.getByText("The Chart stayed here. Pick it up again or use the Send button.", { exact: true }),
+        ).toBeVisible();
         expect((await deck())?.handoffs).toEqual([]);
         await expect(phone.getByRole("heading", { name: "Journal companion" })).toBeVisible();
         await expect(phone.locator("[data-crossdeck-companion]")).toHaveAttribute("data-companion-role", "JOURNAL");
