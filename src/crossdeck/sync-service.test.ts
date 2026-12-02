@@ -343,11 +343,30 @@ describe("camera-directed Chart handoff", () => {
     expect(sent.handoffs).toMatchObject([{ id: gestureId, targetId: target, state: "COMMITTED", mode: "SEND_VIEW" }]);
   });
 
-  it("refuses ambiguous releases", async () => {
-    const extra = await f.service.act(f.receiver, f.claim(await f.challenge()));
+  it("refuses ambiguous releases even if one receiver advertises nearby ranging", async () => {
+    const claim = f.claim(await f.challenge());
+    const extra = await f.service.act(f.receiver, {
+      ...claim,
+      capabilities: {
+        ...claim.capabilities,
+        sextant: {
+          "sextant.nearby.uwb.range": {
+            support: "SUPPORTED",
+            availability: "AVAILABLE",
+            permission: "GRANTED",
+            calibration: "GOOD",
+            quality: "HIGH",
+            freshness: "FRESH",
+            lifecycle: "FOREGROUND_ONLY",
+          },
+        },
+      },
+    });
     if (!("surface" in extra) || !extra.surface) throw new Error("Second receiver missing");
     const gestureId = await arm();
+    await expect(command("source", { action: "gesture-send", gestureId })).rejects.toThrow();
     await command("target", { action: "gesture-receive", gestureId });
+    expect((await sync.read(f.actor, f.voyage.id, f.source)).gesture?.receiverCount).toBe(1);
     await sync.command(f.receiver, {
       messageId: randomUUID(),
       surfaceId: extra.surface.surfaceId,

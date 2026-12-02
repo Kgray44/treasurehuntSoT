@@ -1117,3 +1117,78 @@ test("two simultaneous Chart pickups retire both attempts and explain the confli
     await removeCrossdeckRefitFixture(fixture);
   }
 });
+
+test("manual Chart delivery keeps its receipt with gestures off", async ({ browser, baseURL }, testInfo) => {
+  if (!baseURL) throw new Error("An isolated origin is required");
+  const fixture = await createCrossdeckRefitFixture();
+  const { account, voyage } = fixture;
+  const secondSession = await createAccountSession(account.id, "Synthetic manual Chart receiver");
+  const source = await browser.newContext({ viewport: { width: 1440, height: 960 }, reducedMotion: "reduce" });
+  const receiver = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  try {
+    await authenticateClosure(source, account, baseURL);
+    await receiver.addCookies([
+      { name: "wayfarer_account", value: secondSession.token, url: baseURL, sameSite: "Lax" },
+    ]);
+    const desktop = await source.newPage();
+    const phone = await receiver.newPage();
+    await openClosureJournal(desktop, voyage.id, baseURL);
+    await desktop.getByRole("button", { name: "Connect another device", exact: true }).press("Enter");
+    const pair = desktop.getByRole("dialog", { name: "Bring your phone aboard" });
+    await pair.getByText("Use a code instead", { exact: true }).click();
+    await phone.goto(baseURL + "/devices/pair#code=" + (await pair.locator("code").innerText()));
+    await phone.getByRole("button", { name: "Join the Chronicle", exact: true }).tap();
+    await expect(phone.getByRole("heading", { name: "Journal companion" })).toBeVisible();
+    await expect(pair.getByRole("status")).toContainText("Phone connected");
+    await pair.getByRole("button", { name: "Continue the Chronicle" }).press("Enter");
+
+    await openClosureMap(desktop);
+    await desktop.getByRole("button", { name: "Close journal tool drawer" }).press("Enter");
+    const sendTrigger = desktop.getByRole("button", { name: "Send to Phone", exact: true });
+    await sendTrigger.press("Enter");
+    const picker = desktop.getByRole("dialog", { name: "Send this view", exact: true });
+    const destination = picker.getByRole("radio", { name: /^Phone/u });
+    await expect(destination).toBeChecked();
+    const targetId = await destination.inputValue();
+    await picker.getByText("More ways to open", { exact: true }).press("Enter");
+    await picker.getByRole("combobox", { name: "Transfer mode" }).selectOption("SEND_VIEW");
+    await picker.getByRole("button", { name: "Send view", exact: true }).press("Enter");
+    await expect(picker).toBeHidden();
+    await expect(sendTrigger).toBeFocused();
+
+    const receive = phone.getByRole("button", { name: /^Receive /u });
+    await expect(receive).toBeVisible();
+    await receive.tap();
+    await expect(phone.getByText(/^Read-only companion view\./u)).toBeVisible();
+    const deck = async () => {
+      const row = await db.crossdeckDeck.findFirstOrThrow({ where: { membership: { playthroughId: voyage.id } } });
+      return JSON.parse(row.state) as DeckState;
+    };
+    await expect
+      .poll(async () => (await deck()).handoffs)
+      .toMatchObject([
+        {
+          targetId,
+          object: { objectId: voyage.activeId, version: voyage.versionId },
+          mode: "SEND_VIEW",
+          state: "ACKNOWLEDGED",
+        },
+      ]);
+    const [handoff] = (await deck()).handoffs;
+    const receiverSurface = await db.crossdeckSurfaceSession.findUniqueOrThrow({ where: { surfaceId: targetId } });
+    expect(receiverSurface.accountSessionId).toBe(secondSession.id);
+    await expect(desktop.getByText(/is open on your other device/u)).toBeVisible();
+    await expect(desktop.getByText(/^Requested for Phone/u).locator("time")).toHaveAttribute(
+      "datetime",
+      handoff.requestedAt,
+    );
+    await testInfo.attach("manual-chart-delivery-receipt", {
+      body: await desktop.screenshot(),
+      contentType: "image/png",
+    });
+    await testInfo.attach("manual-chart-read-only-phone", { body: await phone.screenshot(), contentType: "image/png" });
+  } finally {
+    await Promise.all([source.close(), receiver.close()]);
+    await removeCrossdeckRefitFixture(fixture);
+  }
+});
