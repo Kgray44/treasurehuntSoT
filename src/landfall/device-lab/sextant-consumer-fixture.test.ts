@@ -1,4 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { execFileSync } from "node:child_process";
+import path from "node:path";
+import { sextantOwnedSyntheticOutbox } from "../../../.agents/scripts/sextant-account-recovery-fixture";
 import { landfallFixture } from "../fixtures";
 import { validateLandfallDefinition } from "../definition";
 import {
@@ -66,4 +69,34 @@ describe("owned Sextant physical consumer fixture", () => {
     );
     expect(JSON.stringify(landfallFixture)).toBe(original);
   });
+});
+
+it("accepts the V3 outbox only when its checkout and allocation match the isolated generic database", () => {
+  const sha = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8", windowsHide: true }).trim();
+  const identity = "a".repeat(32);
+  const profile = path.resolve("artifacts/sounding-line", `generic-${sha.slice(0, 12)}`);
+  const taskRoot = path.join(profile, identity);
+  const output = path.join(taskRoot, "outbox", "messages.jsonl");
+  const settings = {
+    DATABASE_URL: `file:${path.join(profile, `validation-isolated-19700101-000000000-${identity}.db`).replaceAll("\\", "/")}`,
+    FOREVER_VALIDATION_ISOLATION: "1",
+    FOREVER_VALIDATION_NONCE_HASH: "b".repeat(64),
+    SOUNDING_LINE_SUITE_PROFILE: "generic",
+    SOUNDING_LINE_TASK_OWNED_HTTP: "1",
+    SOUNDING_LINE_V3_FULL_BROWSER: "1",
+    HOMEPORT_TRANSACTIONAL_EMAIL_PROVIDER: "SYNTHETIC_OUTBOX",
+    HOMEPORT_SYNTHETIC_EMAIL_ADAPTER: "TASK_OWNED_TEST",
+    HOMEPORT_SYNTHETIC_EMAIL_FAILURE: undefined,
+    HOMEPORT_PHASE7_TASK_ROOT: taskRoot,
+    HOMEPORT_SYNTHETIC_OUTBOX_PATH: output,
+    VALIDATION_ARTIFACTS: taskRoot,
+  };
+  try {
+    for (const [name, value] of Object.entries(settings)) vi.stubEnv(name, value);
+    expect(sextantOwnedSyntheticOutbox()).toBe(output);
+    vi.stubEnv("HOMEPORT_SYNTHETIC_OUTBOX_PATH", path.join(profile, "sibling", "outbox", "messages.jsonl"));
+    expect(() => sextantOwnedSyntheticOutbox()).toThrow("SEXTANT_ACCOUNT_OWNED_SYNTHETIC_EMAIL_REQUIRED");
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });

@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { randomBytes } from "node:crypto";
+import { generateKeyPairSync, randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync } from "node:fs";
 import { posix, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
@@ -196,6 +196,14 @@ async function runBrowserProfile(profileId, browserArgs, tree, fullBrowser, shar
         }
       : {}),
   };
+  if (profileId === "generic" && browserArgs.includes("tests/e2e/sextant-landfall-journeys.spec.ts")) {
+    const { privateKey } = generateKeyPairSync("ed25519");
+    Object.assign(env, {
+      LANDFALL_LAB_SYNTHETIC_PACKAGES: "1",
+      LANDFALL_PACKAGE_KEY_ID: "synthetic-device-lab-package",
+      LANDFALL_PACKAGE_SIGNING_KEY: privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
+    });
+  }
   if (profile.bootstrap)
     await command(node("scripts/sounding-line/sqlite-bootstrap.mjs", "--database-url", env.DATABASE_URL), env);
   if (profile.seed) await command(node("node_modules/tsx/dist/cli.mjs", "prisma/seed.ts"), env);
