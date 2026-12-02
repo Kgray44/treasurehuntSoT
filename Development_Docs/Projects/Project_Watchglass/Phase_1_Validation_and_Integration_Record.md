@@ -20,3 +20,9 @@ SQLite migrations ran on an empty database and against a pre-Watchglass database
 Deploy the matching schema migration before enabling `WATCHGLASS_FOUNDATION_ENABLED`. It defaults to disabled. The synthetic fixture seeder belongs to owned test databases only. Any loaded historical schema, package identity, or binding that cannot be verified remains unavailable.
 
 The phase demonstrates persisted, synthetic evidence. It grants no field recognition or automatic progression authority. Production capture adapters, inference models, and certification are later phases. Hosted ordinary Sounding Line V3, merge and landed smoke are recorded by their exact protected checks and the workspace lifecycle manager.
+
+## Local qualification results
+
+- Production build and TypeScript validation passed, with existing Turbopack tracing warnings outside Watchglass.
+- Focused Watchglass, room perception, Drydock and progression coverage passed 123 tests.
+- Chromium desktop and WebKit mobile exercised the real Studio and Admiralty journeys using synthetic accounts. The visual reviewer inspected the settled application captures before source. [Independent review and evidence manifest](../../Testing/Product_Experience/evidence/watchglass-polish-the-lens/review.json)
