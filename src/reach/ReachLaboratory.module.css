@@ -1052,3 +1052,19 @@
     min-height: 340px;
   }
 }
+
+.aimLayouts {
+  margin: 0.9rem 0;
+  padding: 0;
+  border: 0;
+  color: var(--reach-ink);
+}
+
+.aimLayouts legend {
+  padding: 0;
+  font-size: 0.8rem;
+}
+
+.aimLayouts button[aria-pressed="true"] {
+  border-color: var(--reach-mint);
+}

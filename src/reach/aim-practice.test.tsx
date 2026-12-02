@@ -10,7 +10,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function mountPractice() {
+function mountPractice(layout?: "STANDARD" | "EDGE" | "OVERLAP") {
   const viewport = { offsetLeft: 0, offsetTop: 0, width: 600, height: 400, scale: 1 };
   vi.stubGlobal("visualViewport", viewport);
   vi.spyOn(document, "hidden", "get").mockReturnValue(false);
@@ -30,7 +30,7 @@ function mountPractice() {
   const plane = { current: null as HTMLDivElement | null };
   render(
     <div ref={plane}>
-      <AimPractice plane={plane} ready registerInput={(next) => (input = next)} />
+      <AimPractice plane={plane} layout={layout} ready registerInput={(next) => (input = next)} />
     </div>,
   );
   const chart = screen.getByRole("button", { name: "Chart" });
@@ -79,4 +79,12 @@ it("drops a pending pinch when visual zoom changes and rearms after neutral", ()
   send(false, 6);
   send(true, 3);
   expect(chart).toHaveAttribute("aria-pressed", "true");
+});
+
+it.each([
+  ["EDGE", "87%"],
+  ["OVERLAP", "calc(50% + 30px)"],
+] as const)("positions the Chart for the selected %s layout", (layout, left) => {
+  const { chart } = mountPractice(layout);
+  expect(chart.style.left).toBe(left);
 });

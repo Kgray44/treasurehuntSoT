@@ -148,6 +148,23 @@ for (const viewport of [
     await expect(feedback).toContainText("Compass selected");
     await expect(compass).toHaveAttribute("aria-pressed", "true");
     await expect(chart).toHaveAttribute("aria-pressed", "false");
+    const layouts = page.getByRole("group", { name: "Target layout" });
+    const standard = (await chart.boundingBox())!;
+    await layouts.getByRole("button", { name: "Near edges" }).click();
+    await expect(layouts.getByRole("button", { name: "Near edges" })).toHaveAttribute("aria-pressed", "true");
+    expect((await chart.boundingBox())!.x).toBeGreaterThan(standard.x);
+    await expect(compass).toHaveAttribute("aria-pressed", "false");
+    await chart.scrollIntoViewIfNeeded();
+    await shot(page, "take-aim-" + viewport.name + "-near-edges", true);
+
+    await layouts.getByRole("button", { name: "Overlapping" }).click();
+    await expect(layouts.getByRole("button", { name: "Overlapping" })).toHaveAttribute("aria-pressed", "true");
+    const overlapLeft = (await compass.boundingBox())!;
+    const overlapRight = (await chart.boundingBox())!;
+    expect(overlapLeft.x + overlapLeft.width).toBeGreaterThan(overlapRight.x);
+    await chart.press("Enter");
+    await expect(feedback).toContainText("Chart selected");
+    await shot(page, "take-aim-" + viewport.name + "-overlapping", true);
     await page.getByRole("button", { name: "Exit selection practice" }).click();
     await expect(compass).toHaveCount(0);
   });

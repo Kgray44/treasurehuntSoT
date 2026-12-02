@@ -6,11 +6,18 @@ import type { Point } from "./coordinates";
 import type { HandObservation } from "./observation";
 import styles from "./ReachLaboratory.module.css";
 
-export const practiceTargets = [
-  { id: "compass", label: "Compass", point: { x: 0.29, y: 0.5 } },
-  { id: "chart", label: "Chart", point: { x: 0.71, y: 0.5 } },
+const practiceTargets = [
+  { id: "compass", label: "Compass" },
+  { id: "chart", label: "Chart" },
 ] as const;
 type PracticeTarget = (typeof practiceTargets)[number];
+export const aimPracticeLayouts = {
+  STANDARD: { label: "Standard", compass: "29%", chart: "71%" },
+  EDGE: { label: "Near edges", compass: "13%", chart: "87%" },
+  OVERLAP: { label: "Overlapping", compass: "calc(50% - 30px)", chart: "calc(50% + 30px)" },
+} as const;
+export type AimPracticeLayout = keyof typeof aimPracticeLayouts;
+
 type Sample = {
   observation: HandObservation;
   hand: HandObservation["hands"][number] | null;
@@ -21,6 +28,7 @@ type Sample = {
 };
 export type AimPracticeInput = {
   observe: (sample: Sample) => void;
+  targetPoint: (id: PracticeTarget["id"]) => Point | null;
   cancel: () => void;
 };
 
@@ -50,10 +58,12 @@ export function pinchDistance(observation: HandObservation, hand: Sample["hand"]
 
 export function AimPractice({
   registerInput,
+  layout = "STANDARD",
   plane,
   ready,
 }: {
   registerInput: (input: AimPracticeInput | null) => void;
+  layout?: AimPracticeLayout;
   plane: RefObject<HTMLDivElement | null>;
   ready: boolean;
 }) {
@@ -139,6 +149,15 @@ export function AimPractice({
 
     const api: AimPracticeInput = {
       cancel,
+      targetPoint: (id) => {
+        const area = plane.current?.getBoundingClientRect();
+        const target = buttons.current.get(id)?.getBoundingClientRect();
+        if (!area || !target || area.width <= 0 || area.height <= 0) return null;
+        return {
+          x: (target.left + target.width / 2 - area.left) / area.width,
+          y: (target.top + target.height / 2 - area.top) / area.height,
+        };
+      },
       observe: ({ observation, hand, context, pointer, uncertainty, now }) => {
         const focused = document.activeElement;
         if (
@@ -212,7 +231,7 @@ export function AimPractice({
             if (element) buttons.current.set(target.id, element);
             else buttons.current.delete(target.id);
           }}
-          style={{ left: `${target.point.x * 100}%`, top: `${target.point.y * 100}%` }}
+          style={{ left: aimPracticeLayouts[layout][target.id], top: "50%" }}
           onFocus={cancel}
           onClick={() => {
             cancel();

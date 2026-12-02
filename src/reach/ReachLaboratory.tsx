@@ -24,7 +24,7 @@ import { SampleWindow, type Acquisition } from "./sample-window";
 import { syntheticObservation } from "./synthetic";
 import { ReachStage } from "./ReachStage";
 import { ReachTiming, type ReachVisualFrame } from "./visualization";
-import { AimPractice, practiceTargets, type AimPracticeInput } from "./AimPractice";
+import { AimPractice, aimPracticeLayouts, type AimPracticeInput, type AimPracticeLayout } from "./AimPractice";
 import styles from "./ReachLaboratory.module.css";
 type Source = "OFF" | "LIVE" | "DEMO";
 type Step = "PREPARE" | "TRAINING" | "VALIDATION" | "RESULTS" | "PLAYGROUND";
@@ -101,6 +101,7 @@ export function ReachLaboratory({
   }, []);
   const demoPinchUntil = useRef(0);
   const [aimPractice, setAimPractice] = useState(false);
+  const [aimLayout, setAimLayout] = useState<AimPracticeLayout>("STANDARD");
   const epoch = useRef(1),
     lastObservation = useRef<HandObservation | null>(null),
     lastUI = useRef(0),
@@ -150,6 +151,7 @@ export function ReachLaboratory({
     aimInput.current?.cancel();
     demoPinchUntil.current = 0;
     setAimPractice(false);
+    setAimLayout("STANDARD");
     stepRef.current = next;
     setStep(next);
   }, []);
@@ -707,6 +709,16 @@ export function ReachLaboratory({
         : calibration
           ? "Independent check required"
           : "Setup required";
+  const moveAimDemo = (id: "compass" | "chart") => {
+    const input = aimInput.current;
+    const next = input?.targetPoint(id);
+    if (!input || !next) return;
+    input.cancel();
+    demoPinchUntil.current = 0;
+    demoPoint.current = next;
+    setPoint(next);
+  };
+
   const moveDemoToTarget = () => {
     const next = target ?? practiceTarget;
     if (!next) return;
@@ -907,28 +919,20 @@ export function ReachLaboratory({
             active={showPlane && source !== "OFF"}
           />
           {aimPractice && step === "PLAYGROUND" && (
-            <AimPractice registerInput={registerAimInput} plane={plane} ready={calibration?.status === "VALIDATED"} />
+            <AimPractice
+              key={aimLayout}
+              layout={aimLayout}
+              registerInput={registerAimInput}
+              plane={plane}
+              ready={calibration?.status === "VALIDATED"}
+            />
           )}
           {aimPractice && source === "DEMO" && (
             <div className={styles.aimDemoControls} role="group" aria-label="Demo hand controls">
-              <button
-                type="button"
-                onClick={() => {
-                  aimInput.current?.cancel();
-                  demoPoint.current = practiceTargets[0].point;
-                  setPoint(practiceTargets[0].point);
-                }}
-              >
+              <button type="button" onClick={() => moveAimDemo("compass")}>
                 Aim demo hand at Compass
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  aimInput.current?.cancel();
-                  demoPoint.current = practiceTargets[1].point;
-                  setPoint(practiceTargets[1].point);
-                }}
-              >
+              <button type="button" onClick={() => moveAimDemo("chart")}>
                 Aim demo hand at Chart
               </button>
               <button
@@ -1253,6 +1257,7 @@ export function ReachLaboratory({
                     aimInput.current?.cancel();
                     demoPinchUntil.current = 0;
                     setPracticeTarget(null);
+                    setAimLayout("STANDARD");
                     setAimPractice((enabled) => !enabled);
                   }}
                 >
@@ -1293,6 +1298,27 @@ export function ReachLaboratory({
                   Recalibrate
                 </button>
               </div>
+              {aimPractice && (
+                <fieldset className={styles.aimLayouts}>
+                  <legend>Target layout</legend>
+                  <div className={styles.actions}>
+                    {(Object.keys(aimPracticeLayouts) as AimPracticeLayout[]).map((layout) => (
+                      <button
+                        key={layout}
+                        type="button"
+                        aria-pressed={aimLayout === layout}
+                        onClick={() => {
+                          aimInput.current?.cancel();
+                          demoPinchUntil.current = 0;
+                          setAimLayout(layout);
+                        }}
+                      >
+                        {aimPracticeLayouts[layout].label}
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
               <label className={styles.check}>
                 <input type="checkbox" checked={overlay} onChange={(e) => setOverlay(e.target.checked)} />
                 Show raw pointer alongside filtered pointer
