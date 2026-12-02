@@ -376,7 +376,7 @@ test("two release claims require one explicit read-only destination", async ({ b
     const receivers = [];
     for (const viewport of [
       { width: 390, height: 844 },
-      { width: 820, height: 1024 },
+      { width: 414, height: 896 },
     ]) {
       const context = await browser.newContext({ viewport, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
       contexts.push(context);
@@ -425,6 +425,26 @@ test("two release claims require one explicit read-only destination", async ({ b
     await Promise.all(offers);
     await Promise.all(receivers.map(({ page }) => setPose(page, "open")));
 
+    const screens = await Promise.all(
+      receivers.map(({ page }) =>
+        page
+          .locator("[data-crossdeck-companion] > header")
+          .getByText(/^Screen code [A-Z0-9]+$/u)
+          .innerText({ timeout: 5_000 }),
+      ),
+    );
+    expect(new Set(screens).size).toBe(2);
+    await Promise.all(
+      receivers.map(async ({ page }, index) => {
+        await expect(
+          page.locator("[data-crossdeck-companion] > header").getByText(screens[index], { exact: true }),
+        ).toBeInViewport({ ratio: 1 });
+        await testInfo.attach(`receiving-phone-${index + 1}-screen-code`, {
+          body: await page.screenshot(),
+          contentType: "image/png",
+        });
+      }),
+    );
     const picker = desktop.getByRole("dialog", { name: "Send this view" });
     await expect(picker).toHaveAccessibleDescription(/More than one device saw the release.*read-only copy/);
     await expect(picker.getByRole("button", { name: "Close send options" })).toBeFocused();
@@ -437,15 +457,19 @@ test("two release claims require one explicit read-only destination", async ({ b
       contentType: "image/png",
     });
 
-    const selection = picker.getByRole("radio").first();
+    const first = picker.getByRole("radio").first();
+    const selection = picker.getByRole("radio", { name: new RegExp(`Phone.*${screens[1]}`, "u") });
+    await expect(picker.getByRole("radio", { name: new RegExp(`Phone.*${screens[0]}`, "u") })).toBeVisible();
     await desktop.keyboard.press("Tab");
+    await expect(first).toBeFocused();
+    if ((await first.inputValue()) !== (await selection.inputValue())) await desktop.keyboard.press("ArrowDown");
+    else await desktop.keyboard.press("Space");
     await expect(selection).toBeFocused();
-    await desktop.keyboard.press("Space");
     await expect(selection).toBeChecked();
     const targetId = await selection.inputValue();
     const target = await db.crossdeckSurfaceSession.findUniqueOrThrow({ where: { surfaceId: targetId } });
-    const receiver = receivers.find(({ sessionId }) => sessionId === target.accountSessionId);
-    if (!receiver) throw new Error("The selected device must be a paired receiver");
+    const receiver = receivers[1];
+    expect(target.accountSessionId).toBe(receiver.sessionId);
     await desktop.keyboard.press("Tab");
     await expect(send).toBeFocused();
     await desktop.keyboard.press("Enter");

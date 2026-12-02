@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { MotionMode } from "@/animation/core/animation-types";
 import type { PlayerJournalBlock } from "@/chronicle/journal-contract";
-import { experienceProfiles, roleNames } from "@/crossdeck/experiences";
+import { deviceMatchCode, experienceProfiles, roleNames } from "@/crossdeck/experiences";
 import { roleSchema, type SurfaceRole } from "@/crossdeck/contracts";
 import type { Continuity, ObjectRef, TransferMode } from "@/crossdeck/sync-contracts";
 import type { SessionState, ConnectionState } from "@/components/player/journal/ChronicleJournalSession";
@@ -69,6 +69,9 @@ export function CrossdeckCompanion({
   onRefresh,
 }: Props) {
   const parsedRole = roleSchema.safeParse(connection.here?.role);
+  const screenCode = connection.here?.surfaceSessionId
+    ? deviceMatchCode(connection.here, connection.surfaces ?? []).code
+    : null;
   const role = parsedRole.success ? parsedRole.data : "JOURNAL";
   const [selectedView, setSelectedView] = useState<SelectedView | null>(null);
   const [chartAvailable, setChartAvailable] = useState(false);
@@ -248,6 +251,7 @@ export function CrossdeckCompanion({
               <p className={styles.eyebrow}>
                 {connection.here?.label} · {roleNames[role]}
               </p>
+              {screenCode && <small>Screen code {screenCode}</small>}
               <VoyageContext
                 voyage={{ voyageId: state.session.id, versionId: state.session.versionId, title: state.tale.title }}
                 heading

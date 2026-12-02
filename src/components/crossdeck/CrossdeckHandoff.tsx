@@ -17,7 +17,7 @@ import type { SurfaceDto } from "@/crossdeck/service";
 import { useCrossdeckContinuity } from "./CrossdeckContinuity";
 import styles from "./CrossdeckDevices.module.css";
 import layoutStyles from "./CrossdeckHandoff.module.css";
-import { roleNames } from "@/crossdeck/experiences";
+import { deviceMatchCode, roleNames } from "@/crossdeck/experiences";
 import { webSextantRuntime } from "@/sextant/web-runtime";
 import type { WebSensorTarget } from "@/sextant/web-provider";
 import { ChartGestureCamera } from "./ChartGestureCamera";
@@ -462,7 +462,12 @@ function CrossdeckHandoffSession({
     };
   }, [snapshot, online, busy, bridge, command]);
 
-  const destinations = surfaces.filter((s) => s.surfaceId !== snapshot?.surfaceId && s.presence === "ACTIVE");
+  const destinations = surfaces
+    .filter((surface) => surface.surfaceId !== snapshot?.surfaceId && surface.presence === "ACTIVE")
+    .map((surface) => {
+      const { code, duplicateName } = deviceMatchCode(surface, surfaces);
+      return { ...surface, screenCode: duplicateName ? code : null };
+    });
   const preferred = object ? snapshot?.focus[object.family] : undefined;
   const selectedTarget =
     (destinations.some((s) => s.surfaceId === target) ? target : "") ||
@@ -710,6 +715,9 @@ function CrossdeckHandoffSession({
             ) : (
               <fieldset className={styles.destinations}>
                 <legend>Your connected screens</legend>
+                {destinations.some((surface) => surface.screenCode) && (
+                  <p>Match the screen code shown on the receiving device.</p>
+                )}
                 {destinations.map((surface) => (
                   <label
                     key={surface.surfaceId}
@@ -726,6 +734,7 @@ function CrossdeckHandoffSession({
                     <span>
                       <strong>{surface.label}</strong>
                       <small>{roleNames[surface.role as keyof typeof roleNames]}</small>
+                      {surface.screenCode && <small>Screen code {surface.screenCode}</small>}
                     </span>
                   </label>
                 ))}

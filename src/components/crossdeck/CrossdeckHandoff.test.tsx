@@ -46,6 +46,7 @@ vi.mock("@/crossdeck/transport", () => ({
 }));
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.send.mockReset();
   mocks.next = null;
   mocks.gestureEnabled = false;
   mocks.failed = null;
@@ -325,8 +326,22 @@ it("opens the manual destination picker without sending when two devices see the
   const observedAt = new Date().toISOString();
   const object = { family: "MAP", objectId: "chart", version: "released-edition" } as const;
   const paired = [
-    { surfaceId: "phone", label: "Phone", presence: "ACTIVE", role: "CHART" },
-    { surfaceId: "tablet", label: "Tablet", presence: "ACTIVE", role: "CHART" },
+    {
+      surfaceId: "phone",
+      surfaceSessionId: "session-phone",
+      voyageId: "voyage",
+      label: "Phone",
+      presence: "ACTIVE",
+      role: "CHART",
+    },
+    {
+      surfaceId: "tablet",
+      surfaceSessionId: "session-tablet",
+      voyageId: "voyage",
+      label: "Tablet",
+      presence: "ACTIVE",
+      role: "CHART",
+    },
   ];
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ surfaces: paired }))));
   const initial: SyncSnapshot = {
