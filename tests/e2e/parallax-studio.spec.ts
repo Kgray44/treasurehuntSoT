@@ -31,7 +31,7 @@ test("Creator builds, versions, attaches, publishes and reopens a spatial moment
   page,
   context,
   baseURL,
-}) => {
+}, testInfo) => {
   if (process.env.SOUNDING_LINE_SUITE_PROFILE !== "generic") throw new Error("PARALLAX_OWNED_BROWSER_REQUIRED");
   ensureGenericSoundingLineIsolation();
   const account = await closureAccount("Synthetic Parallax Creator");
@@ -150,6 +150,11 @@ test("Creator builds, versions, attaches, publishes and reopens a spatial moment
     await expect(attachment).toContainText("Environment revision 1 pinned");
     await expect(attachment).toContainText("Guided alternative");
     await expect(page).toHaveURL(new RegExp(`[?]block=${blockId}$`));
+    await page.screenshot({ path: testInfo.outputPath("passage-pinned-scene-desktop.png") });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(attachment).toBeVisible();
+    await attachment.screenshot({ path: testInfo.outputPath("passage-pinned-scene-mobile.png") });
+    await page.setViewportSize({ width: 1440, height: 1000 });
     const [validationResponse] = await Promise.all([
       page.waitForResponse(
         (response) =>
@@ -182,9 +187,12 @@ test("Creator builds, versions, attaches, publishes and reopens a spatial moment
       orderBy: { versionNumber: "desc" },
     });
     const reopened = JSON.parse(published.contentSnapshot);
-    expect(
-      validateSpatialMoment(reopened.chapters[0].blocks[0].presentation.spatialMoment, blockId).version.checksum,
-    ).toBe(capsule.version.checksum);
+    const publishedAttachment = validateSpatialMoment(
+      reopened.chapters[0].blocks[0].presentation.spatialMoment,
+      blockId,
+    );
+    expect(publishedAttachment.version.checksum).toBe(capsule.version.checksum);
+    expect(publishedAttachment.attachment.sceneBinding).toEqual(capsule.attachment.sceneBinding);
     await page.goto(
       `/studio/parallax?chronicle=${tale.id}&definition=${capsule.definition.id}&entity=${capsule.version.entities[0].id}&block=${blockId}`,
     );
