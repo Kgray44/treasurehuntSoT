@@ -15,6 +15,9 @@ import {
 } from "./sync-contracts";
 import { STALE_MS } from "./contracts";
 import { createCrossdeckPhase2Packs } from "./lab-phase2";
+import { createCrossdeckPhase3Packs, crossdeckAirHandoffScenario } from "./lab-phase3";
+import { createChartGestureFixture } from "./chart-gesture-test-fixture";
+import { SextantHaptics } from "@/sextant/haptics";
 import { runDeviceLabScenario } from "@/device-lab/runner";
 import { loadDeviceLabRegistry } from "@/device-lab/registry";
 import { deviceLabSourceIdentity } from "../../scripts/device-lab/source";
@@ -268,6 +271,103 @@ describe("camera-directed Chart handoff", () => {
     expect(received.handoffs[0].state).toBe("ACKNOWLEDGED");
     expect(received.presentations[0]).toMatchObject({ object: chart(), custody: f.source });
   });
+
+  it("runs the registered Air Handoff in Device Lab D0", async () => {
+    const pulses: number[][] = [];
+    let outputActive = false;
+    const haptics = new SextantHaptics(
+      {
+        tier: "BASIC",
+        execute(pattern) {
+          outputActive = true;
+          pulses.push([...pattern]);
+          return true;
+        },
+        cancel() {
+          outputActive = false;
+        },
+      },
+      () => f.now().getTime(),
+    );
+    const consumerId = "crossdeck-device-lab";
+    const deck = { membershipId: f.member.id };
+    const packs = createCrossdeckPhase3Packs({
+      async execute({ signal }) {
+        signal.throwIfAborted();
+        const before = await f.counts();
+        const source = createChartGestureFixture();
+        for (const at of [10, 80, 150]) expect(source(at, "open")).toBe("ACQUIRING");
+        expect(source(220, "open")).toBe("READY");
+        for (const at of [290, 360]) expect(source(at, "fist")).toBe("GRASP_ARMED");
+        expect(source(430, "fist")).toBe("HELD");
+        const gestureId = await arm();
+        expect(
+          haptics.request({ consumerId, cue: "TICK", purpose: "Chart picked up", fallback: "Chart in hand" }).state,
+        ).toBe("REQUESTED");
+        haptics.cancelConsumer(consumerId);
+
+        const receiver = createChartGestureFixture(true);
+        for (const at of [10, 80, 150]) expect(receiver(at, "fist")).toBe("ACQUIRING");
+        expect(receiver(220, "fist")).toBe("HELD");
+        for (const at of [290, 360]) expect(receiver(at, "open")).toBe("HELD");
+        expect(receiver(430, "open")).toBe("RELEASED");
+        expect(receiver(500, "open")).toBeNull();
+        const claimed = await command("target", { action: "gesture-receive", gestureId });
+        expect(claimed.handoffs).toEqual([]);
+
+        signal.throwIfAborted();
+        f.advance(GESTURE_DECISION_MS);
+        const sent = await command("source", { action: "gesture-send", gestureId });
+        expect(sent.handoffs).toMatchObject([
+          { id: gestureId, targetId: target, state: "COMMITTED", mode: "SEND_VIEW" },
+        ]);
+        expect(pulses).toEqual([[15]]);
+        const received = await command("target", { action: "acknowledge", handoffId: gestureId });
+        expect(received.handoffs).toMatchObject([{ id: gestureId, state: "ACKNOWLEDGED" }]);
+        expect(received.presentations).toMatchObject([{ object: chart(), custody: f.source }]);
+        expect(
+          haptics.request({ consumerId, cue: "CONFIRM", purpose: "Chart delivery confirmed", fallback: "Chart open" })
+            .state,
+        ).toBe("REQUESTED");
+        expect(pulses).toEqual([[15], [25, 40, 25]]);
+        expect(await f.counts()).toEqual(before);
+        return {
+          assertions: [
+            { id: "crossdeck.phase2.continuity", state: "PASS" },
+            { id: "crossdeck.air-handoff.pinned-chart-acknowledged", state: "PASS" },
+            { id: "crossdeck.air-handoff.synthetic-haptic-feedback", state: "PASS" },
+          ],
+          unsupportedCapabilities: [],
+          artifacts: [],
+        };
+      },
+      async cleanup() {
+        haptics.dispose();
+        await f.db.crossdeckDeck.deleteMany({ where: deck });
+        const remainingResources = outputActive ? ["synthetic-haptic-output"] : [];
+        if (await f.db.crossdeckDeck.count({ where: deck })) remainingResources.push("owned-deck-fixture");
+        return {
+          result: remainingResources.length ? "FAIL" : "PASS",
+          ownedResources: ["synthetic-haptic-output", "owned-deck-fixture"],
+          remainingResources,
+        };
+      },
+    });
+    const registry = loadDeviceLabRegistry();
+    const receipt = await runDeviceLabScenario(packs, crossdeckAirHandoffScenario, {
+      source: await deviceLabSourceIdentity(),
+      baseSha: registry.repositoryBaseline,
+      tier: "D0",
+      profile: "synthetic",
+      hostOs: process.platform,
+      runtimeVersion: process.version,
+      capabilitySnapshot: ["surface.handoff", "perception.visual-evidence", "device.haptics"],
+    });
+    await mkdir("artifacts/crossdeck", { recursive: true });
+    await writeFile("artifacts/crossdeck/crossdeck.air-handoff-D0.json", JSON.stringify(receipt, null, 2));
+    expect(receipt.passFailDisposition, JSON.stringify(receipt)).toBe("PASS");
+    expect(receipt.evidenceClass).toBe("PROVIDER_SIMULATION_PROVEN");
+  }, 120_000);
 
   it("ends a held Chart when the source backgrounds, even if the camera cancellation never arrives", async () => {
     const gestureId = await arm();
