@@ -369,7 +369,7 @@ export function CrossdeckDevices({
             <button type="button" onClick={closeConnection}>
               Continue the Chronicle
             </button>
-            <Link href="/account/devices">Device preferences & security</Link>
+            <Link href={locationPath(false, voyage)}>Device preferences & security</Link>
           </div>
         </dialog>
       </>
@@ -431,7 +431,7 @@ export function CrossdeckDevices({
       </section>
     );
   return (
-    <section className={styles.panel} aria-label="Connected devices">
+    <section className={styles.panel} aria-label="Connected devices" data-voyage-id={voyage || undefined}>
       <p className={styles.eyebrow}>Personal Harbor</p>
       <h2>Your connected screens</h2>
       <p>Keep your devices familiar. Connect one when you are ready to continue an adventure.</p>

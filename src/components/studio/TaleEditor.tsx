@@ -2949,7 +2949,7 @@ export function TaleEditor({
                             <SortableStoryBlock key={block.id} id={block.id}>
                               {(attributes, listeners) => (
                                 <>
-                                  <article
+                                  <div
                                     {...attributes}
                                     {...listeners}
                                     role="group"
@@ -3066,7 +3066,7 @@ export function TaleEditor({
                                         ↓
                                       </button>
                                     </div>
-                                  </article>
+                                  </div>
                                   <DropZone
                                     id={`drop:${chapterIndex}:${blockIndex + 1}`}
                                     onDrop={(event) => drop(event, chapterIndex, blockIndex + 1)}
@@ -3489,6 +3489,7 @@ export function TaleEditor({
                 value={assetSearch}
                 onChange={(event) => setAssetSearch(event.target.value)}
                 placeholder="Search names, tags, and roles"
+                aria-label="Search assets"
               />
               <span>{filteredAssets.length} assets</span>
             </div>
@@ -3646,8 +3647,13 @@ export function TaleEditor({
                 value={librarySearch}
                 onChange={(event) => setLibrarySearch(event.target.value)}
                 placeholder="Search Waypoints"
+                aria-label="Search Waypoints"
               />
-              <select value={librarySort} onChange={(event) => setLibrarySort(event.target.value as "name" | "region")}>
+              <select
+                aria-label="Sort Waypoints"
+                value={librarySort}
+                onChange={(event) => setLibrarySort(event.target.value as "name" | "region")}
+              >
                 <option value="name">Sort by name</option>
                 <option value="region">Sort by region</option>
               </select>
@@ -3682,8 +3688,13 @@ export function TaleEditor({
                 value={librarySearch}
                 onChange={(event) => setLibrarySearch(event.target.value)}
                 placeholder="Search artifacts"
+                aria-label="Search artifacts"
               />
-              <select value={librarySort} onChange={(event) => setLibrarySort(event.target.value as "name" | "region")}>
+              <select
+                aria-label="Sort artifacts"
+                value={librarySort}
+                onChange={(event) => setLibrarySort(event.target.value as "name" | "region")}
+              >
                 <option value="name">Sort by name</option>
               </select>
             </div>
@@ -3761,7 +3772,7 @@ export function TaleEditor({
           </LibraryPanel>
         )}
         {(assetDrawer || initialSection === "assets") && (
-          <aside className={`asset-drawer ${assetDrawer ? "open" : "page-open"}`} aria-label="Asset drawer">
+          <section className={`asset-drawer ${assetDrawer ? "open" : "page-open"}`} aria-label="Asset drawer">
             <header>
               <div>
                 <p className="eyebrow">Media hold</p>
@@ -3821,6 +3832,7 @@ export function TaleEditor({
                 value={assetSearch}
                 onChange={(event) => setAssetSearch(event.target.value)}
                 placeholder="Search media"
+                aria-label="Search media"
               />
               <select
                 value={assetUsage}
@@ -3897,7 +3909,7 @@ export function TaleEditor({
                 </button>
               ))}
             </div>
-          </aside>
+          </section>
         )}
         <StudioCommandPalette open={commandPaletteOpen} commands={studioCommands} onClose={closeCommandPalette} />
       </motion.main>

@@ -344,7 +344,7 @@ test("complete published adventure, genuine phone handoff, recovery, feedback, a
       .screenshot({ path: `${evidence}/studio-selected-inspector.png` });
     await d.getByRole("button", { name: /^Open (?:Saved Spatial Items|Library)$/ }).click();
     await d
-      .getByRole("complementary", { name: "Spatial Library", exact: true })
+      .getByRole("region", { name: "Spatial Library", exact: true })
       .screenshot({ path: `${evidence}/studio-library.png` });
     await d.getByRole("button", { name: "Open Scene Hierarchy", exact: true }).click();
     await d
