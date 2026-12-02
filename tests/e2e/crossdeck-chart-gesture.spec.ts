@@ -768,3 +768,103 @@ test("two release claims require one explicit read-only destination", async ({ b
     await removeCrossdeckRefitFixture(fixture);
   }
 });
+
+test("two simultaneous Chart pickups retire both attempts and explain the conflict", async ({
+  browser,
+  baseURL,
+}, testInfo) => {
+  if (!baseURL) throw new Error("An isolated origin is required");
+  const fixture = await createCrossdeckRefitFixture();
+  const { account, voyage } = fixture;
+  const secondSession = await createAccountSession(account.id, "Synthetic second Chart sender");
+  const source = await browser.newContext({ viewport: { width: 1440, height: 960 }, reducedMotion: "reduce" });
+  const other = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
+  try {
+    await Promise.all([simulateCamera(source), simulateCamera(other), authenticateClosure(source, account, baseURL)]);
+    await other.addCookies([{ name: "wayfarer_account", value: secondSession.token, url: baseURL, sameSite: "Lax" }]);
+    const first = await source.newPage();
+    const second = await other.newPage();
+    await Promise.all([enableGestures(first, baseURL), enableGestures(second, baseURL)]);
+    await openClosureJournal(first, voyage.id, baseURL);
+    await first.getByRole("button", { name: "Connect another device", exact: true }).click();
+    const pair = first.getByRole("dialog", { name: "Bring your phone aboard" });
+    await pair.getByText("Use a code instead", { exact: true }).click();
+    await second.goto(baseURL + "/devices/pair#code=" + (await pair.locator("code").innerText()));
+    await second.getByRole("button", { name: "Join the Chronicle" }).click();
+    await expect(second.getByRole("heading", { name: "Journal companion" })).toBeVisible();
+    await pair.getByRole("button", { name: "Continue the Chronicle" }).click();
+    await openClosureJournal(second, voyage.id, baseURL);
+    await Promise.all([openClosureMap(first), openClosureMap(second)]);
+
+    const secondPickedUp = Promise.withResolvers<void>();
+    const firstArmed = Promise.withResolvers<SyncSnapshot>();
+    const isPickup = (request: import("@playwright/test").Request) =>
+      request.method() === "POST" && request.postDataJSON()?.payload?.action === "gesture-arm";
+    await source.route("**/api/crossdeck/sync?**", async (route) => {
+      if (!isPickup(route.request())) return route.continue();
+      await secondPickedUp.promise;
+      const result = await route.fetch();
+      expect(result.ok()).toBe(true);
+      const armed: SyncSnapshot = await result.json();
+      expect(armed.gesture?.id).toBeTruthy();
+      // Let the sender observe cancellation before delivering its older success response.
+      const retired = first.waitForResponse(async (response) => {
+        if (!response.url().includes("/api/crossdeck/sync") || response.request().method() !== "GET" || !response.ok())
+          return false;
+        const next: SyncSnapshot = await response.json();
+        return next.revision > armed.revision && !next.gesture;
+      });
+      firstArmed.resolve(armed);
+      await retired;
+      await route.fulfill({ response: result });
+    });
+    await other.route("**/api/crossdeck/sync?**", async (route) => {
+      if (!isPickup(route.request())) return route.continue();
+      secondPickedUp.resolve();
+      await firstArmed.promise;
+      await route.continue();
+    });
+
+    await Promise.all([setPose(first, "open"), setPose(second, "open")]);
+    for (const page of [first, second])
+      await expect(page.getByText("Ready to pick up this Chart.", { exact: true })).toBeVisible();
+    const rejected = second.waitForResponse(
+      (response) => response.url().includes("/api/crossdeck/sync") && isPickup(response.request()),
+    );
+    await Promise.all([setPose(first, "fist"), setPose(second, "fist")]);
+    expect((await rejected).status()).toBe(409);
+    const firstCue = first.getByText("The Chart stayed here. Pick it up again or use the Send button.", {
+      exact: true,
+    });
+    const secondCue = second.getByText(
+      "The Chart stayed put. Two screens tried to pick it up. Pick it up again on one screen or use Send.",
+      { exact: true },
+    );
+    await Promise.all([expect(firstCue).toBeInViewport({ ratio: 1 }), expect(secondCue).toBeInViewport({ ratio: 1 })]);
+
+    const row = await db.crossdeckDeck.findFirstOrThrow({ where: { membership: { playthroughId: voyage.id } } });
+    const deck: DeckState = JSON.parse(row.state);
+    expect(deck.gesture).toBeUndefined();
+    expect(deck.handoffs).toEqual([]);
+    for (const [index, page] of [first, second].entries()) {
+      await expect(page.getByText(/Chart in hand\./u)).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Send to another screen", exact: true })).toBeVisible();
+      await testInfo.attach(`competing-pickup-screen-${index + 1}`, {
+        body: await page.screenshot(),
+        contentType: "image/png",
+      });
+    }
+    await second.getByRole("button", { name: "Send to another screen", exact: true }).click();
+    const picker = second.getByRole("dialog", { name: "Send this view" });
+    const destination = picker.getByRole("radio", { name: /^Other computer/u });
+    await expect(destination).toBeChecked();
+    expect(await destination.inputValue()).toBe((await firstArmed.promise).surfaceId);
+    await testInfo.attach("competing-pickup-send-fallback", {
+      body: await second.screenshot(),
+      contentType: "image/png",
+    });
+  } finally {
+    await Promise.all([source.close(), other.close()]);
+    await removeCrossdeckRefitFixture(fixture);
+  }
+});

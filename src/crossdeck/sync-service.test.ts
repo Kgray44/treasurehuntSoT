@@ -158,6 +158,47 @@ describe("camera-directed Chart handoff", () => {
     expect(next.gesture?.receiverCount).toBe(0);
     return next.gesture!.id;
   };
+  it("keeps the held Chart when a competing pickup refers to the wrong edition", async () => {
+    const gestureId = await arm();
+    await expect(
+      command("target", {
+        action: "gesture-arm",
+        object: { ...chart(), version: "wrong-edition" },
+        context: { blockId: "map" },
+      }),
+    ).rejects.toThrow();
+    expect((await sync.read(f.actor, f.voyage.id, f.source)).gesture?.id).toBe(gestureId);
+  });
+
+  it("rejects a competing valid grab deterministically, including exact command replays", async () => {
+    const gestureId = await arm();
+    const before = await sync.read(f.receiver, f.voyage.id, target);
+    const input = commandSchema.parse({
+      messageId: randomUUID(),
+      surfaceId: target,
+      voyageId: f.voyage.id,
+      sequence: before.nextSequence,
+      payloadSchemaVersion: 1,
+      payload: { action: "gesture-arm", object: chart(), context: { blockId: "map" } },
+    });
+    const rejection = {
+      status: 409,
+      message: "The Chart stayed put. Two screens tried to pick it up. Pick it up again on one screen or use Send.",
+    };
+    await expect(sync.command(f.receiver, input)).rejects.toMatchObject(rejection);
+    const retired = await sync.read(f.actor, f.voyage.id, f.source);
+    expect(retired.gesture).toBeUndefined();
+    expect(retired.handoffs).toEqual([]);
+    await expect(sync.command(f.receiver, input)).rejects.toMatchObject(rejection);
+    expect((await sync.read(f.receiver, f.voyage.id, target)).nextSequence).toBe(before.nextSequence + 1);
+    await expect(command("target", { action: "gesture-receive", gestureId })).rejects.toThrow();
+
+    const freshId = await arm();
+    expect(freshId).not.toBe(gestureId);
+    await expect(sync.command(f.receiver, input)).rejects.toMatchObject(rejection);
+    expect((await sync.read(f.actor, f.voyage.id, f.source)).gesture?.id).toBe(freshId);
+  });
+
   it("uses an authorized receiver's release as acceptance and waits for its separate acknowledgement", async () => {
     const gestureId = await arm();
     const visible = (await sync.read(f.receiver, f.voyage.id, target)).gesture;

@@ -389,6 +389,42 @@ it("opens the manual destination picker without sending when two devices see the
   expect(mocks.send.mock.calls.map(([command]) => command.payload.action)).toEqual(["gesture-arm", "gesture-cancel"]);
 });
 
+it("explains when a newer sync already retired the pickup before its response arrived", async () => {
+  mocks.gestureEnabled = true;
+  const observedAt = new Date().toISOString();
+  const initial: SyncSnapshot = {
+    revision: 2,
+    nextSequence: 1,
+    surfaceId: "surface",
+    voyageId: "voyage",
+    observedAt,
+    focus: {},
+    presentations: [],
+    handoffs: [],
+  };
+  const object = { family: "MAP", objectId: "chart", version: "released-edition" } as const;
+  const response = Promise.withResolvers<SyncSnapshot>();
+  mocks.send.mockReturnValueOnce(response.promise);
+  render(
+    <CrossdeckHandoff voyageId="voyage" csrfToken="csrf" object={object} context={{}} gestureSource resume={vi.fn()} />,
+  );
+  act(() => mocks.next!(initial));
+  fireEvent.click(screen.getByRole("button", { name: "Simulate a camera grab" }));
+  expect(mocks.send).toHaveBeenCalledOnce();
+  act(() => mocks.next!({ ...initial, revision: 4, nextSequence: 2 }));
+  await act(async () => {
+    response.resolve({
+      ...initial,
+      revision: 3,
+      nextSequence: 2,
+      gesture: { id: "old-pickup", sourceId: "surface", expiresAt: observedAt },
+    });
+  });
+  expect(screen.getByText("The Chart stayed here. Pick it up again or use the Send button.")).toBeVisible();
+  expect(screen.queryByText(/^Chart in hand\./u)).toBeNull();
+  expect(mocks.requestHaptic).not.toHaveBeenCalled();
+});
+
 it.each([1, 2])(
   "retries the same acknowledgment after losing %i replies without reopening the Chart",
   async (lostReplies) => {

@@ -50,6 +50,12 @@ function commitHandoff(state: DeckState, h: Handoff, p: Presentation, now: Date)
 }
 
 /** Durable compare-and-swap serialization across processes. No in-memory authority or story mutation. */
+const competingGestureSource = () =>
+  new CrossdeckError(
+    409,
+    "The Chart stayed put. Two screens tried to pick it up. Pick it up again on one screen or use Send.",
+  );
+
 export function createCrossdeckSyncService(
   db: PrismaClient,
   clock = () => new Date(),
@@ -240,6 +246,7 @@ export function createCrossdeckSyncService(
         if (prior) {
           if (prior.digest !== digest || prior.surfaceId !== input.surfaceId)
             conflict("That request was already used.");
+          if (prior.rejection === "COMPETING_GESTURE_SOURCE") return { rejection: competingGestureSource() };
           return null;
         }
         if (input.sequence !== (state.sequences[input.surfaceId] ?? 0) + 1)
@@ -264,6 +271,7 @@ export function createCrossdeckSyncService(
         }
         let command = payload;
         let gestureId: string | undefined;
+        let rejection: DeckState["messages"][number]["rejection"];
         if (payload.action === "gesture-send") {
           const gesture = state.gesture;
           if (!gesture || gesture.id !== payload.gestureId || gesture.sourceId !== input.surfaceId)
@@ -346,15 +354,16 @@ export function createCrossdeckSyncService(
             payload.object.version.startsWith("draft:")
           )
             throw new CrossdeckError(403, "Open a released Chart on your personal screen.");
-          if (state.gesture) {
-            // Competing sources must not select a winner by transaction order.
-            if (state.gesture.sourceId !== input.surfaceId) delete state.gesture;
-          } else {
-            const policy = await resolve(tx, actor, input.voyageId, payload.object, payload.context);
-            const presentation = state.objects[objectKey(payload.object)];
-            if (presentation?.object.version === payload.object.version && presentation.custody !== input.surfaceId)
-              conflict("Recover this Chart on this device before sending.");
-            if (policy.visibility === "PRIVATE") throw new CrossdeckError(403, "This Chart cannot be sent by gesture.");
+          const policy = await resolve(tx, actor, input.voyageId, payload.object, payload.context);
+          const presentation = state.objects[objectKey(payload.object)];
+          if (presentation?.object.version === payload.object.version && presentation.custody !== input.surfaceId)
+            conflict("Recover this Chart on this device before sending.");
+          if (policy.visibility === "PRIVATE") throw new CrossdeckError(403, "This Chart cannot be sent by gesture.");
+          if (state.gesture && state.gesture.sourceId !== input.surfaceId) {
+            // A valid competing pickup retires both attempts. Receipt replays cannot arm another gesture.
+            delete state.gesture;
+            rejection = "COMPETING_GESTURE_SOURCE";
+          } else if (!state.gesture) {
             state.gesture = {
               id: randomUUID(),
               sourceId: input.surfaceId,
@@ -458,10 +467,12 @@ export function createCrossdeckSyncService(
           sequence: input.sequence,
           digest,
           handoffId,
+          ...(rejection && { rejection }),
         });
         state.messages = state.messages.slice(-128);
         await persist(tx, row, state);
-        return row.revision + 1;
+        const revision = row.revision + 1;
+        return rejection ? { revision, rejection: competingGestureSource() } : revision;
       });
       // Database commit is complete even if the subsequent authorized snapshot fails.
       const rejection = typeof result === "object" && result !== null ? result : undefined;

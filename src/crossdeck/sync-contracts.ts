@@ -111,7 +111,14 @@ export type DeckState = {
   handoffs: Handoff[];
   gesture?: ChartGesture;
   sequences: Record<string, number>;
-  messages: { id: string; surfaceId: string; sequence: number; digest: string; handoffId?: string }[];
+  messages: {
+    id: string;
+    surfaceId: string;
+    sequence: number;
+    digest: string;
+    handoffId?: string;
+    rejection?: "COMPETING_GESTURE_SOURCE";
+  }[];
 };
 export type SyncSnapshot = {
   revision: number;

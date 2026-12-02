@@ -468,6 +468,7 @@ function CrossdeckHandoffSession({
       const { code, duplicateName } = deviceMatchCode(surface, surfaces);
       return { ...surface, screenCode: duplicateName ? code : null };
     });
+  const singleDestinationLabel = destinations.length === 1 ? destinations[0].label : null;
   const preferred = object ? snapshot?.focus[object.family] : undefined;
   const selectedTarget =
     (destinations.some((s) => s.surfaceId === target) ? target : "") ||
@@ -530,7 +531,10 @@ function CrossdeckHandoffSession({
       if (armed) {
         attempt.id = armed.id;
         setHeldId(armed.id);
-      } else gestureAttempt.current = null;
+      } else {
+        gestureAttempt.current = null;
+        if (next) setMessage(gestureRecoveryMessage);
+      }
     });
   };
   const ownGesture = holding ? gesture : undefined;
@@ -673,7 +677,9 @@ function CrossdeckHandoffSession({
         type="button"
         onClick={() => picker.current?.showModal()}
       >
-        {destinations.length === 1 ? `Send to ${destinations[0].label}` : "Send to another screen"}
+        {singleDestinationLabel && singleDestinationLabel !== "This computer"
+          ? `Send to ${singleDestinationLabel}`
+          : "Send to another screen"}
       </button>
       <dialog
         ref={picker}
@@ -733,7 +739,7 @@ function CrossdeckHandoffSession({
                       disabled={busy || !online}
                     />
                     <span>
-                      <strong>{surface.label}</strong>
+                      <strong>{surface.label === "This computer" ? "Other computer" : surface.label}</strong>
                       <small>{roleNames[surface.role as keyof typeof roleNames]}</small>
                       {surface.screenCode && <small>Screen code {surface.screenCode}</small>}
                     </span>
