@@ -75,11 +75,16 @@ async function main() {
         ? createBrowserDiagnosticSession(
             process.cwd(),
             JSON.parse(
-              await labTool(process.execPath, [
-                "--input-type=module",
-                "-e",
-                'import{developmentDiagnosticBinding,developmentSourceFingerprint}from"./scripts/sounding-line/develop-browser-suite.mjs";process.stdout.write(JSON.stringify(developmentDiagnosticBinding(await developmentSourceFingerprint(process.cwd()))));',
-              ]),
+              await labTool(
+                process.execPath,
+                [
+                  "--input-type=module",
+                  "-e",
+                  'import{developmentDiagnosticBinding,developmentSourceFingerprint}from"./scripts/sounding-line/develop-browser-suite.mjs";process.stdout.write(JSON.stringify(developmentDiagnosticBinding(await developmentSourceFingerprint(process.cwd()))));',
+                ],
+                // Hash the complete owned source inventory without applying the short tool-probe deadline.
+                300_000,
+              ),
             ),
           )
         : null;
