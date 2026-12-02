@@ -12,6 +12,14 @@ import { ensureGenericSoundingLineIsolation } from "./fixtures/sounding-line-iso
 import { activateWorkspaceCapability } from "../../src/homeport/workspace-capabilities";
 import { createStudioTale, getStudioTale, saveStudioDraft } from "../../src/chronicle/studio-service";
 import { validateSpatialMoment } from "../../src/parallax/publication";
+import { createSpatialDraft } from "../../src/parallax/authoring";
+import { createRoomEnvironment } from "../../src/parallax/environment-authoring";
+import { createEnvironmentDraft } from "../../src/parallax/library-lifecycle-contracts";
+import { releaseEnvironmentVersion, saveEnvironmentDraft } from "../../src/parallax/library-lifecycle-service";
+import { environmentReleaseReference } from "../../src/parallax/environment-version-resolution";
+import { saveSpatialDraftInTransaction } from "../../src/parallax/library-service";
+import { updateSceneEnvironmentVersion } from "../../src/parallax/scene-environment-authoring";
+import { simulationEnvironments } from "../../src/parallax/studio-validation";
 import { getBlockDefinition } from "../../src/chronicle/block-registry";
 test.describe.configure({ mode: "serial", timeout: 300000 });
 test.use({ actionTimeout: 30000, video: "on" });
@@ -73,9 +81,20 @@ test("Creator builds, versions, attaches, publishes and reopens a spatial moment
     },
     account.id,
   );
+  const room = createRoomEnvironment(simulationEnvironments[0]);
+  const environment = createEnvironmentDraft(randomUUID(), room);
+  const revision = await saveEnvironmentDraft(account.id, environment, 0);
+  const { versionId } = await releaseEnvironmentVersion(account.id, environment.id, revision);
+  const environmentRow = await db.reusableAuthoringItemVersion.findUniqueOrThrow({ where: { id: versionId } });
+  const sceneId = randomUUID();
+  const draft = updateSceneEnvironmentVersion(createSpatialDraft(sceneId, "Desk Map", tale.id), {
+    room,
+    reference: environmentReleaseReference(environmentRow),
+  });
+  await db.$transaction((tx) => saveSpatialDraftInTransaction(account.id, draft, 0, tx));
   try {
     await authenticateClosure(context, account, baseURL!);
-    await page.goto(`/studio/parallax?chronicle=${tale.id}&block=${blockId}`);
+    await page.goto(`/studio/parallax?chronicle=${tale.id}&block=${blockId}&definition=${sceneId}`);
     await expect(page.getByRole("heading", { name: "Parallax", level: 1 })).toBeVisible();
     await expect(page.getByLabel("Authoring mode")).toHaveValue("GUIDED");
     await openCurrentScenePublication(page);
@@ -107,6 +126,11 @@ test("Creator builds, versions, attaches, publishes and reopens a spatial moment
     const capsule = validateSpatialMoment(saved.draft.chapters[0].blocks[0].presentation.spatialMoment, blockId);
     expect(capsule.version.entities[0].content).toBe("The northern harbor is your next bearing.");
     expect(capsule.definition.libraryScope).toBe("MY_LIBRARY");
+    expect(capsule.attachment.sceneBinding).toMatchObject({
+      reference: { sceneVersionId: capsule.version.id, environment: { versionId }, transition: "CUT" },
+      trigger: "OPEN_CHRONICLE_LENS",
+      completion: "PASSAGE_RULE",
+    });
     await page.setViewportSize({ width: 390, height: 844 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     const a11y = await new AxeBuilder({ page }).analyze();
@@ -116,7 +140,11 @@ test("Creator builds, versions, attaches, publishes and reopens a spatial moment
       path: `artifacts/parallax-integration-browser/${process.env.PARALLAX_A1_SOURCE_SHA?.slice(0, 12) ?? "unbound"}/studio/parallax-studio-desktop.png`,
       fullPage: true,
     });
-    await page.goto(`/studio/tales/${tale.id}`);
+    await page.getByRole("link", { name: /Synthetic Spatial Studio Chronicle/ }).click();
+    const attachment = page.getByRole("region", { name: "Spatial Moment attachment" });
+    await expect(attachment).toContainText("Environment revision 1 pinned");
+    await expect(attachment).toContainText("Guided alternative");
+    await expect(page).toHaveURL(new RegExp(`[?]block=${blockId}$`));
     const [validationResponse] = await Promise.all([
       page.waitForResponse(
         (response) =>
@@ -159,7 +187,7 @@ test("Creator builds, versions, attaches, publishes and reopens a spatial moment
     await expect(page.getByLabel("Clue or message")).toHaveValue("The northern harbor is your next bearing.");
     await page.getByLabel("Workspace layout", { exact: true }).selectOption("SPATIAL");
     await openCurrentScenePublication(page);
-    await expect(page.getByRole("button", { name: /v1.0.0/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /v1.0.0/ })).toHaveAttribute("aria-pressed", "true");
   } finally {
     // The guarded generic runner owns this disposable database. Keep immutable
     // publication and trial evidence together; its bound database is recreated

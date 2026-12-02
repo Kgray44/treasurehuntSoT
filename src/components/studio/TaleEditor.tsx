@@ -209,9 +209,11 @@ function PublishHostBridge({ onReady }: { onReady: (host: SceneHostHandle) => vo
 export function TaleEditor({
   taleId,
   initialSection = "story",
+  initialBlockId,
   authenticated,
 }: {
   taleId: string;
+  initialBlockId?: string;
   initialSection?: "story" | "settings" | "assets" | "locations" | "landfall" | "artifacts" | "versions" | "trials";
   authenticated: boolean;
 }) {
@@ -222,8 +224,8 @@ export function TaleEditor({
   const stateMotion = resolvePlatformMotionToken("state", mode);
   const [data, setData] = useState<EditorData | null>(null);
   const [draft, setDraft] = useState<DraftState | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(initialBlockId ?? null);
+  const [selectedIds, setSelectedIds] = useState<string[]>(initialBlockId ? [initialBlockId] : []);
   const [past, setPast] = useState<DraftState[]>([]);
   const [future, setFuture] = useState<DraftState[]>([]);
   const [dirty, setDirty] = useState(false);
