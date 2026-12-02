@@ -25,7 +25,15 @@ export const shellModes = [
   "DEVELOPMENT",
 ];
 
-export const capabilityIds = ["PLAYER", "CAPTAIN", "CREATOR", "MODERATOR", "ADMINISTRATOR", "PLATFORM_OBSERVE"];
+export const capabilityIds = [
+  "PLAYER",
+  "CAPTAIN",
+  "CREATOR",
+  "MODERATOR",
+  "ADMINISTRATOR",
+  "PLATFORM_OBSERVE",
+  "CONTENT_OBSERVE",
+];
 
 export const knownPagePatterns = [
   "/",
@@ -63,6 +71,7 @@ export const knownPagePatterns = [
   "/admin/people",
   "/admin/people/[accountId]",
   "/admin/providers",
+  "/admin/providers/watchglass",
   "/admin/releases",
   "/admin/voyages",
   "/admin/voyages/[voyageId]",
@@ -153,6 +162,7 @@ export const knownPagePatterns = [
   "/studio/tales/[taleId]/trials",
   "/studio/tales/[taleId]/versions",
   "/studio/tales/new",
+  "/studio/vision-waypoints",
   "/tale/[campaignSlug]",
   "/tales",
   "/verify-email",
@@ -280,6 +290,7 @@ const parentOverrides = {
   "/admin/people": "/admin",
   "/admin/people/[accountId]": "/admin/people",
   "/admin/providers": "/admin",
+  "/admin/providers/watchglass": "/admin/providers",
   "/admin/releases": "/admin",
   "/admin/voyages": "/admin",
   "/admin/voyages/[voyageId]": "/admin/voyages",
@@ -388,6 +399,7 @@ function authenticationFor(pathPattern, classification) {
 function capabilitiesFor(pathPattern) {
   if (pathPattern === "/devices/companion") return ["PLAYER"];
   if (pathPattern === "/player/offline-landfall") return [];
+  if (pathPattern === "/admin/providers/watchglass") return ["PLATFORM_OBSERVE", "CONTENT_OBSERVE"];
   if (pathPattern === "/admin" || pathPattern.startsWith("/admin/")) return ["PLATFORM_OBSERVE"];
   if (pathPattern === "/community/moderation" || pathPattern === "/community/moderation/[id]") return ["MODERATOR"];
   if (pathPattern === "/studio/private-content/operations") return ["ADMINISTRATOR"];
@@ -1271,6 +1283,30 @@ const admiraltyEntryBindings = [
 ];
 
 export const entryBindings = [
+  [
+    "edge-watchglass-operations",
+    "MANUAL_CONTEXT_LINK",
+    "/admin/providers",
+    "/admin/providers/watchglass",
+    "watchglass-operations",
+    "Watchglass registry",
+    "src/app/admin/providers/page.tsx",
+    "/admin/providers/watchglass",
+    "AUTHENTICATED",
+    ["PLATFORM_OBSERVE", "CONTENT_OBSERVE"],
+  ],
+  [
+    "edge-watchglass-library",
+    "MANUAL_CONTEXT_LINK",
+    "/studio/library",
+    "/studio/vision-waypoints",
+    "watchglass-library",
+    "Vision Waypoints",
+    "src/components/studio/StudioHome.tsx",
+    "/studio/vision-waypoints",
+    "AUTHENTICATED",
+    ["CREATOR"],
+  ],
   [
     "edge-account-devices",
     "MANUAL_CONTEXT_LINK",
