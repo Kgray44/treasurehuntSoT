@@ -1,4 +1,4 @@
-import { devices, expect, test, type Page } from "@playwright/test";
+import { devices, expect, test, type Locator, type Page } from "@playwright/test";
 
 test.use({ actionTimeout: 15_000, contextOptions: { reducedMotion: "reduce" } });
 
@@ -6,6 +6,17 @@ async function addPassage(page: Page, type: string) {
   const add = page.getByRole("button", { name: `Add ${type} to first chapter` });
   await add.scrollIntoViewIfNeeded();
   await add.click();
+}
+
+async function activateByTab(page: Page, target: Locator) {
+  for (let tabs = 0; tabs < 20; tabs += 1) {
+    if (await target.evaluate((element) => element === document.activeElement)) {
+      await page.keyboard.press("Enter");
+      return;
+    }
+    await page.keyboard.press("Tab");
+  }
+  throw new Error("The puzzle preview control was not reachable within the dialog.");
 }
 
 test("a Creator saves a sequence puzzle and plays its three outcomes across desktop and phone", async ({
@@ -51,15 +62,22 @@ test("a Creator saves a sequence puzzle and plays its three outcomes across desk
   await expect(page.getByLabel("Player objective")).toHaveValue(objective);
   await page.screenshot({ path: testInfo.outputPath("creator-saved-puzzle.png") });
 
-  await page.getByRole("button", { name: "Preview Passage", exact: true }).click();
-  await page.getByRole("button", { name: "Mobile", exact: true }).click();
+  const previewOpener = page.getByRole("button", { name: "Preview Passage", exact: true });
+  await previewOpener.press("Enter");
+  await expect(page.getByRole("button", { name: "Close Passage preview" })).toBeFocused();
+  await activateByTab(page, page.getByRole("button", { name: "Mobile", exact: true }));
   const preview = page.getByRole("dialog", { name: "Sequence Puzzle" });
-  await preview.getByRole("button", { name: "Star", exact: true }).click();
-  await preview.getByRole("button", { name: "Moon", exact: true }).click();
-  await preview.getByRole("button", { name: "Try this order" }).click();
+  for (const name of ["Sun", "Moon", "Try this order"]) {
+    await activateByTab(page, preview.getByRole("button", { name, exact: true }));
+  }
+  await expect(preview.getByRole("status", { name: "Tile order feedback" })).toContainText("Rearrange");
+  for (const name of ["Remove Sun from slot 1", "Remove Moon from slot 1", "Star", "Moon", "Try this order"]) {
+    await activateByTab(page, preview.getByRole("button", { name, exact: true }));
+  }
   await expect(preview.getByText("Alternate outcome")).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("creator-mobile-preview.png") });
-  await page.getByRole("button", { name: "Close Passage preview" }).click();
+  await page.keyboard.press("Escape");
+  await expect(previewOpener).toBeFocused();
 
   for (const [index, title] of ["The signal is returned", "A second ship answers", "The shore path opens"].entries()) {
     const opening = page.context().waitForEvent("page");
@@ -107,8 +125,12 @@ test("a Creator saves a sequence puzzle and plays its three outcomes across desk
       await player.screenshot({ path: testInfo.outputPath("player-desktop-retry.png") });
       await expect(player.getByRole("button", { name: "Remove Sun from slot 1" })).toBeFocused();
       await player.keyboard.press("Enter");
-      await controls.getByRole("button", { name: "Sun", exact: true }).press("Enter");
-      await tryOrder.press("Enter");
+      await expect(player.getByRole("button", { name: "Remove Moon from slot 1" })).toBeFocused();
+      await player.keyboard.press("Tab");
+      await expect(controls.getByRole("button", { name: "Sun", exact: true })).toBeFocused();
+      await player.keyboard.press("Enter");
+      await expect(tryOrder).toBeFocused();
+      await player.keyboard.press("Enter");
     } else if (index === 1) {
       await controls.getByRole("button", { name: "Star", exact: true }).tap();
       await controls.getByRole("button", { name: "Moon", exact: true }).tap();

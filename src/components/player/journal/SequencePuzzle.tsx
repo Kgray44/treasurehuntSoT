@@ -18,19 +18,23 @@ export function SequencePuzzle({
   const availableTiles = useRef<HTMLDivElement>(null);
   const placedTiles = useRef<HTMLOListElement>(null);
   const submitButton = useRef<HTMLButtonElement>(null);
-  const moveFocusAfterEdit = useRef(false);
+  const focusAfterEdit = useRef<"place" | number | null>(null);
 
   useLayoutEffect(() => {
     if (busy) return;
     if (rejected) {
       placedTiles.current?.querySelector("button")?.focus();
-    } else if (moveFocusAfterEdit.current) {
+    } else if (focusAfterEdit.current !== null) {
+      const requested = focusAfterEdit.current;
+      const available = availableTiles.current?.querySelector<HTMLButtonElement>("button:not([disabled])");
       const next =
-        selected.length === puzzle.slots
-          ? submitButton.current
-          : availableTiles.current?.querySelector<HTMLButtonElement>("button:not([disabled])");
+        typeof requested === "number"
+          ? (placedTiles.current?.querySelectorAll("button")[Math.min(requested, selected.length - 1)] ?? available)
+          : selected.length === puzzle.slots
+            ? submitButton.current
+            : available;
       next?.focus();
-      moveFocusAfterEdit.current = false;
+      focusAfterEdit.current = null;
     }
   }, [busy, puzzle.slots, rejected, selected]);
 
@@ -60,7 +64,7 @@ export function SequencePuzzle({
                     className={styles.placed}
                     aria-label={`Remove ${tile.label} from slot ${index + 1}`}
                     onClick={() => {
-                      moveFocusAfterEdit.current = true;
+                      focusAfterEdit.current = index;
                       setSelected((current) => current.filter((id) => id !== tile.id));
                       setRejected(false);
                     }}
@@ -81,7 +85,7 @@ export function SequencePuzzle({
               type="button"
               disabled={selected.length >= puzzle.slots || selected.includes(tile.id)}
               onClick={() => {
-                moveFocusAfterEdit.current = true;
+                focusAfterEdit.current = "place";
                 setSelected((current) => [...current, tile.id]);
                 setRejected(false);
               }}
