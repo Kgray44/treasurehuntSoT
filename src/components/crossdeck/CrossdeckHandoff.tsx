@@ -41,6 +41,7 @@ type HandoffProps = {
   captureContext?: () => Continuity;
   gestureSource?: boolean;
   gestureFeedbackRoot?: HTMLElement | null;
+  deliveryFeedbackRoot?: HTMLElement | null;
   /** A companion purpose follows only its own background views; accepted arrivals still open explicitly. */
   followingFamily?: ObjectRef["family"] | null;
   /** Projects this transport's verified state without opening another synchronization channel. */
@@ -97,6 +98,7 @@ function CrossdeckHandoffSession({
   captureContext,
   gestureSource,
   gestureFeedbackRoot,
+  deliveryFeedbackRoot,
   followingFamily,
   onConnectionChange,
   resume,
@@ -627,6 +629,12 @@ function CrossdeckHandoffSession({
       if (timer) clearTimeout(timer);
     };
   }, [bridge]);
+  const retryControl = retryPayload && !busy && (
+    <button type="button" disabled={!online} onClick={() => void command(retryPayload, true)}>
+      Check and retry transfer
+    </button>
+  );
+  const deliveryRoot = retryPayload?.action === "acknowledge" ? deliveryFeedbackRoot : null;
   const heldFeedback = holding && (
     <div className={gestureStyles.held} role="status">
       <span className={gestureStyles.chart} aria-hidden="true" />
@@ -883,13 +891,17 @@ function CrossdeckHandoffSession({
           ))}
         </details>
       ) : null}
-      {retryPayload && !busy && (
-        <button type="button" disabled={!online} onClick={() => void command(retryPayload, true)}>
-          Check and retry transfer
-        </button>
-      )}
+      {deliveryRoot
+        ? createPortal(
+            <div className={layoutStyles.deliveryRecovery}>
+              <p role="status">{message}</p>
+              {retryControl}
+            </div>,
+            deliveryRoot,
+          )
+        : retryControl}
       <p className={styles.status} role="status" aria-live="polite">
-        {message}
+        {!deliveryRoot && message}
       </p>
     </section>
   );

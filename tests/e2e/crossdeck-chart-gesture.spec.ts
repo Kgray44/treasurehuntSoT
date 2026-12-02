@@ -317,6 +317,10 @@ for (const { reducedMotion, reconnect, lostAcknowledgments } of [
         const retry = phone.getByRole("button", { name: "Check and retry transfer" });
         expect(acknowledgmentIds).toHaveLength(2);
         await expect(retry).toBeEnabled();
+        await expect(retry).toBeInViewport({ ratio: 1 });
+        await expect(
+          phone.getByText("Your view is open. Delivery confirmation is pending.", { exact: true }),
+        ).toBeInViewport({ ratio: 1 });
         await testInfo.attach("receiver-open-confirmation-pending", {
           body: await phone.screenshot(),
           contentType: "image/png",

@@ -82,6 +82,7 @@ export function CrossdeckCompanion({
   const purposes = useRef<HTMLDetailsElement>(null);
   const morePurposes = useRef<HTMLDetailsElement>(null);
   const workspaceHeading = useRef<HTMLHeadingElement>(null);
+  const [deliveryFeedbackRoot, setDeliveryFeedbackRoot] = useState<HTMLDivElement | null>(null);
   const bridge = useCrossdeckContinuity();
   const receiveGeneration = useRef(0);
   const historical = state.session.status === "COMPLETED" || state.journal.mode === "historical";
@@ -286,6 +287,7 @@ export function CrossdeckCompanion({
             </h2>
             <p>{profile?.description}</p>
           </div>
+          <div ref={setDeliveryFeedbackRoot} />
           {!allowed ? (
             <div className={styles.empty} role="status">
               <h3>{roleNames[role]} is not ready here</h3>
@@ -444,6 +446,7 @@ export function CrossdeckCompanion({
             gestureSource={role === "CHART" && object?.family === "MAP"}
             context={context}
             captureContext={captureContext}
+            deliveryFeedbackRoot={deliveryFeedbackRoot}
             onConnectionChange={setSyncConnection}
             followingFamily={
               role === "CHART" ? "MAP" : role === "ARTIFACT_VIEWER" ? "ARTIFACT" : role === "JOURNAL" ? "NOTE" : null
