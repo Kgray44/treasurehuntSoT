@@ -76,6 +76,14 @@ export function AimPractice({
       const surface = plane.current;
       if (!surface || !surface.offsetWidth) return null;
       const area = surface.getBoundingClientRect();
+      const viewport = window.visualViewport;
+      const left = viewport?.offsetLeft ?? 0;
+      const top = viewport?.offsetTop ?? 0;
+      const right = left + (viewport?.width ?? document.documentElement.clientWidth);
+      const bottom = top + (viewport?.height ?? document.documentElement.clientHeight);
+      const scale = viewport?.scale ?? 1;
+      if (![left, top, right, bottom, scale].every(Number.isFinite) || right <= left || bottom <= top || scale <= 0)
+        return null;
       const nodes = practiceTargets.map(({ id }) => {
         const element = buttons.current.get(id);
         const box = element?.getBoundingClientRect();
@@ -86,6 +94,11 @@ export function AimPractice({
         area.top,
         area.width,
         area.height,
+        left,
+        top,
+        right,
+        bottom,
+        scale,
         ...nodes.map(({ box }) => box?.toJSON() ?? null),
       ]);
       if (geometry.current.signature !== fingerprint) {
@@ -107,7 +120,12 @@ export function AimPractice({
             id,
             version: 1,
             epoch: geometry.current.epoch,
-            rect: box,
+            rect: {
+              left: Math.max(box.left, left),
+              top: Math.max(box.top, top),
+              right: Math.min(box.right, right),
+              bottom: Math.min(box.bottom, bottom),
+            },
             canSelect: () =>
               element.isConnected &&
               !element.disabled &&
