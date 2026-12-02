@@ -260,6 +260,14 @@ for (const { name, reducedMotion, interruption, lostAcknowledgments, trackingLos
     haptics: "supported",
   },
   {
+    name: "a screen paired after pickup stays in the Journal during the current Chart release",
+    reducedMotion: "reduce",
+    interruption: "late-pairing",
+    lostAcknowledgments: 0,
+    trackingLoss: false,
+    haptics: null,
+  },
+  {
     name: "a returning receiver needs a fresh camera release",
     reducedMotion: "reduce",
     interruption: "reconnection",
@@ -351,6 +359,10 @@ for (const { name, reducedMotion, interruption, lostAcknowledgments, trackingLos
       isMobile: true,
       hasTouch: true,
     });
+    const lateReceiver =
+      interruption === "late-pairing"
+        ? await browser.newContext({ viewport: { width: 414, height: 896 }, isMobile: true, hasTouch: true })
+        : null;
     try {
       await Promise.all([
         replay ? replayCamera(source, replay) : simulateCamera(source),
@@ -405,6 +417,22 @@ for (const { name, reducedMotion, interruption, lostAcknowledgments, trackingLos
       await expect(phone.getByRole("heading", { name: "Journal companion" })).toBeVisible();
       await expect(pair.getByRole("status")).toContainText("Phone connected");
       await pair.getByRole("button", { name: "Continue the Chronicle" }).click();
+
+      const latePhone = lateReceiver && (await lateReceiver.newPage());
+      if (lateReceiver && latePhone) {
+        const session = await createAccountSession(account.id, "Synthetic late pairing receiver");
+        await lateReceiver.addCookies([
+          { name: "wayfarer_account", value: session.token, url: baseURL, sameSite: "Lax" },
+        ]);
+        await simulateCamera(lateReceiver);
+        await enableGestures(latePhone, baseURL);
+        await desktop.getByRole("button", { name: "Connect another device", exact: true }).click();
+        await pair.getByText("Use a code instead", { exact: true }).click();
+        const lateCode = await pair.locator("code").innerText();
+        await latePhone.goto(baseURL + "/devices/pair#code=" + lateCode);
+        await expect(latePhone.getByRole("button", { name: "Join the Chronicle" })).toBeEnabled();
+        await pair.getByRole("button", { name: "Close connection" }).click();
+      }
 
       const deck = async () => {
         const row = await db.crossdeckDeck.findFirst({ where: { membership: { playthroughId: voyage.id } } });
@@ -462,6 +490,24 @@ for (const { name, reducedMotion, interruption, lostAcknowledgments, trackingLos
         body: await desktop.screenshot(),
         contentType: "image/png",
       });
+
+      let lateSyncUrl: string | undefined;
+      if (latePhone) {
+        const armed = (await deck())?.gesture;
+        expect(armed?.id).toBeTruthy();
+        const firstSync = latePhone.waitForResponse(
+          (response) =>
+            response.url().includes("/api/crossdeck/sync?") && response.request().method() === "GET" && response.ok(),
+        );
+        await latePhone.getByRole("button", { name: "Join the Chronicle" }).click();
+        await expect(latePhone.getByRole("heading", { name: "Journal companion" })).toBeVisible();
+        const response = await firstSync;
+        lateSyncUrl = response.url();
+        const projection = (await response.json()) as SyncSnapshot;
+        expect((await deck())?.gesture?.id).toBe(armed!.id);
+        expect(projection.gesture).toBeUndefined();
+        expect(projection.handoffs).toEqual([]);
+      }
 
       if (interruption === "camera-ended") {
         const initialGesture = (await deck())?.gesture;
@@ -781,6 +827,20 @@ for (const { name, reducedMotion, interruption, lostAcknowledgments, trackingLos
         state: "ACKNOWLEDGED",
       });
       expect((await deck())!.handoffs).toHaveLength(1);
+      if (latePhone) {
+        await expect(latePhone.getByRole("heading", { name: "Journal companion" })).toBeVisible();
+        await expect(latePhone.locator("[data-crossdeck-companion]")).toHaveAttribute("data-companion-role", "JOURNAL");
+        await expect(latePhone.getByText(/^Read-only companion view\./u)).toHaveCount(0);
+        expect(lateSyncUrl).toBeTruthy();
+        const response = await latePhone.request.get(lateSyncUrl!);
+        expect(response.ok()).toBe(true);
+        const projection = (await response.json()) as SyncSnapshot;
+        expect(projection.handoffs).toEqual([]);
+        await testInfo.attach("late-screen-stays-in-the-journal", {
+          body: await latePhone.screenshot(),
+          contentType: "image/png",
+        });
+      }
       if (expiredId) expect(handoff.id).not.toBe(expiredId);
       if (trackingLoss) {
         expect(releaseSignalIds).toHaveLength(1);
@@ -873,7 +933,7 @@ for (const { name, reducedMotion, interruption, lostAcknowledgments, trackingLos
           contentType: "application/json",
         });
       }
-      await Promise.all([source.close(), receiver.close()]);
+      await Promise.all([source.close(), receiver.close(), lateReceiver?.close()]);
       try {
         if (desktopVideo) await testInfo.attach("desktop-gesture-recording", { path: await desktopVideo.path() });
       } finally {
