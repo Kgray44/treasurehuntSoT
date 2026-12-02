@@ -39,13 +39,14 @@
     "sounding-line",
     "project-admiralty",
     "project-wakebook",
-    "shipwright"
+    "shipwright",
+    "watchglass"
   ],
   "totals": {
-    "routeFiles": 456,
-    "pages": 128,
+    "routeFiles": 458,
+    "pages": 130,
     "services": 328,
-    "sourceDiscoveredPages": 128,
+    "sourceDiscoveredPages": 130,
     "sourceDiscoveredServices": 328,
     "orphanedOrdinaryRoutes": 0
   },
@@ -17191,6 +17192,15 @@
           "missingCapabilityBehavior": "N/A"
         },
         {
+          "entryId": "edge-return-studio-vision-waypoints",
+          "sourceRouteOrFile": "src/navigation/registry.ts",
+          "controlLabel": "Home",
+          "desktopAvailable": true,
+          "mobileAvailable": true,
+          "requiredCapability": "NONE",
+          "missingCapabilityBehavior": "N/A"
+        },
+        {
           "entryId": "edge-return-tales",
           "sourceRouteOrFile": "src/navigation/registry.ts",
           "controlLabel": "Home",
@@ -17451,7 +17461,7 @@
         "HP-OWCR3-EV-X-DARK-FIRST-PAINT"
       ],
       "currentSourceReconciliation": {
-        "sourceSha": "7050cd38047f47af9d43b5aa487d1b8a2f487b51",
+        "sourceSha": "7ab7f30bbca210e0ea14153d8fcc1c189d780293",
         "state": "SOURCE_RECONCILED"
       }
     },
@@ -25834,10 +25844,19 @@
           "mobileAvailable": true,
           "requiredCapability": "PLATFORM_OBSERVE",
           "missingCapabilityBehavior": "EXPLICIT_CAPABILITY_OR_AUTHENTICATION_STATE"
+        },
+        {
+          "entryId": "edge-return-admin-providers-watchglass",
+          "sourceRouteOrFile": "src/components/shell/ProductShell.tsx",
+          "controlLabel": "Safe return",
+          "desktopAvailable": true,
+          "mobileAvailable": true,
+          "requiredCapability": "NONE",
+          "missingCapabilityBehavior": "N/A"
         }
       ],
-      "currentDesktopPath": ["src/components/admiralty/AdmiraltyShell.tsx"],
-      "currentMobilePath": ["src/components/admiralty/AdmiraltyShell.tsx"],
+      "currentDesktopPath": ["src/components/admiralty/AdmiraltyShell.tsx", "src/components/shell/ProductShell.tsx"],
+      "currentMobilePath": ["src/components/admiralty/AdmiraltyShell.tsx", "src/components/shell/ProductShell.tsx"],
       "authenticationRequirement": "AUTHENTICATED_CAPABILITY_REQUIRED",
       "capabilityRequirements": ["PLATFORM_OBSERVE"],
       "returnOrBackRoute": "/admin",
@@ -25915,7 +25934,7 @@
         ]
       },
       "currentSourceReconciliation": {
-        "sourceSha": "7050cd38047f47af9d43b5aa487d1b8a2f487b51",
+        "sourceSha": "7ab7f30bbca210e0ea14153d8fcc1c189d780293",
         "state": "SOURCE_RECONCILED"
       }
     },
@@ -30260,6 +30279,94 @@
         "sourceSha": "7050cd38047f47af9d43b5aa487d1b8a2f487b51",
         "state": "SOURCE_RECONCILED"
       }
+    },
+    {
+      "routeId": "route-page-admin-providers-watchglass",
+      "routePattern": "/admin/providers/watchglass",
+      "implementationSource": "src/app/admin/providers/watchglass/page.tsx",
+      "kind": "page",
+      "classification": "PRIVILEGED_DIRECT_ENTRY",
+      "ownerProject": "project-admiralty",
+      "productArea": "Admiralty",
+      "shellMode": "TOKENIZED",
+      "logicalParent": "/admin/providers",
+      "currentVisibleEntries": [
+        {
+          "entryId": "edge-watchglass-operations",
+          "sourceRouteOrFile": "src/app/admin/providers/page.tsx",
+          "controlLabel": "Watchglass registry",
+          "desktopAvailable": true,
+          "mobileAvailable": true,
+          "requiredCapability": "PLATFORM_OBSERVE;CONTENT_OBSERVE",
+          "missingCapabilityBehavior": "EXPLICIT_CAPABILITY_OR_AUTHENTICATION_STATE"
+        }
+      ],
+      "currentDesktopPath": ["src/app/admin/providers/page.tsx"],
+      "currentMobilePath": ["src/app/admin/providers/page.tsx"],
+      "authenticationRequirement": "AUTHENTICATED_CAPABILITY_REQUIRED",
+      "capabilityRequirements": ["PLATFORM_OBSERVE", "CONTENT_OBSERVE"],
+      "returnOrBackRoute": "/admin/providers",
+      "emptyStateAction": "N/A_SERVICE_ROUTE",
+      "dynamicSourceRouteOrContentSource": null,
+      "compatibilityAliases": [],
+      "redirects": [],
+      "currentSupportedStates": ["CURRENT_DEFAULT"],
+      "currentJourneys": [],
+      "currentVisualEvidenceIds": [],
+      "currentMaturity": "PARTIAL",
+      "directUrlRequired": true,
+      "orphanedOrdinaryRoute": false,
+      "targetDisposition": "PHASE_5_SOURCE_PARITY",
+      "status": "PHASE_5_SOURCE_RECONCILED",
+      "notes": "Added additively by the source-driven Phase 5 route census under an explicit current policy classification.",
+      "currentSourceReconciliation": {
+        "sourceSha": "7ab7f30bbca210e0ea14153d8fcc1c189d780293",
+        "state": "SOURCE_RECONCILED"
+      }
+    },
+    {
+      "routeId": "route-page-studio-vision-waypoints",
+      "routePattern": "/studio/vision-waypoints",
+      "implementationSource": "src/app/studio/vision-waypoints/page.tsx",
+      "kind": "page",
+      "classification": "USER_NAVIGABLE",
+      "ownerProject": "watchglass",
+      "productArea": "Creator Studio",
+      "shellMode": "WORKSPACE_STANDARD",
+      "logicalParent": "/studio/library",
+      "currentVisibleEntries": [
+        {
+          "entryId": "edge-watchglass-library",
+          "sourceRouteOrFile": "src/components/studio/StudioHome.tsx",
+          "controlLabel": "Vision Waypoints",
+          "desktopAvailable": true,
+          "mobileAvailable": true,
+          "requiredCapability": "CREATOR",
+          "missingCapabilityBehavior": "EXPLICIT_CAPABILITY_OR_AUTHENTICATION_STATE"
+        }
+      ],
+      "currentDesktopPath": ["src/components/studio/StudioHome.tsx"],
+      "currentMobilePath": ["src/components/studio/StudioHome.tsx"],
+      "authenticationRequirement": "AUTHENTICATED_CAPABILITY_REQUIRED",
+      "capabilityRequirements": ["CREATOR"],
+      "returnOrBackRoute": "/studio/library",
+      "emptyStateAction": "N/A_SERVICE_ROUTE",
+      "dynamicSourceRouteOrContentSource": null,
+      "compatibilityAliases": [],
+      "redirects": [],
+      "currentSupportedStates": ["CURRENT_DEFAULT"],
+      "currentJourneys": [],
+      "currentVisualEvidenceIds": [],
+      "currentMaturity": "PARTIAL",
+      "directUrlRequired": false,
+      "orphanedOrdinaryRoute": false,
+      "targetDisposition": "PHASE_5_SOURCE_PARITY",
+      "status": "PHASE_5_SOURCE_RECONCILED",
+      "notes": "Added additively by the source-driven Phase 5 route census under an explicit current policy classification.",
+      "currentSourceReconciliation": {
+        "sourceSha": "7ab7f30bbca210e0ea14153d8fcc1c189d780293",
+        "state": "SOURCE_RECONCILED"
+      }
     }
   ],
   "phase1Implementation": {
@@ -30409,7 +30516,13 @@
     "updatedAt": "2026-08-03T18:00:00.000Z",
     "census": {
       "sourceCount": 349,
-      "counts": { "page": 109, "route": 231, "layout": 7, "not-found": 0, "error": 2 },
+      "counts": {
+        "page": 109,
+        "route": 231,
+        "layout": 7,
+        "not-found": 0,
+        "error": 2
+      },
       "humanRouteCount": 109,
       "serviceRouteCount": 231
     },
@@ -30502,7 +30615,13 @@
     "ownerAcceptance": "NOT_CLAIMED",
     "currentSourceCensus": {
       "sourceCount": 443,
-      "counts": { "page": 128, "route": 306, "layout": 7, "not-found": 0, "error": 2 },
+      "counts": {
+        "page": 128,
+        "route": 306,
+        "layout": 7,
+        "not-found": 0,
+        "error": 2
+      },
       "humanRouteCount": 128,
       "serviceRouteCount": 306
     },
@@ -30510,12 +30629,19 @@
     "scope": "Only the two owned device routes/screens are reconciled. Historical discovered totals and phase records remain source-bound; broader pre-existing source-census omissions are not claimed resolved."
   },
   "currentSourceReconciliation": {
-    "sourceSha": "7050cd38047f47af9d43b5aa487d1b8a2f487b51",
+    "sourceSha": "7ab7f30bbca210e0ea14153d8fcc1c189d780293",
     "state": "SOURCE_RECONCILED",
     "census": {
-      "sourceCount": 468,
-      "counts": { "page": 128, "route": 328, "layout": 7, "not-found": 0, "loading": 3, "error": 2 },
-      "humanRouteCount": 128,
+      "sourceCount": 470,
+      "counts": {
+        "page": 130,
+        "route": 328,
+        "layout": 7,
+        "not-found": 0,
+        "loading": 3,
+        "error": 2
+      },
+      "humanRouteCount": 130,
       "serviceRouteCount": 328
     }
   }

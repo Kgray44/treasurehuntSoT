@@ -164,6 +164,7 @@ export type VerificationProviderType =
   | "timer"
   | "visionLocation"
   | "visionObject"
+  | "watchglass"
   | "externalWebhook";
 
 export type VerificationSubmission = {
