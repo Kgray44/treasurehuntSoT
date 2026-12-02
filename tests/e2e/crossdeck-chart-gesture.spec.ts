@@ -406,6 +406,9 @@ for (const { reducedMotion, reconnect, lostAcknowledgments, trackingLoss } of [
           )
         : undefined;
       const received = phone.locator("[data-companion-object]");
+      const recoveryCue = phone.getByRole("status").filter({
+        hasText: "Gesture interrupted. Make a fist, then open your hand to receive the Chart.",
+      });
       if (trackingLoss) {
         const armed = (await deck())?.gesture;
         expect(armed?.id).toBeTruthy();
@@ -417,6 +420,7 @@ for (const { reducedMotion, reconnect, lostAcknowledgments, trackingLoss } of [
         await expect(phone.getByRole("heading", { name: "Journal companion" })).toBeVisible();
         await expect(phone.locator("[data-crossdeck-companion]")).toHaveAttribute("data-companion-role", "JOURNAL");
         expect(releaseSignalIds).toEqual([]);
+        await expect(recoveryCue).toBeInViewport({ ratio: 1 });
         await testInfo.attach("stale-release-kept-the-chart-on-the-source", {
           body: await phone.screenshot(),
           contentType: "image/png",
@@ -452,6 +456,7 @@ for (const { reducedMotion, reconnect, lostAcknowledgments, trackingLoss } of [
       expect((await deck())!.handoffs).toHaveLength(1);
       if (trackingLoss) {
         expect(releaseSignalIds).toHaveLength(1);
+        await expect(recoveryCue).toHaveCount(0);
         await expect(phone.getByText(/^Read-only companion view\./u)).toBeVisible();
       }
       await expect.poll(() => attempts.length).toBe(2);

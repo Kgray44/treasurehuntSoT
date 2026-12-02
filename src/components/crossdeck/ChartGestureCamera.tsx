@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { createPortal } from "react-dom";
 import { ReachBrowserRuntime } from "@/reach/browser-runtime";
 import { ChartTransferGesture } from "@/reach/chart-transfer-gesture";
+import styles from "./CrossdeckHandoff.module.css";
 
 function subscribeVisibility(change: () => void) {
   document.addEventListener("visibilitychange", change);
@@ -18,6 +19,7 @@ type CameraInputs = {
   incomingId: string | null;
   holding: boolean;
   feedbackRoot?: HTMLElement | null;
+  receiveFeedbackRoot?: HTMLElement | null;
   hold(): void;
   release(id: string): void;
   suspend(): void;
@@ -28,6 +30,7 @@ export function ChartGestureCamera(inputs: CameraInputs) {
   const live = useRef(inputs);
   const isVisible = useSyncExternalStore(subscribeVisibility, visible, () => false);
   const [status, setStatus] = useState("");
+  const [interruptedIncomingId, setInterruptedIncomingId] = useState<string | null>(null);
   useLayoutEffect(() => {
     live.current = inputs;
   });
@@ -63,6 +66,7 @@ export function ChartGestureCamera(inputs: CameraInputs) {
         const phase = recognizer.observe(observation, !!incomingId || !!sourceKey);
         if (phase === "INTERRUPTED") {
           recognizer = new ChartTransferGesture(!sourceKey || !!incomingId);
+          if (incomingId && released !== incomingId) setInterruptedIncomingId(incomingId);
           if (sourceKey && !incomingId) setStatus("");
         }
         if (phase === "READY" && sourceKey && !incomingId) setStatus("Ready to pick up this Chart.");
@@ -74,6 +78,7 @@ export function ChartGestureCamera(inputs: CameraInputs) {
           recognizer = new ChartTransferGesture(!sourceKey || !!incomingId);
           if (incomingId && released !== incomingId) {
             released = incomingId;
+            setInterruptedIncomingId(null);
             release(incomingId);
           }
         }
@@ -106,10 +111,22 @@ export function ChartGestureCamera(inputs: CameraInputs) {
     inputs.enabled && isVisible && inputs.sourceKey && !inputs.holding && status ? (
       <small role="status">{status}</small>
     ) : null;
+  const receiveFeedback = inputs.enabled && isVisible && inputs.incomingId && (
+    <div role="status">
+      {inputs.incomingId === interruptedIncomingId && (
+        <p className={styles.gestureRecovery}>
+          Gesture interrupted. Make a fist, then open your hand to receive the Chart.
+        </p>
+      )}
+    </div>
+  );
   return (
     <>
       <video ref={video} hidden muted playsInline aria-hidden="true" />
       {inputs.feedbackRoot && feedback ? createPortal(feedback, inputs.feedbackRoot) : feedback}
+      {inputs.receiveFeedbackRoot && receiveFeedback
+        ? createPortal(receiveFeedback, inputs.receiveFeedbackRoot)
+        : receiveFeedback}
     </>
   );
 }

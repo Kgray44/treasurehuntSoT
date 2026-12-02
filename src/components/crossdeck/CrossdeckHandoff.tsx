@@ -660,6 +660,7 @@ function CrossdeckHandoffSession({
           incomingId={gesture && gesture.sourceId !== ownId ? gesture.id : null}
           holding={holding}
           feedbackRoot={gestureFeedbackRoot}
+          receiveFeedbackRoot={deliveryFeedbackRoot}
           hold={holdChart}
           release={(id) => void command({ action: "gesture-receive", gestureId: id })}
           suspend={cancelGesture}

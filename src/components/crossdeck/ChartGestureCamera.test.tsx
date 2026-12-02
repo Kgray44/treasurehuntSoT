@@ -1,20 +1,29 @@
 // @sounding-line-registration owner=project-crossdeck suite=unit.crossdeck contracts=crossdeck.phase2.continuity
-import { act, render } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { ChartGestureCamera } from "./ChartGestureCamera";
 
 const camera = vi.hoisted(() => ({
   start: vi.fn(),
   stop: vi.fn(),
+  observe: undefined as (() => void) | undefined,
+  phase: vi.fn(),
   update: undefined as ((state: string) => void) | undefined,
 }));
 vi.mock("@/reach/browser-runtime", () => ({
   ReachBrowserRuntime: class {
     constructor(_video: HTMLVideoElement, _observe: (value: unknown) => void, update: (state: string) => void) {
+      camera.observe = () => _observe({ hands: [] });
       camera.update = update;
     }
     start = camera.start;
     stop = camera.stop;
+  },
+}));
+
+vi.mock("@/reach/chart-transfer-gesture", () => ({
+  ChartTransferGesture: class {
+    observe = camera.phase;
   },
 }));
 
@@ -53,4 +62,37 @@ it("reports suspension once when a terminal runtime status is followed by teardo
   act(() => camera.update?.("SUSPENDED"));
   view.unmount();
   expect(suspend).toHaveBeenCalledOnce();
+});
+
+it("shows recovery for the interrupted incoming Chart and clears it on release or a changed transfer", () => {
+  const release = vi.fn();
+  const props = {
+    enabled: true,
+    sourceKey: null,
+    holding: false,
+    hold: vi.fn(),
+    release,
+    suspend: vi.fn(),
+  };
+  const text = "Gesture interrupted. Make a fist, then open your hand to receive the Chart.";
+  const view = render(<ChartGestureCamera {...props} incomingId="chart-a" />);
+  expect(screen.queryByText(text)).toBeNull();
+
+  camera.phase.mockReturnValue("INTERRUPTED");
+  act(() => camera.observe?.());
+  expect(screen.getByText(text).closest('[role="status"]')).not.toBeNull();
+  expect(release).not.toHaveBeenCalled();
+
+  camera.phase.mockReturnValue("RELEASED");
+  act(() => camera.observe?.());
+  expect(release).toHaveBeenCalledExactlyOnceWith("chart-a");
+  expect(screen.queryByText(text)).toBeNull();
+
+  view.rerender(<ChartGestureCamera {...props} incomingId="chart-b" />);
+  camera.phase.mockReturnValue("INTERRUPTED");
+  act(() => camera.observe?.());
+  expect(screen.getByText(text)).toBeTruthy();
+
+  view.rerender(<ChartGestureCamera {...props} incomingId="chart-c" />);
+  expect(screen.queryByText(text)).toBeNull();
 });
