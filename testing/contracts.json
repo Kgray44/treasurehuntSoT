@@ -8446,6 +8446,193 @@
           }
         ],
         "limitation": "This campaign defines the required experience and tracks existing debt; it does not implement Spatial Experience Refit."
+      },
+      "experience": {
+        "persona": "An authenticated Player using a released synthetic Voyage on this screen; returning to a Journal previously opened through its ordinary visible first-open action",
+        "entryPoint": "/player/playthroughs/sextant-experience-voyage/journal",
+        "devices": ["DESKTOP", "MOBILE"],
+        "roles": ["PLAYER"],
+        "roleSetup": {
+          "PLAYER": {
+            "entryPoint": "/sign-in?returnTo=%2Fplayer%2Fplaythroughs%2Fsextant-experience-voyage%2Fjournal",
+            "steps": [
+              {
+                "action": "fill",
+                "role": "textbox",
+                "name": "Email or Player name",
+                "value": "sextant.experience@example.test"
+              },
+              {
+                "action": "fill",
+                "role": "textbox",
+                "name": "Password",
+                "value": "Synthetic-Sextant-Review-2026!"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Sign in"
+              }
+            ],
+            "authentication": "Ordinary sign-in uses the guarded public synthetic persona and the locked Playwright textbox/Password matcher. This declaration is not rendered sign-in proof. Returning-reader preparation must still complete its actual visible first opening with retained evidence, without hidden reader-state or progression injection.",
+            "witness": {
+              "role": "button",
+              "name": "Synthetic Sextant Navigator",
+              "text": "Synthetic Sextant Navigator"
+            }
+          }
+        },
+        "accessibility": "Visible keyboard focus and keyboard activation reach Devices, screen fallback, the readable Guided Lens and return controls; mobile touch targets retain the same meaning.",
+        "fallback": "Optional device input never gates reading the released clue. Guided View and screen controls remain available without camera, motion or radio permission.",
+        "references": [
+          {
+            "family": "Authentication",
+            "path": "Development_Docs/Projects/Project_Homeport/evidence/phase6/HP-P6-EV-003-sign-in-standard-desktop.png",
+            "sourceSha": "e02ee0dae0469a2ba573beaf409c0b34e8668d09",
+            "maturity": "ACCEPTED_HOMEPORT_VISUAL_REFERENCE",
+            "reason": "Accepted task composition informs readable capability explanations, grouped actions and return navigation; it does not establish spatial canvas acceptance.",
+            "preserve": "Readable hierarchy, accessible controls, clear task outcome and intentional mobile composition."
+          },
+          {
+            "family": "Authentication",
+            "path": "Development_Docs/Projects/Project_Homeport/evidence/phase6/HP-P6-EV-004-sign-in-modern-mobile.png",
+            "sourceSha": "e02ee0dae0469a2ba573beaf409c0b34e8668d09",
+            "maturity": "ACCEPTED_HOMEPORT_VISUAL_REFERENCE",
+            "reason": "Accepted task composition informs readable capability explanations, grouped actions and return navigation; it does not establish spatial canvas acceptance.",
+            "preserve": "Readable hierarchy, accessible controls, clear task outcome and intentional mobile composition."
+          }
+        ],
+        "fixtureProfile": "generic",
+        "fixture": "sextant-shared-consumers-v1",
+        "recordingRequired": true,
+        "limitations": [
+          "Browser capture proves the actual built product and canonical persisted synthetic Voyage, not native sensor output, physical assistive technology or radio range.",
+          "Owner-reported baseline debt remains accountable and is not waived by this design or a persisted surface role.",
+          "These consumer journeys use a returning-reader persona prepared through an actual ordinary first opening; its separate first-entry recording must be retained. Full-opening replay is measured on each device/motion variant. Protected role preparation is still unqualified and cannot be inferred from local storageState."
+        ],
+        "navigation": "Use the readable returning Journal, explicitly replay its full opening, then enter contextual Devices or Creator Studio. Continue Voyage uses the canonical /play/{slug}/session/{voyageId} route; Continue Adventure uses the Player-library Journal route. Preserve the same Voyage landmark and destination identity through every outcome and return.",
+        "designTarget": "Preserve the readable Journal clue hierarchy, group Voyage connection before optional inputs, expose a clear screen fallback, and restore the exact parent task without a device-dependent dead end. Prepare the returning-reader persona through an actual first opening, retain that first-entry evidence, and measure the visible Replay full opening action in every normal/reduced capture. Await readable readiness on automatic returns before using the header. Preserve the visible connected count as the Devices action description.",
+        "objective": "Use an instrument in my Voyage and understand supported sensing or fallback",
+        "visibleOutcome": "Instrument choice produces its corresponding task, truthful capability state and useful return/recovery",
+        "integrationOwner": "Sextant instrument experience integration",
+        "systems": ["project-sextant", "landfall"],
+        "sourcePaths": [
+          "src/sextant",
+          "src/components/sextant",
+          "src/app/account/devices/page.tsx",
+          "src/app/player/playthroughs/[playthroughId]/journal/page.tsx",
+          "src/components/player/journal/ChronicleJournalSession.tsx"
+        ],
+        "states": ["JOURNAL_READY", "DEVICE_CAPABILITIES_READY", "SCREEN_FALLBACK_READY", "RETURNED_TO_VOYAGE"],
+        "browserTests": ["tests/e2e/sextant-phase4.spec.ts", "tests/e2e/sextant-native-apple-devices.spec.ts"],
+        "continuity": {
+          "objective": "Keep the canonical authorized Voyage bound through device fallback and return",
+          "checks": [
+            {
+              "id": "canonical-voyage",
+              "role": "main",
+              "name": "Voyage Journal",
+              "attribute": "data-voyage-id",
+              "destination": {
+                "role": "region",
+                "name": "Voyage devices",
+                "attribute": "data-voyage-id"
+              }
+            }
+          ]
+        },
+        "journeys": [
+          {
+            "id": "instrument-screen-fallback",
+            "roles": ["PLAYER"],
+            "outcome": "The Player chooses screen controls from the ordinary Devices page and returns to the same released clue",
+            "steps": [
+              {
+                "action": "assert",
+                "role": "button",
+                "name": "Connect another device"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Replay full opening"
+              },
+              {
+                "action": "assert",
+                "role": "button",
+                "name": "Connect another device",
+                "state": "JOURNAL_READY",
+                "feedbackBoundary": true
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Connect another device"
+              },
+              {
+                "action": "click",
+                "role": "link",
+                "name": "Device preferences & security"
+              },
+              {
+                "action": "assert",
+                "role": "heading",
+                "name": "Optional device input",
+                "state": "DEVICE_CAPABILITIES_READY"
+              },
+              {
+                "action": "assert",
+                "role": "link",
+                "name": "Open on this device"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Continue with screen controls"
+              },
+              {
+                "action": "assert",
+                "role": "main",
+                "name": "",
+                "kind": "outcome",
+                "path": "/account/devices",
+                "text": "Screen controls are ready. Device input is optional.",
+                "meaning": "The explicit alternate action confirms screen controls are usable without acquiring a hardware lease.",
+                "state": "SCREEN_FALLBACK_READY"
+              },
+              {
+                "action": "click",
+                "role": "link",
+                "name": "Open on this device"
+              },
+              {
+                "action": "click",
+                "role": "link",
+                "name": "Return to Chronicle"
+              },
+              {
+                "action": "assert",
+                "role": "button",
+                "name": "Connect another device",
+                "state": "JOURNAL_READY",
+                "feedbackBoundary": true
+              },
+              {
+                "action": "assert",
+                "role": "main",
+                "name": "Voyage Journal",
+                "path": "/play/sextant-experience-chronicle/session/sextant-experience-voyage",
+                "returnPath": true,
+                "state": "RETURNED_TO_VOYAGE",
+                "text": "The Captain’s note"
+              }
+            ]
+          }
+        ],
+        "motion": {
+          "measurement": "Keyboard activation to readable Journal readiness and visible consumer feedback, including the authored 8250 ms full opening; measure normal and reduced motion separately",
+          "feedbackBudgetMs": 11000
+        }
       }
     },
     {
