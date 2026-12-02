@@ -1,6 +1,6 @@
 import { devices, expect, test, type Page } from "@playwright/test";
 
-test.use({ actionTimeout: 15_000, reducedMotion: "reduce" });
+test.use({ actionTimeout: 15_000, contextOptions: { reducedMotion: "reduce" } });
 
 async function addPassage(page: Page, type: string) {
   const add = page.getByRole("button", { name: `Add ${type} to first chapter` });
