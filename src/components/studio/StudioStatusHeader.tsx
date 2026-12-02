@@ -80,15 +80,19 @@ export function StudioStatusHeader({
   useLayoutEffect(() => {
     const element = header.current;
     const shell = document.querySelector<HTMLElement>(".product-shell-header");
-    if (!element) return;
+    const chrome = element?.parentElement;
+    const editor = element?.closest<HTMLElement>("main.tale-editor");
+    if (!element || !editor) return;
     const update = () => {
-      element.parentElement?.style.setProperty("--chronicle-shell-offset", `${shell?.offsetHeight ?? 0}px`);
-      element.parentElement?.style.setProperty("--chronicle-header-height", `${element.offsetHeight}px`);
+      const height = Math.max(element.offsetHeight, chrome?.offsetHeight ?? 0);
+      editor.style.setProperty("--chronicle-shell-offset", `${shell?.offsetHeight ?? 0}px`);
+      editor.style.setProperty("--chronicle-header-height", `${height}px`);
     };
     update();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(update);
     observer.observe(element);
+    if (chrome && chrome !== editor) observer.observe(chrome);
     if (shell) observer.observe(shell);
     return () => observer.disconnect();
   }, []);

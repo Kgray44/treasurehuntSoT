@@ -80,6 +80,19 @@ for (const viewport of [
             .click();
         };
         const capture = async (name: string, target: Locator, scope = "main") => {
+          const signOut = page.locator(scope).getByRole("button", { name: "Sign out", exact: true });
+          if ((await signOut.count()) === 1) {
+            await expect
+              .poll(() =>
+                signOut.evaluate((button) => {
+                  for (let node: Element | null = button; node; node = node.parentElement) {
+                    if (Number(getComputedStyle(node).opacity) < 0.99) return false;
+                  }
+                  return true;
+                }),
+              )
+              .toBe(true);
+          }
           expect((await new AxeBuilder({ page }).include(scope).analyze()).violations).toEqual([]);
           await target.evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
           await expect(target).toBeInViewport({ ratio: 1 });
@@ -243,7 +256,9 @@ for (const viewport of [
           "Restore explicitly synthetic local feedback",
           () => page.reload(),
           async () => {
-            await expect(firstTrial.getByLabel("Trial status", { exact: true })).toHaveValue("Not started");
+            await expect(firstTrial.getByRole("combobox", { name: "Trial status", exact: true })).toHaveValue(
+              "Not started",
+            );
             await firstTrial.locator("summary").click();
             await expect(firstTrial.getByLabel("What happened?", { exact: true })).toHaveValue(syntheticNote);
           },

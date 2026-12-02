@@ -130,7 +130,6 @@
   white-space: nowrap;
 }
 .chronicle-status-header {
-  top: var(--chronicle-shell-offset, 0px);
   grid-template-columns: minmax(0, 1fr) auto minmax(12rem, auto);
   color: var(--text-primary);
   background: var(--surface-overlay);
