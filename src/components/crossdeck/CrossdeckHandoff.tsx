@@ -834,6 +834,11 @@ function CrossdeckHandoffSession({
         </div>
       ))}
       {outgoing.slice(-1).map((handoff) => {
+        const target =
+          handoff.object.family === "MAP" && ["OFFERED", "COMMITTED", "ACKNOWLEDGED"].includes(handoff.state)
+            ? surfaces.find((surface) => surface.surfaceId === handoff.targetId && surface.presence !== "REVOKED")
+            : undefined;
+        const match = target ? deviceMatchCode(target, surfaces) : undefined;
         const receipt = (
           <div
             className={`${styles.receipt} ${layoutStyles.receipt}`}
@@ -854,6 +859,19 @@ function CrossdeckHandoffSession({
                       ? "The invitation expired. Your view remains recoverable."
                       : "That transfer ended. Your view remains recoverable."}
             </p>
+            {target && (
+              <p className={layoutStyles.receiptAttribution}>
+                Requested for {target.label === "This computer" ? "Other computer" : target.label}
+                {match?.duplicateName && ` · Screen code ${match.code}`}
+                {" · "}
+                <time dateTime={handoff.requestedAt}>
+                  {new Date(handoff.requestedAt).toLocaleString(undefined, {
+                    dateStyle: "medium",
+                    timeStyle: "medium",
+                  })}
+                </time>
+              </p>
+            )}
             {handoff.state === "OFFERED" && (
               <button
                 type="button"

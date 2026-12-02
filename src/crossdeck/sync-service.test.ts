@@ -200,19 +200,32 @@ describe("camera-directed Chart handoff", () => {
   });
 
   it("uses an authorized receiver's release as acceptance and waits for its separate acknowledgement", async () => {
+    const intentOpenedAt = f.now().toISOString();
     const gestureId = await arm();
     const visible = (await sync.read(f.receiver, f.voyage.id, target)).gesture;
     expect(visible?.id).toBe(gestureId);
     expect(visible).not.toHaveProperty("object");
     expect(visible).not.toHaveProperty("receiverCount");
     await expect(command("source", { action: "gesture-receive", gestureId })).rejects.toThrow();
+    f.advance(300);
+    const receiverClaimedAt = f.now().toISOString();
     await command("target", { action: "gesture-receive", gestureId });
+    f.advance(100);
     await command("target", { action: "gesture-receive", gestureId });
     await expect(command("source", { action: "gesture-send", gestureId })).rejects.toThrow();
     f.advance(GESTURE_DECISION_MS);
     const sent = await command("source", { action: "gesture-send", gestureId });
     expect(sent.gesture).toBeUndefined();
-    expect(sent.handoffs).toMatchObject([{ id: gestureId, targetId: target, state: "COMMITTED", mode: "SEND_VIEW" }]);
+    expect(sent.handoffs).toMatchObject([
+      {
+        id: gestureId,
+        targetId: target,
+        state: "COMMITTED",
+        mode: "SEND_VIEW",
+        requestedAt: f.now().toISOString(),
+        gestureTiming: { intentOpenedAt, receiverClaimedAt },
+      },
+    ]);
     await expect(command("source", { action: "gesture-send", gestureId })).rejects.toThrow();
     const received = await command("target", { action: "acknowledge", handoffId: gestureId });
     expect(received.handoffs[0].state).toBe("ACKNOWLEDGED");

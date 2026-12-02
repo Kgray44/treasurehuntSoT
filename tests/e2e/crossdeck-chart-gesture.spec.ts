@@ -669,6 +669,15 @@ for (const { name, reducedMotion, interruption, lostAcknowledgments, trackingLos
       await expect.poll(() => attempts.length).toBe(2);
       expect(new Set(attempts).size).toBe(1);
       await expect(desktop.getByText(/is open on your other device/)).toBeVisible();
+      const attribution = desktop.getByText(/^Requested for Phone/u);
+      await expect(attribution.locator("time")).toHaveAttribute("datetime", handoff.requestedAt);
+      expect(handoff.gestureTiming).toBeTruthy();
+      expect(Date.parse(handoff.gestureTiming!.receiverClaimedAt)).toBeGreaterThanOrEqual(
+        Date.parse(handoff.gestureTiming!.intentOpenedAt),
+      );
+      expect(Date.parse(handoff.requestedAt)).toBeGreaterThanOrEqual(
+        Date.parse(handoff.gestureTiming!.receiverClaimedAt),
+      );
       if (lostAcknowledgments === 2) {
         await expect(
           phone.getByText("Your view is open. Delivery confirmation is pending.", { exact: true }),
@@ -874,6 +883,14 @@ test("two release claims require one explicit read-only destination", async ({ b
           state: "ACKNOWLEDGED",
         },
       ]);
+    const [receipt] = (await deck())!.handoffs;
+    const attribution = desktop.getByText(new RegExp(`^Requested for Phone.*${screens[1]}`, "u"));
+    await expect(attribution).toBeInViewport({ ratio: 1 });
+    await expect(attribution.locator("time")).toHaveAttribute("datetime", receipt.requestedAt);
+    await testInfo.attach("pinned-chart-receipt-identifies-the-selected-phone", {
+      body: await desktop.screenshot(),
+      contentType: "image/png",
+    });
   } finally {
     await Promise.all(contexts.map((context) => context.close()));
     await removeCrossdeckRefitFixture(fixture);

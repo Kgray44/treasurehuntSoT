@@ -271,6 +271,7 @@ export function createCrossdeckSyncService(
         }
         let command = payload;
         let gestureId: string | undefined;
+        let gestureTiming: Handoff["gestureTiming"];
         let rejection: DeckState["messages"][number]["rejection"];
         if (payload.action === "gesture-send") {
           const gesture = state.gesture;
@@ -287,6 +288,10 @@ export function createCrossdeckSyncService(
             privateConfirmed: false,
           };
           gestureId = gesture.id;
+          const receiverClaimedAt = gesture.receiverClaimedAtBySurface?.[command.targetId];
+          if (gesture.intentOpenedAt && receiverClaimedAt) {
+            gestureTiming = { intentOpenedAt: gesture.intentOpenedAt, receiverClaimedAt };
+          }
         }
         let handoffId: string | undefined;
         if (command.action === "send") {
@@ -338,6 +343,7 @@ export function createCrossdeckSyncService(
             ...policy,
             state: "OFFERED",
             requestedAt: now.toISOString(),
+            ...(gestureTiming && { gestureTiming }),
             expiresAt: new Date(now.getTime() + HANDOFF_TTL_MS).toISOString(),
           };
           state.handoffs.push(handoff);
@@ -372,6 +378,7 @@ export function createCrossdeckSyncService(
               visibility: policy.visibility,
               expiresAt: new Date(now.getTime() + GESTURE_TTL_MS).toISOString(),
               receivers: [],
+              intentOpenedAt: now.toISOString(),
             };
           }
         } else if (payload.action === "gesture-receive") {
@@ -382,7 +389,10 @@ export function createCrossdeckSyncService(
             throw new CrossdeckError(409, "That release window has ended.");
           const policy = await resolve(tx, actor, input.voyageId, gesture.object, gesture.context);
           await eligible(tx, actor, input.surfaceId, input.voyageId, now, policy.visibility);
-          if (!gesture.receivers.includes(input.surfaceId)) gesture.receivers.push(input.surfaceId);
+          if (!gesture.receivers.includes(input.surfaceId)) {
+            gesture.receivers.push(input.surfaceId);
+            (gesture.receiverClaimedAtBySurface ??= {})[input.surfaceId] = now.toISOString();
+          }
           gesture.decisionAt ??= new Date(now.getTime() + GESTURE_DECISION_MS).toISOString();
         } else if (payload.action === "gesture-cancel") {
           if (state.gesture?.id === payload.gestureId && state.gesture.sourceId === input.surfaceId)

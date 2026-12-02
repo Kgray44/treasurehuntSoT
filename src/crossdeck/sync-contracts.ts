@@ -79,6 +79,7 @@ export type Handoff = {
   expiresAt: string;
   committedAt?: string;
   acknowledgedAt?: string;
+  gestureTiming?: { intentOpenedAt: string; receiverClaimedAt: string };
 };
 export type Presentation = {
   object: ObjectRef;
@@ -102,6 +103,8 @@ export type ChartGesture = GestureOffer & {
   context: Continuity;
   visibility: Handoff["visibility"];
   receivers: string[];
+  intentOpenedAt?: string;
+  receiverClaimedAtBySurface?: Record<string, string>;
 };
 export type GestureProjection = GestureOffer & { receiverCount?: number };
 export type DeckState = {
