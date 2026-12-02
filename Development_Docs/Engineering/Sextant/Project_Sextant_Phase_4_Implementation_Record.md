@@ -853,7 +853,6 @@ permission. Continue only after specific authorization for an additional bounded
 repair or an explicit frozen native-handoff release, preserving the independent
 findings. Required D4 provider/project access and signing remain unavailable.
 
-
 ## December 2 current-main continuation
 
 [PR #709](https://github.com/Kgray44/treasurehuntSoT/pull/709) incorporates protected main `e5d583d600ad82e1a81c7067c77c48b66aaea3c5`. The current Crossdeck dialog and companion route retain the canonical Voyage from the Journal to Devices and back. Existing role, privacy and progression authority governs the device preferences route.
@@ -862,10 +861,10 @@ The scoped Chromium 149 run used product build `7311c4ad51ca3d6ad96d5ed13d709111
 
 An independent reviewer inspected the six default-motion captures. The Voyage title carries across the journey, the device action remains distinct from progression, screen fallback has a visible focus ring and confirmation, and the published clue remains legible. On mobile, reaching the fallback takes additional scrolling past the capability cards. The header overlays part of the full-page screenshot stitch. Viewport overlap remains unverified. The reviewer found no blocking visual issue in this scope.
 
-| Viewport | Journal | Device fallback | Guided Lens |
-| --- | --- | --- | --- |
-| 1280px | [Journal](evidence/20261202-pr709-continuation/desktop-journal-ready.png) | [Devices](evidence/20261202-pr709-continuation/desktop-device-fallback.png) | [Lens](evidence/20261202-pr709-continuation/desktop-guided-clue.png) |
-| 390px | [Journal](evidence/20261202-pr709-continuation/mobile-journal-ready.png) | [Devices](evidence/20261202-pr709-continuation/mobile-device-fallback.png) | [Lens](evidence/20261202-pr709-continuation/mobile-guided-clue.png) |
+| Viewport | Journal                                                                   | Device fallback                                                             | Guided Lens                                                          |
+| -------- | ------------------------------------------------------------------------- | --------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| 1280px   | [Journal](evidence/20261202-pr709-continuation/desktop-journal-ready.png) | [Devices](evidence/20261202-pr709-continuation/desktop-device-fallback.png) | [Lens](evidence/20261202-pr709-continuation/desktop-guided-clue.png) |
+| 390px    | [Journal](evidence/20261202-pr709-continuation/mobile-journal-ready.png)  | [Devices](evidence/20261202-pr709-continuation/mobile-device-fallback.png)  | [Lens](evidence/20261202-pr709-continuation/mobile-guided-clue.png)  |
 
 The Android primary-phone emulator passed signed notice, registered reboot and background return on the same source. The receipt records virtual input, zero progression writes and cleanup. The transport branch was retired after evidence harvest. [Hosted run](https://github.com/Kgray44/treasurehuntSoT/actions/runs/46818441979) and [native receipt](evidence/20261202-pr709-continuation/android-background-return.json).
 

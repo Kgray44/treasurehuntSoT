@@ -160,10 +160,18 @@ for (const viewport of [
           () => expect(row).toBeVisible(),
         );
         await row.getByText("Device options", { exact: true }).click();
+        const purpose = row.locator("select");
+        await expect(purpose).toBeVisible();
         await measure(
           "Assign existing Crew display role",
-          () => row.getByLabel("Device purpose", { exact: true }).selectOption("SHARED_CREW_DISPLAY"),
-          () => expect(row.getByRole("link", { name: "Open on this device", exact: true })).toBeVisible(),
+          () => purpose.selectOption("SHARED_CREW_DISPLAY"),
+          async () => {
+            await expect(purpose).toHaveValue("SHARED_CREW_DISPLAY");
+            await expect(row.getByRole("link", { name: "Open on this device", exact: true })).toHaveAttribute(
+              "href",
+              `/devices/display?voyage=${fixture.voyageId}`,
+            );
+          },
         );
         const surface = await db.crossdeckSurfaceSession.findFirstOrThrow({
           where: { label, revokedAt: null, accountSession: { accountId: fixture.crewAccountId } },
@@ -187,7 +195,7 @@ for (const viewport of [
         await measure(
           "Manage the same Crew display",
           () => page.getByRole("link", { name: "Manage this display", exact: true }).click(),
-          () => expect(row.getByLabel("Device purpose", { exact: true })).toHaveValue("SHARED_CREW_DISPLAY"),
+          () => expect(purpose).toHaveValue("SHARED_CREW_DISPLAY"),
         );
         await row.getByText("Device options", { exact: true }).click();
         await measure(
