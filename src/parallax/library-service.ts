@@ -17,6 +17,7 @@ import { assertPinnedSceneEnvironment } from "./environment-version-resolution";
 import type { SpatialReleaseIndexEntry } from "./library-release-index";
 import { insertSavedComposition } from "./element-authoring";
 import { assertInstalledSpatialReuseRights } from "@/community/spatial-reuse-rights";
+import { bindChronicleScene } from "./scene-reference";
 
 export { spatialItemKind } from "./contracts";
 export type SpatialLibraryRecord = {
@@ -514,6 +515,7 @@ export async function attachSpatialVersion(input: {
   blockId: string;
   autosaveVersion: number;
   narrative?: string;
+  bindScene?: boolean;
 }) {
   if (!(await requireOwnedStudioTale(input.chronicleId))) throw new Error("Chronicle unavailable.");
   const row = await db.reusableAuthoringItemVersion.findFirst({
@@ -545,6 +547,9 @@ export async function attachSpatialVersion(input: {
         id: `${input.blockId}:spatial`,
         storyMomentId: input.blockId,
         overrides: input.narrative ? { narrative: input.narrative } : {},
+        ...(moment.version.environment && input.bindScene !== false
+          ? { sceneBinding: bindChronicleScene(moment) }
+          : {}),
       },
     },
     input.blockId,
@@ -603,6 +608,7 @@ export async function restoreSpatialAttachment(input: {
       definitionId: moment.definition.id,
       versionId: moment.version.id,
       narrative: moment.attachment.overrides.narrative,
+      bindScene: Boolean(moment.attachment.sceneBinding),
     });
   }
   const source = await getStudioTale(input.chronicleId);

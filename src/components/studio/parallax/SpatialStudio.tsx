@@ -276,7 +276,7 @@ export function SpatialStudio({
   const [findings, setFindings] = useState<SpatialFinding[] | null>(null),
     [releaseId, setReleaseId] = useState(""),
     [targetBlock, setTargetBlock] = useState(blockId ?? ""),
-    [override, setOverride] = useState("");
+    [override, setOverride] = useState<string | null>(null);
   const [timeMs, setTimeMs] = useState(0),
     [inputs, setInputs] = useState<SpatialInput[]>(initialSpatialInputs);
   const [simulationFeedback, setSimulationFeedback] = useState("");
@@ -2291,6 +2291,9 @@ export function SpatialStudio({
   ] as const;
   const record = loaded?.items.find((i) => i.id === draft?.content.definitionId);
   const releases = record?.releases ?? [];
+  const currentAttachment = loaded?.chronicle?.blocks.find((item) => item.id === targetBlock)?.spatialMoment;
+  const selectedRelease = releases.find((release) => release.id === (releaseId || currentAttachment?.version.id));
+  const attachmentNarrative = override ?? currentAttachment?.attachment.overrides.narrative ?? "";
   const localFindings = useMemo(
     () => (draft ? (findings ?? validateSpatialAuthoring(draft.content)) : []),
     [draft, findings],
@@ -2537,7 +2540,11 @@ export function SpatialStudio({
       >
         <div>
           <Link
-            href={chronicleId ? `/studio/tales/${encodeURIComponent(chronicleId)}` : "/studio/library"}
+            href={
+              chronicleId
+                ? `/studio/tales/${encodeURIComponent(chronicleId)}${targetBlock ? `?block=${encodeURIComponent(targetBlock)}` : ""}`
+                : "/studio/library"
+            }
             onClick={(event) => {
               if (event.ctrlKey || event.metaKey) return;
               event.preventDefault();
@@ -5014,17 +5021,19 @@ export function SpatialStudio({
                 <h3>Versions and attachment</h3>
                 {!releases.length && <p>Create an immutable version after validation.</p>}
                 {releases.map((v) => (
-                  <button key={v.id} aria-pressed={releaseId === v.id} onClick={() => chooseRelease(v)}>
+                  <button key={v.id} aria-pressed={selectedRelease?.id === v.id} onClick={() => chooseRelease(v)}>
                     v{v.semanticVersion} · {v.entities.length} objects
                   </button>
                 ))}
-                {releaseId && (
+                {selectedRelease && (
                   <p>
-                    <small>Pinned {releases.find((v) => v.id === releaseId)?.checksum.slice(0, 16)}…</small>
+                    <small>
+                      Version v{selectedRelease.semanticVersion} · {selectedRelease.checksum.slice(0, 16)}…
+                      {selectedRelease.environment && ` · Environment revision ${selectedRelease.environment.revision}`}
+                    </small>
                     <button
                       onClick={() => {
-                        const v = releases.find((v) => v.id === releaseId)!;
-                        const { checksum: _checksum, ...content } = v;
+                        const { checksum: _checksum, ...content } = selectedRelease;
                         void _checksum;
                         replace({ ...draft, content });
                       }}
@@ -5037,7 +5046,13 @@ export function SpatialStudio({
                   <>
                     <label>
                       Attach to Passage
-                      <select value={targetBlock} onChange={(e) => setTargetBlock(e.target.value)}>
+                      <select
+                        value={targetBlock}
+                        onChange={(e) => {
+                          setTargetBlock(e.target.value);
+                          setOverride(null);
+                        }}
+                      >
                         <option value="">Choose a Passage</option>
                         {loaded.chronicle.blocks.map((b) => (
                           <option key={b.id} value={b.id}>
@@ -5049,11 +5064,12 @@ export function SpatialStudio({
                     </label>
                     <label>
                       Contextual narrative override
-                      <textarea value={override} onChange={(e) => setOverride(e.target.value)} />
+                      <textarea value={attachmentNarrative} onChange={(e) => setOverride(e.target.value)} />
                     </label>
                     <button
-                      disabled={!targetBlock || !releaseId || busy}
-                      onClick={() =>
+                      disabled={!targetBlock || !selectedRelease || busy}
+                      onClick={() => {
+                        if (!selectedRelease) return;
                         void action(async () => {
                           await persist();
                           const before =
@@ -5061,11 +5077,11 @@ export function SpatialStudio({
                           await api({
                             action: "ATTACH",
                             definitionId: draft.content.definitionId,
-                            versionId: releaseId,
+                            versionId: selectedRelease.id,
                             chronicleId: loaded.chronicle!.id,
                             blockId: targetBlock,
                             autosaveVersion: loaded.chronicle!.autosaveVersion,
-                            narrative: override || undefined,
+                            narrative: attachmentNarrative || undefined,
                           });
                           const refreshed = await load();
                           const after = refreshed.chronicle!.blocks.find((b) => b.id === targetBlock)!.spatialMoment!;
@@ -5086,8 +5102,9 @@ export function SpatialStudio({
                           setStatus(
                             "Pinned spatial version attached. Continue Chronicle validation and publication in Creator Studio.",
                           );
-                        })
-                      }
+                          setOverride(null);
+                        });
+                      }}
                     >
                       Attach exact version
                     </button>

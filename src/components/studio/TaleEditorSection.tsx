@@ -4,8 +4,10 @@ import { requireOwnedStudioTale, requireStudioWorkspace } from "@/chronicle/stud
 export async function TaleEditorSection({
   taleId,
   section,
+  initialBlockId,
 }: {
   taleId: string;
+  initialBlockId?: string;
   section?: "settings" | "assets" | "locations" | "landfall" | "artifacts" | "versions" | "trials";
 }) {
   const workspace = await requireStudioWorkspace();
@@ -21,5 +23,5 @@ export async function TaleEditorSection({
         />
       </main>
     );
-  return <TaleEditor taleId={taleId} initialSection={section} authenticated />;
+  return <TaleEditor taleId={taleId} initialSection={section} initialBlockId={initialBlockId} authenticated />;
 }

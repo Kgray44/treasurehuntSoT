@@ -1,3 +1,4 @@
+import { chronicleSceneBindingSchema, type ChronicleSceneBinding } from "./scene-reference-contract";
 import { z } from "zod";
 import { spatialElementSchema } from "./element-contracts";
 import { studioContentSchema, type StudioContent } from "./studio-contracts";
@@ -298,6 +299,7 @@ export const spatialMomentSchema: z.ZodType<SpatialMoment> = z
       spatialDefinitionVersionId: spatialId,
       versionChecksum: z.string().regex(/^[a-f0-9]{64}$/),
       overrides: z.strictObject({ narrative: copy(4000).optional() }),
+      sceneBinding: chronicleSceneBindingSchema.optional(),
     }),
   })
   .superRefine((m, ctx) => {
@@ -338,6 +340,7 @@ export type SpatialMoment = {
     spatialDefinitionVersionId: string;
     versionChecksum: string;
     overrides: { narrative?: string };
+    sceneBinding?: ChronicleSceneBinding;
   };
 };
 export type SpatialEntity = z.infer<typeof entitySchema>;

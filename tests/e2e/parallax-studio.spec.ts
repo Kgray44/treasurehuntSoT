@@ -12,6 +12,17 @@ import { ensureGenericSoundingLineIsolation } from "./fixtures/sounding-line-iso
 import { activateWorkspaceCapability } from "../../src/homeport/workspace-capabilities";
 import { createStudioTale, getStudioTale, saveStudioDraft } from "../../src/chronicle/studio-service";
 import { validateSpatialMoment } from "../../src/parallax/publication";
+import { createSpatialDraft } from "../../src/parallax/authoring";
+import { createRoomEnvironment } from "../../src/parallax/environment-authoring";
+import { createEnvironmentDraft } from "../../src/parallax/library-lifecycle-contracts";
+import { releaseEnvironmentVersion, saveEnvironmentDraft } from "../../src/parallax/library-lifecycle-service";
+import {
+  environmentReleaseReference,
+  resolvePinnedEnvironment,
+} from "../../src/parallax/environment-version-resolution";
+import { saveSpatialDraftInTransaction } from "../../src/parallax/library-service";
+import { updateSceneEnvironmentVersion } from "../../src/parallax/scene-environment-authoring";
+import { simulationEnvironments } from "../../src/parallax/studio-validation";
 import { getBlockDefinition } from "../../src/chronicle/block-registry";
 test.describe.configure({ mode: "serial", timeout: 300000 });
 test.use({ actionTimeout: 30000, video: "on" });
@@ -20,7 +31,7 @@ test("Creator builds, versions, attaches, publishes and reopens a spatial moment
   page,
   context,
   baseURL,
-}) => {
+}, testInfo) => {
   if (process.env.SOUNDING_LINE_SUITE_PROFILE !== "generic") throw new Error("PARALLAX_OWNED_BROWSER_REQUIRED");
   ensureGenericSoundingLineIsolation();
   const account = await closureAccount("Synthetic Parallax Creator");
@@ -73,9 +84,22 @@ test("Creator builds, versions, attaches, publishes and reopens a spatial moment
     },
     account.id,
   );
+  const room = createRoomEnvironment(simulationEnvironments[0]);
+  const environment = createEnvironmentDraft(randomUUID(), room);
+  const revision = await saveEnvironmentDraft(account.id, environment, 0);
+  const { versionId } = await releaseEnvironmentVersion(account.id, environment.id, revision);
+  const environmentRow = await db.reusableAuthoringItemVersion.findUniqueOrThrow({ where: { id: versionId } });
+  const sceneId = randomUUID();
+  const reference = environmentReleaseReference(environmentRow);
+  const pinnedEnvironment = await resolvePinnedEnvironment(account.id, reference);
+  const draft = updateSceneEnvironmentVersion(createSpatialDraft(sceneId, "Desk Map", tale.id), {
+    room: pinnedEnvironment.room,
+    reference,
+  });
+  await db.$transaction((tx) => saveSpatialDraftInTransaction(account.id, draft, 0, tx));
   try {
     await authenticateClosure(context, account, baseURL!);
-    await page.goto(`/studio/parallax?chronicle=${tale.id}&block=${blockId}`);
+    await page.goto(`/studio/parallax?chronicle=${tale.id}&block=${blockId}&definition=${sceneId}`);
     await expect(page.getByRole("heading", { name: "Parallax", level: 1 })).toBeVisible();
     await expect(page.getByLabel("Authoring mode")).toHaveValue("GUIDED");
     await openCurrentScenePublication(page);
@@ -96,6 +120,8 @@ test("Creator builds, versions, attaches, publishes and reopens a spatial moment
     await page.getByText("Scene actions", { exact: true }).click();
     await page.getByRole("button", { name: "Create immutable version" }).click();
     await expect(currentStudioStatus(page)).toContainText("Immutable version created");
+    const contextualNarrative = "Read the harbor clue before opening the next Passage.";
+    await page.getByLabel("Contextual narrative override").fill(contextualNarrative);
     await page.getByRole("button", { name: "Attach exact version" }).click();
     await expect(currentStudioStatus(page)).toContainText("Pinned spatial version attached");
     await page.getByRole("button", { name: "Undo attachment", exact: true }).click();
@@ -107,6 +133,11 @@ test("Creator builds, versions, attaches, publishes and reopens a spatial moment
     const capsule = validateSpatialMoment(saved.draft.chapters[0].blocks[0].presentation.spatialMoment, blockId);
     expect(capsule.version.entities[0].content).toBe("The northern harbor is your next bearing.");
     expect(capsule.definition.libraryScope).toBe("MY_LIBRARY");
+    expect(capsule.attachment.sceneBinding).toMatchObject({
+      reference: { sceneVersionId: capsule.version.id, environment: { versionId }, transition: "CUT" },
+      trigger: "OPEN_CHRONICLE_LENS",
+      completion: "PASSAGE_RULE",
+    });
     await page.setViewportSize({ width: 390, height: 844 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     const a11y = await new AxeBuilder({ page }).analyze();
@@ -116,7 +147,27 @@ test("Creator builds, versions, attaches, publishes and reopens a spatial moment
       path: `artifacts/parallax-integration-browser/${process.env.PARALLAX_A1_SOURCE_SHA?.slice(0, 12) ?? "unbound"}/studio/parallax-studio-desktop.png`,
       fullPage: true,
     });
-    await page.goto(`/studio/tales/${tale.id}`);
+    await page.getByRole("link", { name: /Synthetic Spatial Studio Chronicle/ }).click();
+    const attachment = page.getByRole("region", { name: "Spatial Moment attachment" });
+    await expect(attachment).toContainText("Environment revision 1 pinned");
+    await expect(attachment).toContainText("Guided alternative");
+    await expect(page).toHaveURL(new RegExp(`[?]block=${blockId}$`));
+    await page.screenshot({ path: testInfo.outputPath("passage-pinned-scene-desktop.png") });
+    await attachment.screenshot({ path: testInfo.outputPath("passage-scene-details-desktop.png") });
+    await expect(attachment.getByLabel("Contextual narrative override")).toHaveValue(contextualNarrative);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(attachment).toBeVisible();
+    await attachment.screenshot({ path: testInfo.outputPath("passage-pinned-scene-mobile.png") });
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await attachment.getByRole("link", { name: "Edit in Parallax" }).click();
+    await openCurrentScenePublication(page);
+    await expect(page.getByRole("button", { name: /v1.0.0/ })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByLabel("Contextual narrative override")).toHaveValue(contextualNarrative);
+    await page.getByLabel("Contextual narrative override").screenshot({
+      path: testInfo.outputPath("scene-context-restored.png"),
+    });
+    await page.getByRole("link", { name: /Synthetic Spatial Studio Chronicle/ }).click();
+    await expect(attachment).toContainText("Environment revision 1 pinned");
     const [validationResponse] = await Promise.all([
       page.waitForResponse(
         (response) =>
@@ -149,9 +200,13 @@ test("Creator builds, versions, attaches, publishes and reopens a spatial moment
       orderBy: { versionNumber: "desc" },
     });
     const reopened = JSON.parse(published.contentSnapshot);
-    expect(
-      validateSpatialMoment(reopened.chapters[0].blocks[0].presentation.spatialMoment, blockId).version.checksum,
-    ).toBe(capsule.version.checksum);
+    const publishedAttachment = validateSpatialMoment(
+      reopened.chapters[0].blocks[0].presentation.spatialMoment,
+      blockId,
+    );
+    expect(publishedAttachment.version.checksum).toBe(capsule.version.checksum);
+    expect(publishedAttachment.attachment.sceneBinding).toEqual(capsule.attachment.sceneBinding);
+    expect(reopened.chapters[0].blocks[0].completion).toEqual(saved.draft.chapters[0].blocks[0].completion);
     await page.goto(
       `/studio/parallax?chronicle=${tale.id}&definition=${capsule.definition.id}&entity=${capsule.version.entities[0].id}&block=${blockId}`,
     );
@@ -159,7 +214,7 @@ test("Creator builds, versions, attaches, publishes and reopens a spatial moment
     await expect(page.getByLabel("Clue or message")).toHaveValue("The northern harbor is your next bearing.");
     await page.getByLabel("Workspace layout", { exact: true }).selectOption("SPATIAL");
     await openCurrentScenePublication(page);
-    await expect(page.getByRole("button", { name: /v1.0.0/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /v1.0.0/ })).toHaveAttribute("aria-pressed", "true");
   } finally {
     // The guarded generic runner owns this disposable database. Keep immutable
     // publication and trial evidence together; its bound database is recreated
