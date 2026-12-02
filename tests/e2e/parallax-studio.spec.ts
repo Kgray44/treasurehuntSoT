@@ -16,7 +16,10 @@ import { createSpatialDraft } from "../../src/parallax/authoring";
 import { createRoomEnvironment } from "../../src/parallax/environment-authoring";
 import { createEnvironmentDraft } from "../../src/parallax/library-lifecycle-contracts";
 import { releaseEnvironmentVersion, saveEnvironmentDraft } from "../../src/parallax/library-lifecycle-service";
-import { environmentReleaseReference } from "../../src/parallax/environment-version-resolution";
+import {
+  environmentReleaseReference,
+  resolvePinnedEnvironment,
+} from "../../src/parallax/environment-version-resolution";
 import { saveSpatialDraftInTransaction } from "../../src/parallax/library-service";
 import { updateSceneEnvironmentVersion } from "../../src/parallax/scene-environment-authoring";
 import { simulationEnvironments } from "../../src/parallax/studio-validation";
@@ -87,9 +90,11 @@ test("Creator builds, versions, attaches, publishes and reopens a spatial moment
   const { versionId } = await releaseEnvironmentVersion(account.id, environment.id, revision);
   const environmentRow = await db.reusableAuthoringItemVersion.findUniqueOrThrow({ where: { id: versionId } });
   const sceneId = randomUUID();
+  const reference = environmentReleaseReference(environmentRow);
+  const pinnedEnvironment = await resolvePinnedEnvironment(account.id, reference);
   const draft = updateSceneEnvironmentVersion(createSpatialDraft(sceneId, "Desk Map", tale.id), {
-    room,
-    reference: environmentReleaseReference(environmentRow),
+    room: pinnedEnvironment.room,
+    reference,
   });
   await db.$transaction((tx) => saveSpatialDraftInTransaction(account.id, draft, 0, tx));
   try {
