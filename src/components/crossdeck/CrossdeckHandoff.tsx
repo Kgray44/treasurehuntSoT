@@ -127,7 +127,7 @@ function CrossdeckHandoffSession({
   const current = useRef<SyncSnapshot | null>(null);
   const pending = useRef<SyncCommand | null>(null);
   const lock = useRef(false);
-  const resumed = useRef(new Set<string>());
+  const receiving = useRef(new Map<string, { working: boolean; attemptedRevision?: number }>());
   const lastApplied = useRef(new Map<string, number>());
   const bridge = useCrossdeckContinuity();
   const resumeRef = useRef(resume);
@@ -157,7 +157,7 @@ function CrossdeckHandoffSession({
     transport.current = sync;
     const controller = new AbortController();
     commandController.current = controller;
-    const applied = resumed.current;
+    const applied = receiving.current;
     const versions = lastApplied.current;
     let stopped = false;
     let hadFailure = false;
@@ -172,6 +172,15 @@ function CrossdeckHandoffSession({
         current.current = next;
         hadFailure = false;
         if (!unchanged) setSnapshot(next);
+        const pendingAck = pending.current?.payload;
+        if (pendingAck?.action === "acknowledge") {
+          const receipt = next.handoffs.find((handoff) => handoff.id === pendingAck.handoffId);
+          if (receipt?.state !== "COMMITTED") {
+            pending.current = null;
+            setRetryPayload(null);
+            if (receipt?.state === "ACKNOWLEDGED") setMessage("Delivery confirmed.");
+          }
+        }
         const connectedNow = navigator.onLine !== false;
         setOnline(connectedNow);
         connectionRef.current?.(connectedNow ? "live" : "offline");
@@ -203,6 +212,8 @@ function CrossdeckHandoffSession({
           lock.current = false;
           setBusy(false);
           setRetryPayload(null);
+          applied.clear();
+          versions.clear();
           setSurfaces([]);
         }
       },
@@ -240,8 +251,10 @@ function CrossdeckHandoffSession({
   const command = useCallback(
     async (payload: SyncCommand["payload"], retry = false) => {
       if (lock.current || !transport.current || !current.current) return;
+      if (retry && !pending.current) return;
       const signalOnly = ["gesture-arm", "gesture-receive", "gesture-cancel"].includes(payload.action);
-      if (payload.action.startsWith("gesture-") && pending.current && !retry) return;
+      if ((payload.action.startsWith("gesture-") || payload.action === "acknowledge") && pending.current && !retry)
+        return;
       const recoverOrigin = payload.action === "recover" ? document.activeElement : null;
       lock.current = true;
       setBusy(true);
@@ -268,6 +281,7 @@ function CrossdeckHandoffSession({
             };
       pending.current = input;
       const isGesture = payload.action.startsWith("gesture-");
+      const isAcknowledgment = payload.action === "acknowledge";
       if (!isGesture) setRetryPayload(payload);
       const sessionTransport = transport.current;
       const signal = commandController.current?.signal;
@@ -275,7 +289,8 @@ function CrossdeckHandoffSession({
       try {
         const sendExact = () => sessionTransport.send(input, signal);
         const next = await sendExact().catch(async (error: unknown) => {
-          if (!isGesture || (error instanceof SyncTransportError && error.status < 500)) throw error;
+          if ((!isGesture && !isAcknowledgment) || (error instanceof SyncTransportError && error.status < 500))
+            throw error;
           // An interrupted response can follow a successful write. Retry the same command, never a fresh offer.
           await new Promise((resolve) => setTimeout(resolve, 180));
           if (
@@ -287,6 +302,14 @@ function CrossdeckHandoffSession({
               !current.current?.handoffs.some((handoff) => handoff.id === payload.gestureId))
           )
             throw error;
+          if (payload.action === "acknowledge") {
+            const latest = current.current;
+            const receipt = latest?.handoffs.find(
+              (handoff) => handoff.id === payload.handoffId && handoff.targetId === latest.surfaceId,
+            );
+            if (latest && receipt?.state === "ACKNOWLEDGED") return latest;
+            if (receipt?.state !== "COMMITTED") throw error;
+          }
           return sendExact();
         });
         if (!stillCurrent()) return;
@@ -324,6 +347,21 @@ function CrossdeckHandoffSession({
         return next;
       } catch (error) {
         if (!stillCurrent()) return;
+        const latest = current.current;
+        if (
+          payload.action === "acknowledge" &&
+          latest?.handoffs.some(
+            (handoff) =>
+              handoff.id === payload.handoffId &&
+              handoff.targetId === latest.surfaceId &&
+              handoff.state === "ACKNOWLEDGED",
+          )
+        ) {
+          pending.current = null;
+          setRetryPayload(null);
+          setMessage("Delivery confirmed.");
+          return latest;
+        }
         if (isGesture || (error instanceof SyncTransportError && error.status < 500)) {
           pending.current = null;
           setRetryPayload(null);
@@ -335,11 +373,13 @@ function CrossdeckHandoffSession({
             error.status === 409 &&
             error.message === "The Chart gesture ended.";
           setMessage(
-            endedGesture
-              ? gestureRecoveryMessage
-              : error instanceof Error
-                ? error.message
-                : "Check the transfer before trying again.",
+            isAcknowledgment && pending.current === input
+              ? "Your view is open. Delivery confirmation is pending."
+              : endedGesture
+                ? gestureRecoveryMessage
+                : error instanceof Error
+                  ? error.message
+                  : "Check the transfer before trying again.",
           );
         }
       } finally {
@@ -368,29 +408,41 @@ function CrossdeckHandoffSession({
       await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     };
     const apply = async () => {
-      for (const h of snapshot.handoffs) {
-        if (h.targetId !== snapshot.surfaceId || h.state !== "COMMITTED" || resumed.current.has(h.id)) continue;
-        resumed.current.add(h.id);
+      const receipts = receiving.current;
+      const committedHandoffs = snapshot.handoffs.filter(
+        (h) => h.targetId === snapshot.surfaceId && h.state === "COMMITTED",
+      );
+      const committedIds = new Set(committedHandoffs.map((h) => h.id));
+      const committedObjects = new Set(committedHandoffs.map((h) => objectKey(h.object)));
+      for (const id of receipts.keys()) {
+        if (!committedIds.has(id)) receipts.delete(id);
+      }
+      for (const h of committedHandoffs) {
+        if (cancelled) return;
+        if (pending.current) continue;
+        const progress = receipts.get(h.id) ?? { working: false };
+        if (progress.working || progress.attemptedRevision === snapshot.revision) continue;
+        progress.working = true;
+        receipts.set(h.id, progress);
         try {
-          const committed = snapshot.presentations.find((p) => objectKey(p.object) === objectKey(h.object));
-          await open(h.object, h.context, h.mode, committed?.custody !== snapshot.surfaceId);
-          if (cancelled) {
-            resumed.current.delete(h.id);
-            return;
+          if (progress.attemptedRevision === undefined) {
+            const key = objectKey(h.object);
+            const committed = snapshot.presentations.find((p) => objectKey(p.object) === key);
+            await open(h.object, h.context, h.mode, committed?.custody !== snapshot.surfaceId);
+            if (cancelled) return;
+            if (committed) lastApplied.current.set(key, committed.revision);
           }
-          const next = await command({ action: "acknowledge", handoffId: h.id });
-          if (!next) resumed.current.delete(h.id);
-          else {
-            const p = next.presentations.find((p) => objectKey(p.object) === objectKey(h.object));
-            if (p) lastApplied.current.set(objectKey(p.object), p.revision);
-          }
+          progress.attemptedRevision = snapshot.revision;
+          await command({ action: "acknowledge", handoffId: h.id });
         } catch {
-          resumed.current.delete(h.id);
-          setMessage("This view could not open. The transfer remains recoverable.");
+          if (!cancelled) setMessage("This view could not open. The transfer remains recoverable.");
+        } finally {
+          progress.working = false;
         }
       }
       for (const p of snapshot.presentations) {
         if (cancelled) return;
+        if (committedObjects.has(objectKey(p.object))) continue;
         if (followingFamilyRef.current !== undefined && followingFamilyRef.current !== p.object.family) continue;
         const previous = lastApplied.current.get(objectKey(p.object));
         if ((p.custody === snapshot.surfaceId && previous !== undefined) || previous === p.revision) continue;

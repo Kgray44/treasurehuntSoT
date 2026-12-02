@@ -373,3 +373,67 @@ it("opens the manual destination picker without sending when two devices see the
   expect(screen.getByRole("button", { name: "Send view" })).toBeDisabled();
   expect(mocks.send.mock.calls.map(([command]) => command.payload.action)).toEqual(["gesture-arm", "gesture-cancel"]);
 });
+
+it.each([1, 2])(
+  "retries the same acknowledgment after losing %i replies without reopening the Chart",
+  async (lostReplies) => {
+    const object = { family: "MAP", objectId: "chart", version: "published-version" } as const;
+    const snapshot: SyncSnapshot = {
+      revision: 5,
+      nextSequence: 2,
+      surfaceId: "surface",
+      voyageId: "voyage",
+      observedAt: new Date().toISOString(),
+      focus: {},
+      presentations: [
+        {
+          object,
+          title: "Released Chart",
+          visibility: "PERSONAL",
+          custody: "other",
+          focus: "other",
+          views: { surface: "SEND_VIEW" },
+          context: {},
+          revision: 1,
+        },
+      ],
+      handoffs: [
+        {
+          id: "accepted",
+          sourceId: "other",
+          targetId: "surface",
+          object,
+          context: {},
+          mode: "SEND_VIEW",
+          title: "Released Chart",
+          visibility: "PERSONAL",
+          state: "COMMITTED",
+          requestedAt: new Date().toISOString(),
+          expiresAt: new Date(Date.now() + 120000).toISOString(),
+        },
+      ],
+    };
+    for (let i = 0; i < lostReplies; i++) mocks.send.mockRejectedValueOnce(new TypeError("Response lost"));
+    mocks.send.mockResolvedValueOnce({
+      ...snapshot,
+      revision: 6,
+      nextSequence: 3,
+      handoffs: [{ ...snapshot.handoffs[0], state: "ACKNOWLEDGED" }],
+    });
+    const resume = vi.fn();
+    render(<CrossdeckHandoff voyageId="voyage" csrfToken="csrf" object={null} context={{}} resume={resume} />);
+    await act(async () => mocks.next!(snapshot));
+
+    if (lostReplies === 2) {
+      const retry = await screen.findByRole("button", { name: "Check and retry transfer" });
+      expect(screen.getByText("Your view is open. Delivery confirmation is pending.")).toBeVisible();
+      expect(mocks.send).toHaveBeenCalledTimes(2);
+      fireEvent.click(retry);
+    }
+    await waitFor(() => expect(mocks.send).toHaveBeenCalledTimes(lostReplies + 1));
+    const [first] = mocks.send.mock.calls[0];
+    expect(first.payload).toEqual({ action: "acknowledge", handoffId: "accepted" });
+    expect(mocks.send.mock.calls.map(([input]) => input)).toEqual(Array(lostReplies + 1).fill(first));
+    expect(resume).toHaveBeenCalledOnce();
+  },
+);

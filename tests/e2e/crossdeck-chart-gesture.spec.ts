@@ -1,7 +1,7 @@
 // @sounding-line-registration owner=project-crossdeck suite=browser.crossdeck contracts=crossdeck.phase2.continuity
 import { expect, test, type BrowserContext, type Page, type Video } from "@playwright/test";
 import { db } from "../../src/lib/db";
-import type { DeckState } from "../../src/crossdeck/sync-contracts";
+import type { DeckState, SyncSnapshot } from "../../src/crossdeck/sync-contracts";
 import { createAccountSession } from "../../src/wayfarer/accounts";
 import { createCrossdeckRefitFixture, removeCrossdeckRefitFixture } from "./fixtures/crossdeck-refit";
 import { authenticateClosure, openClosureJournal, openClosureMap } from "./fixtures/landfall-closure";
@@ -110,14 +110,17 @@ async function enableGestures(page: Page, baseURL: string) {
 
 test.afterAll(() => db.$disconnect());
 
-for (const { reducedMotion, reconnect } of [
-  { reducedMotion: "reduce", reconnect: false },
-  { reducedMotion: "no-preference", reconnect: false },
-  { reducedMotion: "reduce", reconnect: true },
+for (const { reducedMotion, reconnect, lostAcknowledgments } of [
+  { reducedMotion: "reduce", reconnect: false, lostAcknowledgments: 0 },
+  { reducedMotion: "no-preference", reconnect: false, lostAcknowledgments: 1 },
+  { reducedMotion: "reduce", reconnect: true, lostAcknowledgments: 0 },
+  { reducedMotion: "reduce", reconnect: false, lostAcknowledgments: 2 },
 ] as const) {
   const name = reconnect
     ? "a returning receiver needs a fresh camera release"
-    : `a palm-fist and fist-palm transfer opens the pinned Chart without a picker (${reducedMotion})`;
+    : lostAcknowledgments === 2
+      ? "the receiver can confirm the open Chart after both acknowledgment replies are lost"
+      : `a palm-fist and fist-palm transfer opens the pinned Chart without a picker (${reducedMotion})`;
   test(name, async ({ browser, baseURL }, testInfo) => {
     if (!baseURL) throw new Error("An isolated origin is required");
     const fixture = await createCrossdeckRefitFixture();
@@ -229,6 +232,47 @@ for (const { reducedMotion, reconnect } of [
         }
         return route.continue();
       });
+      const acknowledgmentIds: string[] = [];
+      if (lostAcknowledgments) {
+        let acknowledgingHandoff: string | undefined;
+        let lastReadBeforeAcknowledgment: SyncSnapshot | undefined;
+        await receiver.route("**/api/crossdeck/sync?**", async (route) => {
+          const request = route.request();
+          if (lostAcknowledgments === 2 && request.method() === "GET") {
+            const upstream = await route.fetch();
+            if (upstream.ok() && lastReadBeforeAcknowledgment && acknowledgmentIds.length <= lostAcknowledgments) {
+              const snapshot = (await upstream.json()) as SyncSnapshot;
+              if (
+                snapshot.handoffs.some(
+                  (handoff) => handoff.id === acknowledgingHandoff && handoff.state === "ACKNOWLEDGED",
+                )
+              ) {
+                // Deliver the last real receiver snapshot while the receipt response is delayed.
+                return route.fulfill({ response: upstream, json: lastReadBeforeAcknowledgment });
+              }
+            }
+            return route.fulfill({ response: upstream });
+          }
+          const payload = request.method() === "POST" ? request.postDataJSON()?.payload : undefined;
+          if (payload?.action !== "acknowledge") return route.continue();
+          acknowledgingHandoff = payload.handoffId;
+          acknowledgmentIds.push(request.postDataJSON().messageId);
+          if (lostAcknowledgments === 2 && acknowledgmentIds.length === 1) {
+            const before = await receiver.request.get(request.url());
+            expect(before.ok()).toBe(true);
+            lastReadBeforeAcknowledgment = (await before.json()) as SyncSnapshot;
+            expect(lastReadBeforeAcknowledgment.handoffs).toContainEqual(
+              expect.objectContaining({ id: acknowledgingHandoff, state: "COMMITTED" }),
+            );
+          }
+          if (acknowledgmentIds.length <= lostAcknowledgments) {
+            const upstream = await route.fetch();
+            expect(upstream.ok()).toBe(true);
+            return route.abort("connectionreset");
+          }
+          return route.continue();
+        });
+      }
       const releasedAt = Date.now();
       const interrupted = reconnect
         ? desktop.waitForResponse(
@@ -266,6 +310,30 @@ for (const { reducedMotion, reconnect } of [
       await expect.poll(() => attempts.length).toBe(2);
       expect(new Set(attempts).size).toBe(1);
       await expect(desktop.getByText(/is open on your other device/)).toBeVisible();
+      if (lostAcknowledgments === 2) {
+        await expect(
+          phone.getByText("Your view is open. Delivery confirmation is pending.", { exact: true }),
+        ).toBeVisible();
+        const retry = phone.getByRole("button", { name: "Check and retry transfer" });
+        expect(acknowledgmentIds).toHaveLength(2);
+        await expect(retry).toBeEnabled();
+        await testInfo.attach("receiver-open-confirmation-pending", {
+          body: await phone.screenshot(),
+          contentType: "image/png",
+        });
+        await retry.click();
+        await expect.poll(() => acknowledgmentIds.length).toBe(3);
+      }
+      if (lostAcknowledgments) {
+        expect(acknowledgmentIds.length).toBeGreaterThanOrEqual(1);
+        expect(acknowledgmentIds.length).toBeLessThanOrEqual(lostAcknowledgments + 1);
+        expect(new Set(acknowledgmentIds).size).toBe(1);
+        await expect(phone.getByRole("button", { name: "Check and retry transfer" })).toHaveCount(0);
+        await testInfo.attach("receiver-acknowledgment-recovery", {
+          body: JSON.stringify({ observedAttempts: acknowledgmentIds.length, uniqueCommands: 1 }),
+          contentType: "application/json",
+        });
+      }
       await testInfo.attach(`source-delivered-${reducedMotion}`, {
         body: await desktop.screenshot(),
         contentType: "image/png",
