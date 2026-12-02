@@ -8337,6 +8337,203 @@
               },
               {
                 "action": "click",
+                "role": "link",
+                "name": "← Device connections"
+              },
+              {
+                "action": "assert",
+                "role": "link",
+                "name": "Find the Hand interaction laboratory",
+                "text": "Find the Hand interaction laboratory",
+                "path": "/devices/pair",
+                "returnPath": true,
+                "state": "RETURNED"
+              }
+            ]
+          },
+          {
+            "id": "take-aim-selection-and-fallback",
+            "roles": ["ANONYMOUS"],
+            "outcome": "A person passes the movement check, opts in to target selection, aims and pinches in the disclosed demo, selects through an ordinary control, and returns.",
+            "steps": [
+              {
+                "action": "click",
+                "role": "link",
+                "name": "Find the Hand interaction laboratory"
+              },
+              {
+                "action": "assert",
+                "role": "heading",
+                "name": "Find your point.",
+                "text": "Find your point.",
+                "path": "/devices/reach",
+                "kind": "outcome",
+                "meaning": "The visible device link opens the Reach workspace without pairing or camera access.",
+                "state": "WELCOME"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Explore guided demo"
+              },
+              {
+                "action": "assert",
+                "role": "status",
+                "name": "Reach status",
+                "text": "Your hand is ready",
+                "path": "/devices/reach",
+                "kind": "outcome",
+                "meaning": "The user sees a clearly disclosed simulated hand, distinct detection and posture readiness.",
+                "state": "TRACKING",
+                "feedbackBoundary": true
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Set up relative movement"
+              },
+              {
+                "action": "assert",
+                "role": "img",
+                "name": "Target 1 of 5",
+                "state": "RELATIVE_TRAINING"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Move demo hand to target"
+              },
+              {
+                "action": "assert",
+                "role": "img",
+                "name": "Target 2 of 5"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Move demo hand to target"
+              },
+              {
+                "action": "assert",
+                "role": "img",
+                "name": "Target 3 of 5"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Move demo hand to target"
+              },
+              {
+                "action": "assert",
+                "role": "img",
+                "name": "Target 4 of 5"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Move demo hand to target"
+              },
+              {
+                "action": "assert",
+                "role": "img",
+                "name": "Target 5 of 5"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Move demo hand to target"
+              },
+              {
+                "action": "assert",
+                "role": "button",
+                "name": "Check five new targets",
+                "text": "Check five new targets",
+                "path": "/devices/reach",
+                "kind": "outcome",
+                "meaning": "Comfortable center and four directions establish a separate movement-control mapping."
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Check five new targets"
+              },
+              {
+                "action": "assert",
+                "role": "img",
+                "name": "Target 1 of 5",
+                "state": "RELATIVE_VALIDATION"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Move demo hand to target"
+              },
+              {
+                "action": "assert",
+                "role": "img",
+                "name": "Target 2 of 5"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Move demo hand to target"
+              },
+              {
+                "action": "assert",
+                "role": "img",
+                "name": "Target 3 of 5"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Move demo hand to target"
+              },
+              {
+                "action": "assert",
+                "role": "img",
+                "name": "Target 4 of 5"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Move demo hand to target"
+              },
+              {
+                "action": "assert",
+                "role": "img",
+                "name": "Target 5 of 5"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Move demo hand to target"
+              },
+              {
+                "action": "assert",
+                "role": "heading",
+                "name": "Independent check passed",
+                "text": "Independent check passed",
+                "path": "/devices/reach",
+                "kind": "outcome",
+                "meaning": "Independent cursor-control targets pass without claiming physically accurate absolute pointing.",
+                "state": "RELATIVE_RESULTS"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Open pointing playground"
+              },
+              {
+                "action": "assert",
+                "role": "heading",
+                "name": "Follow your movement.",
+                "text": "Follow your movement.",
+                "path": "/devices/reach",
+                "kind": "outcome",
+                "meaning": "The movement mode reaches its own cursor playground with explicit relative instructions."
+              },
+              {
+                "action": "click",
                 "role": "button",
                 "name": "Try target selection"
               },
