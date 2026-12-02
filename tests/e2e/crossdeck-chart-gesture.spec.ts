@@ -1089,6 +1089,7 @@ async function exerciseAmbiguousChartRelease(
 
       await expect(picker).toBeHidden({ timeout: 15_000 });
       const closedAt = Date.now();
+      await expect(desktop.getByRole("heading", { name: "Charts and locations", exact: true })).toBeVisible();
       // The isolated browser and service share a host clock.
       if (resolution === "expire") expect(closedAt).toBeGreaterThanOrEqual(Date.parse(held.expiresAt));
       else expect(closedAt).toBeLessThan(Date.parse(held.expiresAt));
@@ -1106,6 +1107,10 @@ async function exerciseAmbiguousChartRelease(
         body: await desktop.screenshot(),
         contentType: "image/png",
       });
+      if (resolution === "cancel") {
+        await desktop.keyboard.press("Escape");
+        await expect(desktop.getByRole("heading", { name: "Charts and locations", exact: true })).toBeHidden();
+      }
       return;
     }
     await desktop.keyboard.press("Tab");
