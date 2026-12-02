@@ -15,6 +15,8 @@ async function simulateCamera(context: BrowserContext) {
     let pose: "open" | "fist" | "empty" = "empty";
     const captures: { at: number; age: number; pose: string; hands: number }[] = [];
     Object.defineProperty(window, "crossdeckReplayCaptures", { value: [captures] });
+    const cameraTracks: MediaStreamTrack[] = [];
+    Object.defineProperty(window, "crossdeckCameraTracks", { value: cameraTracks });
     window.addEventListener("synthetic-camera-pose", (event) => {
       pose = (event as CustomEvent<typeof pose>).detail;
     });
@@ -25,6 +27,7 @@ async function simulateCamera(context: BrowserContext) {
         canvas.height = 480;
         const context = canvas.getContext("2d")!;
         const stream = canvas.captureStream(24);
+        cameraTracks.push(...stream.getVideoTracks());
         let shade = 0;
         const paint = () => {
           if (stream.getVideoTracks()[0].readyState !== "live") {
@@ -211,20 +214,57 @@ async function enableGestures(page: Page, baseURL: string) {
 
 test.afterAll(() => db.$disconnect());
 
-for (const { reducedMotion, reconnect, lostAcknowledgments, trackingLoss } of [
-  { reducedMotion: "reduce", reconnect: false, lostAcknowledgments: 0, trackingLoss: false },
-  { reducedMotion: "no-preference", reconnect: false, lostAcknowledgments: 1, trackingLoss: false },
-  { reducedMotion: "reduce", reconnect: true, lostAcknowledgments: 0, trackingLoss: false },
-  { reducedMotion: "reduce", reconnect: false, lostAcknowledgments: 2, trackingLoss: false },
-  { reducedMotion: "no-preference", reconnect: false, lostAcknowledgments: 0, trackingLoss: true },
+for (const { name, reducedMotion, interruption, lostAcknowledgments, trackingLoss } of [
+  {
+    name: "a palm-fist and fist-palm transfer opens the pinned Chart without a picker (reduce)",
+    reducedMotion: "reduce",
+    interruption: null,
+    lostAcknowledgments: 0,
+    trackingLoss: false,
+  },
+  {
+    name: "a palm-fist and fist-palm transfer opens the pinned Chart without a picker (no-preference)",
+    reducedMotion: "no-preference",
+    interruption: null,
+    lostAcknowledgments: 1,
+    trackingLoss: false,
+  },
+  {
+    name: "a returning receiver needs a fresh camera release",
+    reducedMotion: "reduce",
+    interruption: "reconnection",
+    lostAcknowledgments: 0,
+    trackingLoss: false,
+  },
+  {
+    name: "the receiver can confirm the open Chart after both acknowledgment replies are lost",
+    reducedMotion: "reduce",
+    interruption: null,
+    lostAcknowledgments: 2,
+    trackingLoss: false,
+  },
+  {
+    name: "tracking loss on either screen requires fresh poses before a Chart can transfer",
+    reducedMotion: "no-preference",
+    interruption: null,
+    lostAcknowledgments: 0,
+    trackingLoss: true,
+  },
+  {
+    name: "disconnecting a claiming phone leaves the Chart on the source",
+    reducedMotion: "reduce",
+    interruption: "revocation",
+    lostAcknowledgments: 0,
+    trackingLoss: false,
+  },
+  {
+    name: "an expired Chart ignores a stale release and accepts a new pickup",
+    reducedMotion: "reduce",
+    interruption: "expiry",
+    lostAcknowledgments: 0,
+    trackingLoss: false,
+  },
 ] as const) {
-  const name = trackingLoss
-    ? "tracking loss on either screen requires fresh poses before a Chart can transfer"
-    : reconnect
-      ? "a returning receiver needs a fresh camera release"
-      : lostAcknowledgments === 2
-        ? "the receiver can confirm the open Chart after both acknowledgment replies are lost"
-        : `a palm-fist and fist-palm transfer opens the pinned Chart without a picker (${reducedMotion})`;
   test(name, async ({ browser, baseURL }, testInfo) => {
     if (!baseURL) throw new Error("An isolated origin is required");
     const fixture = await createCrossdeckRefitFixture();
@@ -283,6 +323,21 @@ for (const { reducedMotion, reconnect, lostAcknowledgments, trackingLoss } of [
         const row = await db.crossdeckDeck.findFirst({ where: { membership: { playthroughId: voyage.id } } });
         return row ? (JSON.parse(row.state) as DeckState) : undefined;
       };
+      const management = interruption === "revocation" ? await source.newPage() : null;
+      const disconnect = management?.getByRole("button", { name: "Disconnect Phone", exact: true });
+      if (management && disconnect) {
+        await management.goto(baseURL + "/account/devices");
+        const phoneOptions = management.getByRole("listitem").filter({
+          has: management.getByRole("heading", { name: "Phone", exact: true }),
+        });
+        await phoneOptions.getByText("Device options", { exact: true }).click();
+        await expect(disconnect).toBeVisible();
+      }
+      const activeReceiverTracks = () =>
+        phone.evaluate(() => {
+          const tracks: MediaStreamTrack[] = Reflect.get(window, "crossdeckCameraTracks");
+          return tracks.filter((track) => track.readyState === "live").length;
+        });
       const recordingStartMs = Date.now() - pageCreatedAt;
       await openClosureMap(desktop);
       await setPose(phone, "fist");
@@ -320,6 +375,37 @@ for (const { reducedMotion, reconnect, lostAcknowledgments, trackingLoss } of [
         (response) =>
           response.url().includes("/api/crossdeck/sync") && response.request().method() === "GET" && response.ok(),
       );
+      let expiredId: string | undefined;
+      if (interruption === "expiry") {
+        expiredId = (await deck())?.gesture?.id;
+        expect(expiredId).toBeTruthy();
+        await expect(
+          desktop.getByText("The Chart stayed here. Pick it up again or use the Send button.", { exact: true }),
+        ).toBeVisible({ timeout: 15_000 });
+        await expect(held).toBeHidden();
+        await expect(readyToGrab).toBeHidden();
+        await observePose(phone, "open");
+        expect((await deck())?.gesture).toBeUndefined();
+        expect((await deck())?.handoffs).toEqual([]);
+        await expect(phone.locator("[data-crossdeck-companion]")).toHaveAttribute("data-companion-role", "JOURNAL");
+        await testInfo.attach("expired-chart-stayed-on-source", {
+          body: await desktop.screenshot(),
+          contentType: "image/png",
+        });
+        await setPose(phone, "fist");
+        await setPose(desktop, "open");
+        await expect(readyToGrab).toBeVisible();
+        await setPose(desktop, "fist");
+        await expect(held).toBeVisible();
+        expect((await deck())?.gesture?.id).not.toBe(expiredId);
+        await phone.waitForResponse(
+          async (response) =>
+            response.url().includes("/api/crossdeck/sync") &&
+            response.request().method() === "GET" &&
+            response.ok() &&
+            Boolean((await response.json()).gesture?.id),
+        );
+      }
       const setReceiverLifecycle = async (lifecycle: "BACKGROUND" | "ACTIVE") => {
         await expect
           .poll(
@@ -345,9 +431,18 @@ for (const { reducedMotion, reconnect, lostAcknowledgments, trackingLoss } of [
       await source.route("**/api/crossdeck/sync?**", async (route) => {
         const request = route.request();
         if (!isGestureSend(request)) return route.continue();
-        if (reconnect) {
+        if (interruption === "reconnection") {
           await setReceiverLifecycle("BACKGROUND");
           await setReceiverLifecycle("ACTIVE");
+          return route.continue();
+        }
+        if (management && disconnect) {
+          const claimingGesture = (await deck())?.gesture;
+          expect(claimingGesture?.receivers).toHaveLength(1);
+          await disconnect.click();
+          await expect(
+            management.getByText("Device disconnected. Its access has ended.", { exact: true }),
+          ).toBeVisible();
           return route.continue();
         }
         attempts.push(request.postDataJSON().messageId);
@@ -400,11 +495,13 @@ for (const { reducedMotion, reconnect, lostAcknowledgments, trackingLoss } of [
         });
       }
       const releasedAt = Date.now();
-      const interrupted = reconnect
-        ? desktop.waitForResponse(
-            (response) => response.url().includes("/api/crossdeck/sync") && isGestureSend(response.request()),
-          )
-        : undefined;
+      if (interruption === "revocation") await expect.poll(activeReceiverTracks).toBeGreaterThan(0);
+      const interrupted =
+        interruption === "reconnection" || interruption === "revocation"
+          ? desktop.waitForResponse(
+              (response) => response.url().includes("/api/crossdeck/sync") && isGestureSend(response.request()),
+            )
+          : undefined;
       const received = phone.locator("[data-companion-object]");
       const recoveryCue = phone.getByRole("status").filter({
         hasText: "Gesture interrupted. Make a fist, then open your hand to receive the Chart.",
@@ -435,9 +532,21 @@ for (const { reducedMotion, reconnect, lostAcknowledgments, trackingLoss } of [
           desktop.getByText("The Chart stayed here. Pick it up again or use the Send button.", { exact: true }),
         ).toBeVisible();
         expect((await deck())?.handoffs).toEqual([]);
-        await expect(phone.getByRole("heading", { name: "Journal companion" })).toBeVisible();
-        await expect(phone.locator("[data-crossdeck-companion]")).toHaveAttribute("data-companion-role", "JOURNAL");
-        await testInfo.attach("chart-stayed-on-source-after-reconnect", {
+        if (interruption === "revocation") {
+          await expect(phone.getByRole("heading", { name: "Reconnect this device", exact: true })).toBeVisible({
+            timeout: 15_000,
+          });
+          await expect(phone.locator("[data-crossdeck-companion]")).toHaveCount(0);
+          await expect.poll(activeReceiverTracks).toBe(0);
+          await testInfo.attach("revoked-phone-camera-off", {
+            body: await phone.screenshot(),
+            contentType: "image/png",
+          });
+        } else {
+          await expect(phone.getByRole("heading", { name: "Journal companion" })).toBeVisible();
+          await expect(phone.locator("[data-crossdeck-companion]")).toHaveAttribute("data-companion-role", "JOURNAL");
+        }
+        await testInfo.attach("chart-stayed-on-source-after-interruption", {
           body: await desktop.screenshot(),
           contentType: "image/png",
         });
@@ -454,6 +563,7 @@ for (const { reducedMotion, reconnect, lostAcknowledgments, trackingLoss } of [
         state: "ACKNOWLEDGED",
       });
       expect((await deck())!.handoffs).toHaveLength(1);
+      if (expiredId) expect(handoff.id).not.toBe(expiredId);
       if (trackingLoss) {
         expect(releaseSignalIds).toHaveLength(1);
         await expect(recoveryCue).toHaveCount(0);

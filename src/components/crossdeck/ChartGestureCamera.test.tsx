@@ -96,3 +96,33 @@ it("shows recovery for the interrupted incoming Chart and clears it on release o
   view.rerender(<ChartGestureCamera {...props} incomingId="chart-c" />);
   expect(screen.queryByText(text)).toBeNull();
 });
+
+it("requires a fresh acquisition before showing readiness again after a held Chart expires", () => {
+  const hold = vi.fn();
+  const text = "Ready to pick up this Chart.";
+  const props = {
+    enabled: true,
+    sourceKey: "chart:edition:source",
+    incomingId: null,
+    hold,
+    release: vi.fn(),
+    suspend: vi.fn(),
+  };
+  const view = render(<ChartGestureCamera {...props} holding={false} />);
+
+  camera.phase.mockReturnValue("READY");
+  act(() => camera.observe?.());
+  expect(screen.getByText(text)).toBeTruthy();
+
+  camera.phase.mockReturnValue("HELD");
+  act(() => camera.observe?.());
+  expect(hold).toHaveBeenCalledOnce();
+  view.rerender(<ChartGestureCamera {...props} holding />);
+
+  view.rerender(<ChartGestureCamera {...props} holding={false} />);
+  expect(screen.queryByText(text)).toBeNull();
+
+  camera.phase.mockReturnValue("READY");
+  act(() => camera.observe?.());
+  expect(screen.getByText(text)).toBeTruthy();
+});

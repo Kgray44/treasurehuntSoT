@@ -71,6 +71,7 @@ export function ChartGestureCamera(inputs: CameraInputs) {
         }
         if (phase === "READY" && sourceKey && !incomingId) setStatus("Ready to pick up this Chart.");
         if (phase === "HELD" && sourceKey && !incomingId) {
+          setStatus("");
           recognizer = new ChartTransferGesture();
           hold();
         }
