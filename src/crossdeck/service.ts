@@ -3,6 +3,7 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 import { CHALLENGE_MS, CrossdeckError, presence, type CrossdeckAction, type SurfaceRole } from "./contracts";
 
 import { emptyDeck, type DeckState } from "./sync-contracts";
+import { committedChanges, type CommittedChange } from "./notifications";
 
 export type Actor = { accountId: string; id: string };
 type Store = Prisma.TransactionClient;
@@ -127,13 +128,15 @@ async function withdrawParticipantGesture(tx: Store, membershipId: string, surfa
   }
   const state = JSON.parse(row.state) as DeckState;
   const gesture = state.gesture;
-  if (gesture && (gesture.sourceId === surfaceId || gesture.receivers.includes(surfaceId))) delete state.gesture;
+  const retired = gesture && (gesture.sourceId === surfaceId || gesture.receivers.includes(surfaceId));
+  if (retired) delete state.gesture;
   // An arm or claim that read the old lifecycle must contend on this revision before saving.
   const updated = await tx.crossdeckDeck.updateMany({
     where: { id: row.id, revision: row.revision },
     data: { state: JSON.stringify(state), revision: { increment: 1 } },
   });
   if (updated.count !== 1) throw new CrossdeckError(409, "This device changed. Refresh and try again.");
+  return retired ? row.revision + 1 : undefined;
 }
 export function createCrossdeckService(db: PrismaClient, clock = () => new Date()) {
   return {
@@ -176,7 +179,8 @@ export function createCrossdeckService(db: PrismaClient, clock = () => new Date(
     },
     async act(actor: Actor, action: CrossdeckAction) {
       const now = clock();
-      return db.$transaction(async (tx) => {
+      let retiredGesture: CommittedChange | undefined;
+      const result = await db.$transaction(async (tx) => {
         const auth = await authority(tx, actor, now);
         const retentionCutoff = new Date(now.getTime() - 7 * 86_400_000);
         await tx.crossdeckSurfaceSession.deleteMany({
@@ -287,13 +291,18 @@ export function createCrossdeckService(db: PrismaClient, clock = () => new Date(
           });
           return { code, expiresAt: expiresAt.toISOString(), voyageId: s.membership.playthroughId };
         }
+        const retireGesture = async () => {
+          const revision = await withdrawParticipantGesture(tx, s.membershipId, s.surfaceId);
+          if (revision !== undefined)
+            retiredGesture = { accountId: actor.accountId, voyageId: s.membership.playthroughId, revision };
+        };
         if (action.action === "remove") {
           await tx.crossdeckSurfaceSession.update({
             where: { id: s.id },
             data: { revokedAt: now, lifecycle: "REVOKED" },
           });
           await tx.crossdeckPairingChallenge.deleteMany({ where: { sourceId: s.id } });
-          await withdrawParticipantGesture(tx, s.membershipId, s.surfaceId);
+          await retireGesture();
           return { removed: true };
         }
         if (action.action === "role") roleAllowed(action.role, s, actor);
@@ -313,9 +322,11 @@ export function createCrossdeckService(db: PrismaClient, clock = () => new Date(
           (action.action === "role" && s.role !== "SHARED_CREW_DISPLAY" && action.role === "SHARED_CREW_DISPLAY") ||
           (action.action === "heartbeat" && s.lifecycle === "ACTIVE" && action.lifecycle !== "ACTIVE")
         )
-          await withdrawParticipantGesture(tx, s.membershipId, s.surfaceId);
+          await retireGesture();
         return { surface: dto(changed, actor, now) };
       });
+      if (retiredGesture) committedChanges.publish(retiredGesture);
+      return result;
     },
   };
 }

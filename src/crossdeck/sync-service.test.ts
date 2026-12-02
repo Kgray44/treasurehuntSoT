@@ -4,6 +4,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { beforeAll, afterAll, beforeEach, describe, expect, it } from "vitest";
 import { crossdeckFixture } from "./test-fixture";
 import { createCrossdeckSyncService } from "./sync-service";
+import { committedChanges } from "./notifications";
 import {
   commandSchema,
   GESTURE_DECISION_MS,
@@ -333,12 +334,24 @@ describe("camera-directed Chart handoff", () => {
     expect((await offer("SEND_VIEW", "MAP")).state).toBe("OFFERED");
   });
 
-  it("requires a fresh release when a claiming receiver backgrounds and returns between syncs", async () => {
+  it("signals a fresh authoritative state when a claiming receiver backgrounds and returns between syncs", async () => {
     const gestureId = await arm();
-    await command("target", { action: "gesture-receive", gestureId });
+    const claim = await command("target", { action: "gesture-receive", gestureId });
 
-    await f.service.act(f.receiver, { action: "heartbeat", surfaceId: target, lifecycle: "BACKGROUND" });
-    await f.service.act(f.receiver, { action: "heartbeat", surfaceId: target, lifecycle: "ACTIVE" });
+    const revisions: number[] = [];
+    const unsubscribe = committedChanges.subscribe(f.actor.accountId, f.voyage.id, (revision) => {
+      revisions.push(revision);
+    });
+    try {
+      await f.service.act(f.receiver, { action: "heartbeat", surfaceId: target, lifecycle: "BACKGROUND" });
+      await f.service.act(f.receiver, { action: "heartbeat", surfaceId: target, lifecycle: "ACTIVE" });
+      expect(revisions).toEqual([claim.revision + 1]);
+      const persisted = await f.db.crossdeckDeck.findFirstOrThrow();
+      expect(persisted.revision).toBe(revisions[0]);
+      expect(JSON.parse(persisted.state).gesture).toBeUndefined();
+    } finally {
+      unsubscribe();
+    }
     f.advance(GESTURE_DECISION_MS);
 
     await expect(command("source", { action: "gesture-send", gestureId })).rejects.toThrow("The Chart gesture ended.");
