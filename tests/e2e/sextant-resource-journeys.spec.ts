@@ -150,11 +150,9 @@ for (const viewport of [
           () => expect(page.getByRole("main")).toContainText(fixture.title),
         );
         await page.getByRole("link", { name: "Edit Chronicle", exact: true }).click();
-        await page
-          .getByRole("navigation", { name: "Chronicle authoring sections", exact: true })
-          .getByRole("link", { name: "Chronicle", exact: true })
-          .click();
-        const title = page.getByRole("textbox", { name: "Title", exact: true });
+        const rename = (value: string) => page.getByRole("button", { name: `Rename Chronicle: ${value}`, exact: true });
+        await rename(fixture.title).click();
+        const title = page.getByRole("textbox", { name: "Chronicle title", exact: true });
         const originalTitle = await title.inputValue();
         expect(originalTitle).toBe(fixture.title);
         const editedTitle = `${originalTitle} draft ${viewport.width} ${reducedMotion}`;
@@ -164,15 +162,12 @@ for (const viewport of [
             response.request().method() === "PATCH",
         );
         await title.fill(editedTitle);
+        await title.press("Enter");
         expect((await save).status()).toBe(200);
         await expect(page.locator('.save-state[data-save-state="saved"]')).toContainText("Saved at");
         await page.getByRole("link", { name: "← Studio", exact: true }).click();
         await page.getByRole("link", { name: "Edit Chronicle", exact: true }).click();
-        await page
-          .getByRole("navigation", { name: "Chronicle authoring sections", exact: true })
-          .getByRole("link", { name: "Chronicle", exact: true })
-          .click();
-        await expect(title).toHaveValue(editedTitle);
+        await expect(rename(editedTitle)).toBeVisible();
         const shellHeader = await page.locator(".product-shell-header").boundingBox();
         const authoringRail = await page
           .getByRole("navigation", { name: "Chronicle authoring sections", exact: true })
@@ -217,7 +212,7 @@ for (const viewport of [
         await page.screenshot({ path: info.outputPath("creator-more-actions.png") });
         await more.press("Escape");
         await expect(page.locator("#studio-more-actions")).toBeHidden();
-        await title.scrollIntoViewIfNeeded();
+        await rename(editedTitle).scrollIntoViewIfNeeded();
         expect((await new AxeBuilder({ page }).include(".tale-editor").analyze()).violations).toEqual([]);
         await page.screenshot({ path: info.outputPath("creator-draft-reopened.png") });
         const restore = page.waitForResponse(
@@ -225,7 +220,9 @@ for (const viewport of [
             new URL(response.url()).pathname === `/api/studio/tales/${fixture.taleId}/draft` &&
             response.request().method() === "PATCH",
         );
+        await rename(editedTitle).click();
         await title.fill(originalTitle);
+        await title.press("Enter");
         expect((await restore).status()).toBe(200);
         await expect(page.locator('.save-state[data-save-state="saved"]')).toContainText("Saved at");
         await page.getByRole("link", { name: "← Studio", exact: true }).click();

@@ -9365,7 +9365,12 @@
               {
                 "action": "click",
                 "role": "link",
-                "name": "Creator Studio"
+                "name": "All Workspaces"
+              },
+              {
+                "action": "click",
+                "role": "link",
+                "name": "Enter Creator"
               },
               {
                 "action": "click",
@@ -9383,15 +9388,15 @@
                 "name": "Edit in Parallax →"
               },
               {
-                "action": "assert",
-                "role": "heading",
-                "name": "A message between worlds",
-                "state": "CREATOR_DRAFT_READY"
-              },
-              {
                 "action": "click",
                 "role": "button",
-                "name": "Open object behavior"
+                "name": "Open scene settings"
+              },
+              {
+                "action": "assert",
+                "role": "textbox",
+                "name": "Experience title",
+                "state": "CREATOR_DRAFT_READY"
               },
               {
                 "action": "click",
@@ -9411,8 +9416,8 @@
               },
               {
                 "action": "assert",
-                "role": "heading",
-                "name": "Sextant field rehearsal",
+                "role": "textbox",
+                "name": "Experience title",
                 "state": "CREATOR_DRAFT_SAVED"
               },
               {
@@ -9430,7 +9435,12 @@
               {
                 "action": "click",
                 "role": "link",
-                "name": "Creator Studio"
+                "name": "All Workspaces"
+              },
+              {
+                "action": "click",
+                "role": "link",
+                "name": "Enter Creator"
               },
               {
                 "action": "click",
@@ -9448,16 +9458,16 @@
                 "name": "Edit in Parallax →"
               },
               {
-                "action": "assert",
-                "role": "heading",
-                "name": "Sextant field rehearsal",
-                "state": "CREATOR_DRAFT_REOPENED",
-                "feedbackBoundary": true
-              },
-              {
                 "action": "click",
                 "role": "button",
-                "name": "Open object behavior"
+                "name": "Open scene settings"
+              },
+              {
+                "action": "assert",
+                "role": "textbox",
+                "name": "Experience title",
+                "state": "CREATOR_DRAFT_REOPENED",
+                "feedbackBoundary": true
               },
               {
                 "action": "click",
@@ -9490,7 +9500,12 @@
               {
                 "action": "click",
                 "role": "link",
-                "name": "Player"
+                "name": "All Workspaces"
+              },
+              {
+                "action": "click",
+                "role": "link",
+                "name": "Enter Player"
               },
               {
                 "action": "click",
@@ -12712,7 +12727,7 @@
               },
               {
                 "action": "assert",
-                "role": "region",
+                "role": "complementary",
                 "name": "Historical volume information",
                 "text": "This completed Voyage is read-only",
                 "state": "HISTORICAL_REPLAY_READY"

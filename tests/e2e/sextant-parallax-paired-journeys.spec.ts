@@ -122,13 +122,14 @@ for (const viewport of [
           await page.getByRole("link", { name: "Edit Chronicle", exact: true }).click();
           await page.getByRole("group", { name: "Passage: The Captain’s note", exact: true }).click();
           await page.getByRole("link", { name: "Edit in Parallax →", exact: true }).click();
-          await expect(
-            page.getByRole("heading", { name: "A message between worlds", level: 1, exact: true }),
-          ).toBeVisible();
-          await page.getByRole("button", { name: "Open object behavior", exact: true }).click();
+          await expect(page.getByRole("heading", { name: "Parallax", level: 1, exact: true })).toBeVisible();
+          const settings = page.getByRole("button", { name: "Open scene settings", exact: true });
+          const sceneTitle = page.getByRole("textbox", { name: "Experience title", exact: true });
+          await settings.click();
+          await expect(sceneTitle).toHaveValue("A message between worlds");
           await page.getByText("Library, reuse & publication", { exact: true }).click();
           const editedTitle = `Sextant working clue ${key}`;
-          await page.getByRole("textbox", { name: "Experience title", exact: true }).fill(editedTitle);
+          await sceneTitle.fill(editedTitle);
           const save = page.waitForResponse(
             (r) =>
               new URL(r.url()).pathname === "/api/studio/parallax" &&
@@ -143,8 +144,9 @@ for (const viewport of [
           // Refresh the URL bound by the actual Save action, never a manufactured definition URL.
           const reopenStarted = performance.now();
           await page.reload();
-          await expect(page.getByRole("heading", { name: editedTitle, level: 1, exact: true })).toBeVisible();
-          await expect(page.getByRole("status")).toHaveText("Working draft opened");
+          await expect(page.getByText("Working draft opened", { exact: true })).toBeVisible();
+          await settings.click();
+          await expect(sceneTitle).toHaveValue(editedTitle);
           recordFeedback("Creator working reopen", reopenStarted);
           expect((await new AxeBuilder({ page }).include("main").analyze()).violations).toEqual([]);
           await page.screenshot({ path: info.outputPath("creator-working-clue-reopened.png") });
@@ -154,7 +156,7 @@ for (const viewport of [
           await enterClosureJournal(crew);
           await expect(journal).toHaveAttribute("data-voyage-id", fixture.voyageId);
           await comparePublishedClue("after-working-save");
-          await page.getByRole("button", { name: "Open object behavior", exact: true }).click();
+          await settings.click();
           await page.getByText("Library, reuse & publication", { exact: true }).click();
           await page.getByRole("textbox", { name: "Experience title", exact: true }).fill("A message between worlds");
           const restore = page.waitForResponse(

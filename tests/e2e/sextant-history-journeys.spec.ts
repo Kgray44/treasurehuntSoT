@@ -100,7 +100,7 @@ for (const viewport of [
         await advance("Personal grant response and next action", () =>
           currentPassageIs(`sextant-resource-ending-${key}`),
         );
-        const historical = page.getByRole("region", { name: "Historical volume information", exact: true });
+        const historical = page.getByRole("complementary", { name: "Historical volume information", exact: true });
         await advance("Canonical Voyage completion and read-only feedback", () =>
           expect(historical).toContainText("read-only"),
         );

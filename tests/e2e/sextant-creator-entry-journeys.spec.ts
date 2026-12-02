@@ -33,7 +33,6 @@ for (const viewport of [
         const fixture = await seedSextantResourceExperiences(key);
         expect(await seedSextantResourceExperiences(key)).toEqual(fixture);
         const title = `Synthetic Sextant created course ${key}`;
-        const slug = `sextant-created-${key}`;
         const voyageIds = [fixture.voyageId, fixture.playerVoyageId];
         const baseline = await db.taleSession.findMany({
           where: { id: { in: voyageIds } },
@@ -48,7 +47,6 @@ for (const viewport of [
           select: { id: true, checksum: true, contentSnapshot: true },
         });
         const countBefore = await db.chronicle.count({ where: { creatorAccountId: fixture.ownerId } });
-        expect(await db.chronicle.findUnique({ where: { slug } })).toBeNull();
         const feedback: Array<{ task: string; elapsedMs: number }> = [];
         const measure = async (task: string, activate: () => Promise<unknown>, ready: () => Promise<unknown>) => {
           const began = performance.now();
@@ -78,29 +76,22 @@ for (const viewport of [
           () => expect(page.getByRole("heading", { level: 1, name: "Voyagewright Studio", exact: true })).toBeVisible(),
         );
         const create = page.getByRole("link", { name: "Create Chronicle", exact: true });
-        const submit = page.getByRole("button", { name: "Create and open Chronicle", exact: true });
+        const submit = page.getByRole("button", { name: /^Create Manually\b/ });
+        const rename = (value: string) => page.getByRole("button", { name: `Rename Chronicle: ${value}`, exact: true });
         await measure(
-          "Prepared new Chronicle form",
+          "Prepared Chronicle creation choices",
           () => create.click(),
           () => expect(submit).toBeEnabled(),
         );
         await capture("creator-entry-form", ".new-tale-page");
-        await page.getByRole("textbox", { name: "Title", exact: true }).fill("Synthetic cancelled course");
-        await page.getByRole("link", { name: "Cancel", exact: true }).click();
+        await page.getByRole("link", { name: /Your Chronicles$/ }).click();
         await expect(page.getByRole("heading", { level: 1, name: "Voyagewright Studio", exact: true })).toBeVisible();
         expect(await db.chronicle.count({ where: { creatorAccountId: fixture.ownerId } })).toBe(countBefore);
         await measure(
-          "Reopen secure creation form",
+          "Reopen the secure creation choices",
           () => create.click(),
           () => expect(submit).toBeEnabled(),
         );
-        await page.getByRole("textbox", { name: "Title", exact: true }).fill(title);
-        await page.getByRole("textbox", { name: "Address /play/", exact: true }).fill(slug);
-        await page
-          .getByRole("textbox", { name: "Short description", exact: true })
-          .fill("Reserved synthetic course for owned Creator entry verification.");
-        await page.getByRole("textbox", { name: "Initial chapter title", exact: true }).fill("A synthetic opening");
-        await page.getByRole("combobox", { name: "Visibility", exact: true }).selectOption("PRIVATE");
         await capture("creator-entry-confirm", ".new-tale-page", submit);
         let created: { id: string; slug: string; draftId: string } | undefined;
         await measure(
@@ -114,14 +105,26 @@ for (const viewport of [
             expect(result.status()).toBe(201);
             created = await result.json();
           },
-          () => expect(page.getByRole("heading", { level: 1, name: title, exact: true })).toBeVisible(),
+          () => expect(rename("Untitled Chronicle")).toBeVisible(),
         );
-        if (!created?.id || created.slug !== slug) throw new Error("SEXTANT_CREATED_DRAFT_IDENTITY_MISSING");
+        if (!created?.id || !/^chronicle-[a-f0-9-]+$/.test(created.slug))
+          throw new Error("SEXTANT_CREATED_DRAFT_IDENTITY_MISSING");
         await expect(page).toHaveURL(new RegExp(`/studio/tales/${created.id}$`));
+        await rename("Untitled Chronicle").click();
+        const titleInput = page.getByRole("textbox", { name: "Chronicle title", exact: true });
+        await titleInput.fill(title);
+        await titleInput.press("Enter");
+        const chapterTitle = page.getByRole("textbox", { name: "Chapter 1 title", exact: true });
+        await expect(chapterTitle).toHaveValue("Chapter One");
+        await chapterTitle.fill("A synthetic opening");
+        await chapterTitle.press("Tab");
+        await expect
+          .poll(async () => (await getStudioTale(created.id)).draft.chapters[0]?.title)
+          .toBe("A synthetic opening");
         const draft = await getStudioTale(created.id);
         expect(draft.tale).toMatchObject({
           title,
-          slug,
+          slug: created.slug,
           status: "DRAFT",
           visibility: "PRIVATE",
         });
@@ -134,8 +137,7 @@ for (const viewport of [
         expect(draft.versions).toHaveLength(0);
         expect(await db.taleSession.count({ where: { taleId: created.id } })).toBe(0);
         expect(await db.chronicle.count({ where: { creatorAccountId: fixture.ownerId } })).toBe(countBefore + 1);
-        await capture("creator-entry-draft", ".tale-editor");
-        const chapterTitle = page.getByRole("textbox", { name: "Chapter 1 title", exact: true });
+        await capture("creator-entry-draft", ".tale-editor", rename(title));
         await expect(chapterTitle).toHaveValue("A synthetic opening");
         await capture("creator-entry-chapter", ".tale-editor", chapterTitle);
         const emptyInspector = page.locator(".block-inspector");
@@ -162,7 +164,7 @@ for (const viewport of [
         await measure(
           "Reopen actual new draft",
           () => card.getByRole("link", { name: "Edit Chronicle", exact: true }).click(),
-          () => expect(page.getByRole("heading", { level: 1, name: title, exact: true })).toBeVisible(),
+          () => expect(rename(title)).toBeVisible(),
         );
         await page.getByRole("link", { name: "← Studio", exact: true }).click();
         await measure(
