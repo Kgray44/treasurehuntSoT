@@ -214,13 +214,14 @@ async function enableGestures(page: Page, baseURL: string) {
 
 test.afterAll(() => db.$disconnect());
 
-for (const { name, reducedMotion, interruption, lostAcknowledgments, trackingLoss } of [
+for (const { name, reducedMotion, interruption, lostAcknowledgments, trackingLoss, haptics } of [
   {
     name: "a palm-fist and fist-palm transfer opens the pinned Chart without a picker (reduce)",
     reducedMotion: "reduce",
     interruption: null,
     lostAcknowledgments: 0,
     trackingLoss: false,
+    haptics: "supported",
   },
   {
     name: "a palm-fist and fist-palm transfer opens the pinned Chart without a picker (no-preference)",
@@ -228,6 +229,7 @@ for (const { name, reducedMotion, interruption, lostAcknowledgments, trackingLos
     interruption: null,
     lostAcknowledgments: 1,
     trackingLoss: false,
+    haptics: "supported",
   },
   {
     name: "a returning receiver needs a fresh camera release",
@@ -235,6 +237,7 @@ for (const { name, reducedMotion, interruption, lostAcknowledgments, trackingLos
     interruption: "reconnection",
     lostAcknowledgments: 0,
     trackingLoss: false,
+    haptics: null,
   },
   {
     name: "the receiver can confirm the open Chart after both acknowledgment replies are lost",
@@ -242,6 +245,7 @@ for (const { name, reducedMotion, interruption, lostAcknowledgments, trackingLos
     interruption: null,
     lostAcknowledgments: 2,
     trackingLoss: false,
+    haptics: null,
   },
   {
     name: "tracking loss on either screen requires fresh poses before a Chart can transfer",
@@ -249,6 +253,7 @@ for (const { name, reducedMotion, interruption, lostAcknowledgments, trackingLos
     interruption: null,
     lostAcknowledgments: 0,
     trackingLoss: true,
+    haptics: "unsupported",
   },
   {
     name: "disconnecting a claiming phone leaves the Chart on the source",
@@ -256,6 +261,7 @@ for (const { name, reducedMotion, interruption, lostAcknowledgments, trackingLos
     interruption: "revocation",
     lostAcknowledgments: 0,
     trackingLoss: false,
+    haptics: null,
   },
   {
     name: "an expired Chart ignores a stale release and accepts a new pickup",
@@ -263,6 +269,7 @@ for (const { name, reducedMotion, interruption, lostAcknowledgments, trackingLos
     interruption: "expiry",
     lostAcknowledgments: 0,
     trackingLoss: false,
+    haptics: null,
   },
   {
     name: "camera loss during pickup leaves the Chart available for a manual send",
@@ -270,6 +277,7 @@ for (const { name, reducedMotion, interruption, lostAcknowledgments, trackingLos
     interruption: "camera-ended",
     lostAcknowledgments: 0,
     trackingLoss: false,
+    haptics: null,
   },
 ] as const) {
   test(name, async ({ browser, baseURL }, testInfo) => {
@@ -298,9 +306,27 @@ for (const { name, reducedMotion, interruption, lostAcknowledgments, trackingLos
       await receiver.addCookies([
         { name: "wayfarer_account", value: secondSession.token, url: baseURL, sameSite: "Lax" },
       ]);
+      if (haptics) {
+        await source.addInitScript((support) => {
+          const pulses: number[][] = [];
+          Object.defineProperty(window, "crossdeckHapticPulses", { value: pulses });
+          Object.defineProperty(navigator, "vibrate", {
+            value:
+              support === "supported"
+                ? (pattern: number | number[]) => {
+                    // Sextant sends zero to stop output. Only count semantic pulses.
+                    if (pattern !== 0) pulses.push(typeof pattern === "number" ? [pattern] : pattern);
+                    return true;
+                  }
+                : undefined,
+          });
+        }, haptics);
+      }
       const desktop = await source.newPage();
       const pageCreatedAt = Date.now();
       desktopVideo = desktop.video();
+      const hapticPulses = () => desktop.evaluate(() => Reflect.get(window, "crossdeckHapticPulses") as number[][]);
+      const canPulse = haptics === "supported" && reducedMotion === "no-preference";
       const phone = await receiver.newPage();
       const releaseSignalIds: string[] = [];
       if (trackingLoss) {
@@ -366,6 +392,7 @@ for (const { name, reducedMotion, interruption, lostAcknowledgments, trackingLos
       await setPose(desktop, "fist");
       const held = desktop.getByText("Chart in hand.", { exact: false });
       await expect(held).toBeVisible();
+      if (haptics) await expect.poll(hapticPulses).toEqual(canPulse ? [[15]] : []);
       await expect(held.locator("..").locator("[aria-hidden=true]")).toHaveCSS(
         "animation-name",
         reducedMotion === "reduce" ? "none" : /chart-lift/,
@@ -542,6 +569,12 @@ for (const { name, reducedMotion, interruption, lostAcknowledgments, trackingLos
           if (payload?.action !== "acknowledge") return route.continue();
           acknowledgingHandoff = payload.handoffId;
           acknowledgmentIds.push(request.postDataJSON().messageId);
+          if (canPulse && acknowledgmentIds.length === 1) {
+            const before = (await deck())?.handoffs.find((handoff) => handoff.id === acknowledgingHandoff);
+            expect(before?.state).toBe("COMMITTED");
+            await expect(desktop.getByText(/arrived\. Waiting for that device to open it\./u)).toBeVisible();
+            expect(await hapticPulses()).toEqual([[15]]);
+          }
           if (lostAcknowledgments === 2 && acknowledgmentIds.length === 1) {
             const before = await receiver.request.get(request.url());
             expect(before.ok()).toBe(true);
@@ -661,6 +694,20 @@ for (const { name, reducedMotion, interruption, lostAcknowledgments, trackingLos
         await expect(phone.getByRole("button", { name: "Check and retry transfer" })).toHaveCount(0);
         await testInfo.attach("receiver-acknowledgment-recovery", {
           body: JSON.stringify({ observedAttempts: acknowledgmentIds.length, uniqueCommands: 1 }),
+          contentType: "application/json",
+        });
+      }
+      if (haptics) {
+        const expectedPulses = canPulse ? [[15], [25, 40, 25]] : [];
+        await expect.poll(hapticPulses).toEqual(expectedPulses);
+        // Process one more authoritative refresh before checking that receipts do not pulse again.
+        await desktop.waitForResponse(
+          (response) =>
+            response.url().includes("/api/crossdeck/sync") && response.request().method() === "GET" && response.ok(),
+        );
+        expect(await hapticPulses()).toEqual(expectedPulses);
+        await testInfo.attach("haptic-requests-and-visible-fallback", {
+          body: JSON.stringify({ haptics, reducedMotion, expectedPulses, pulses: await hapticPulses() }),
           contentType: "application/json",
         });
       }
