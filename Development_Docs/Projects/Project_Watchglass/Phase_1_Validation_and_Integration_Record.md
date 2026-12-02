@@ -26,3 +26,4 @@ The phase demonstrates persisted, synthetic evidence. It grants no field recogni
 - Production build and TypeScript validation passed, with existing Turbopack tracing warnings outside Watchglass.
 - Focused Watchglass, room perception, Drydock and progression coverage passed 123 tests.
 - Chromium desktop and WebKit mobile exercised the real Studio and Admiralty journeys using synthetic accounts. The visual reviewer inspected the settled application captures before source. [Independent review and evidence manifest](../../Testing/Product_Experience/evidence/watchglass-polish-the-lens/review.json)
+- All 20 Homeport checks passed after registering both Watchglass destinations and their capability-gated paths in the existing source and screen inventories.
