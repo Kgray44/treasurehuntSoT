@@ -5,6 +5,8 @@ import { ResilientAudio, ResilientImage, ResilientVideo } from "@/components/ui/
 import { errorCopy } from "@/language/error-copy";
 import { playerCopy } from "@/language/player-copy";
 import type { JsonObject } from "@/chronicle/types";
+import { resolveSequencePuzzle, sequencePuzzleSchema, sequencePuzzleView } from "@/chronicle/sequence-puzzle";
+import { SequencePuzzle } from "@/components/player/journal/SequencePuzzle";
 import { readStayStoryMotion, resolveStoryMotion } from "@/animation/presentation/story-motion";
 
 type PlayerBlock = {
@@ -25,8 +27,35 @@ const motionClass = (presentation: JsonObject | undefined) =>
 
 export function PublishedBlockView({ block, assets }: { block: PlayerBlock; assets: PlayerAsset[] }) {
   const [replay, setReplay] = useState(0);
+  const [puzzleOutcome, setPuzzleOutcome] = useState("");
   const asset = (id: unknown) => assets.find((item) => item.id === id)?.url;
   const config = block.configuration;
+  if (block.blockType === "sequencePuzzle") {
+    const puzzle = sequencePuzzleSchema.safeParse(config);
+    if (!puzzle.success) return <p role="status">Complete the puzzle setup to try it here.</p>;
+    return (
+      <article className={`runtime-block ${motionClass(block.presentation)}`}>
+        <h3>{block.title}</h3>
+        <p>{puzzle.data.prompt}</p>
+        <SequencePuzzle
+          puzzle={sequencePuzzleView(puzzle.data)}
+          busy={false}
+          onAttempt={async (intent) => {
+            const outcome = resolveSequencePuzzle(puzzle.data, intent);
+            setPuzzleOutcome(
+              outcome
+                ? { SUCCESS: "Solved outcome", CHOICE: "Alternate outcome", FAILURE: "Fallback outcome" }[outcome]
+                : "",
+            );
+            return Boolean(outcome);
+          }}
+        />
+        <p role="status" aria-label="Puzzle preview outcome">
+          {puzzleOutcome}
+        </p>
+      </article>
+    );
+  }
   if (block.blockType === "image")
     return (
       <article

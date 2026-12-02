@@ -3,6 +3,7 @@ import { spatialMomentSchema } from "@/parallax/contracts";
 import { validateSpatialAuthoring, spatialStudioHref } from "@/parallax/studio-validation";
 import type { z } from "zod";
 import type { JsonObject } from "@/chronicle/types";
+import { hasSequencePuzzleRoutes } from "@/chronicle/sequence-puzzle";
 import { canonicalJson, canonicalizeValue } from "@/drydock/canonical";
 import type {
   CanonicalDrydockBlock,
@@ -45,6 +46,7 @@ function connectionIssues(block: CanonicalDrydockBlock): DrydockIssue[] {
   if (
     recognized.length < contract.connectionPolicy.minimum ||
     recognized.length > contract.connectionPolicy.maximum ||
+    (block.blockType === "sequencePuzzle" && !hasSequencePuzzleRoutes(recognized)) ||
     block.connections.some(
       (connection) => !contract.connectionPolicy.allowedTypes.includes(connection.connectionType as never),
     )
@@ -56,7 +58,10 @@ function connectionIssues(block: CanonicalDrydockBlock): DrydockIssue[] {
         severity: "ERROR",
         ruleVersion: 1,
         location: { blockId: block.id, blockType: block.blockType, fieldPath: "connections" },
-        message: "Passage connections do not match the versioned connection policy.",
+        message:
+          block.blockType === "sequencePuzzle"
+            ? "Connect the solved, alternate and fallback outcomes to three different Passages."
+            : "Passage connections do not match the versioned connection policy.",
         remediation: "Use only the allowed canonical BlockConnection types and count.",
       }),
     );
@@ -382,6 +387,7 @@ export function serializeCanonicalDrydockBlock(block: CanonicalDrydockBlock): st
 
 /** Maintains the accepted One Voyage transport until its owner adopts separated completion fields. */
 export function runtimeCompatibilityProjection(block: CanonicalDrydockBlock): CanonicalDrydockBlock {
+  if (block.blockType === "sequencePuzzle") return block;
   const configuration = { ...block.configuration };
   if (typeof block.completion.mode === "string") configuration.completionMode = block.completion.mode;
   return { ...block, configuration };

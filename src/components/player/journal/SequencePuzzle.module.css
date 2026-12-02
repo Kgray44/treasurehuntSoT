@@ -1,0 +1,88 @@
+.puzzle {
+  color: inherit;
+  width: min(100%, 36rem);
+}
+
+.puzzle fieldset {
+  border: 0;
+  padding: 0;
+  min-inline-size: 0;
+}
+
+.puzzle legend {
+  font-weight: 700;
+}
+
+.puzzle p {
+  margin-block: 0.4rem 0.65rem;
+}
+
+.tiles,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.tiles {
+  list-style: none;
+  padding: 0;
+  margin-block: 0.6rem;
+}
+
+.puzzle button,
+.empty {
+  min-height: 44px;
+  max-width: 100%;
+  border: 1px solid currentColor;
+  border-radius: 0.45rem;
+  padding: 0.4rem 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.puzzle button:not(:global(.brass-button)) {
+  background: transparent;
+  color: inherit;
+}
+
+:global(.chronicle-objective-tray) .puzzle {
+  display: block;
+  color: #33281f;
+}
+
+:global(.chronicle-objective-tray) .puzzle p {
+  color: inherit;
+  margin-block: 0.35rem 0.5rem;
+  font-size: 0.85rem;
+  font-weight: 500;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+:global(.chronicle-objective-tray) .puzzle button:not(:global(.brass-button)) {
+  color: #33281f;
+}
+
+:global(.chronicle-objective-tray) .puzzle button.placed {
+  background: #fff6dc;
+}
+
+.puzzle button:disabled {
+  opacity: 0.55;
+}
+
+.puzzle button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+
+.empty {
+  display: inline-grid;
+  place-items: center;
+  border-style: dashed;
+}
+
+.status {
+  min-height: 1.4em;
+}
