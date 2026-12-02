@@ -13,6 +13,8 @@ import { authenticateClosure, openClosureJournal, openClosureMap } from "./fixtu
 async function simulateCamera(context: BrowserContext) {
   await context.addInitScript(() => {
     let pose: "open" | "fist" | "empty" = "empty";
+    const captures: { at: number; age: number; pose: string; hands: number }[] = [];
+    Object.defineProperty(window, "crossdeckReplayCaptures", { value: [captures] });
     window.addEventListener("synthetic-camera-pose", (event) => {
       pose = (event as CustomEvent<typeof pose>).detail;
     });
@@ -46,6 +48,9 @@ async function simulateCamera(context: BrowserContext) {
         if (type === "INIT") {
           queueMicrotask(() => this.onmessage?.({ data: { type: "READY", generation } }));
           return;
+        }
+        if (captures.length < 400) {
+          captures.push({ at: capture, age: performance.now() - capture, pose, hands: pose === "empty" ? 0 : 1 });
         }
         const { width, height } = bitmap;
         bitmap.close();
@@ -158,11 +163,34 @@ async function replayCamera(context: BrowserContext, fixtureRoot: string) {
 }
 
 async function setPose(page: Page, pose: "open" | "fist" | "empty") {
-  await page.evaluate(
-    (value) => window.dispatchEvent(new CustomEvent("synthetic-camera-pose", { detail: value })),
-    pose,
+  return page.evaluate((value) => {
+    const changedAt = performance.now();
+    window.dispatchEvent(new CustomEvent("synthetic-camera-pose", { detail: value }));
+    return changedAt;
+  }, pose);
+}
+
+async function observePose(page: Page, pose: "open" | "fist" | "empty") {
+  const changedAt = await setPose(page, pose);
+  await page.waitForFunction(
+    ({ pose, changedAt }) => {
+      const runs: { at: number; age: number; pose: string; hands: number }[][] = Reflect.get(
+        window,
+        "crossdeckReplayCaptures",
+      );
+      const frames = runs
+        .at(-1)
+        ?.filter(
+          ({ at, age, pose: seen, hands }) =>
+            at >= changedAt && age <= 150 && seen === pose && hands === (pose === "empty" ? 0 : 1),
+        );
+      return frames && frames.length >= 4 && frames.at(-1)!.at - frames[0].at >= 260;
+    },
+    { pose, changedAt },
+    { timeout: 3_000 },
   );
 }
+
 async function enableGestures(page: Page, baseURL: string) {
   await page.goto(baseURL + "/account/devices");
   const preference = page.getByRole("checkbox", { name: "Use hand gestures on this device" });
@@ -183,17 +211,20 @@ async function enableGestures(page: Page, baseURL: string) {
 
 test.afterAll(() => db.$disconnect());
 
-for (const { reducedMotion, reconnect, lostAcknowledgments } of [
-  { reducedMotion: "reduce", reconnect: false, lostAcknowledgments: 0 },
-  { reducedMotion: "no-preference", reconnect: false, lostAcknowledgments: 1 },
-  { reducedMotion: "reduce", reconnect: true, lostAcknowledgments: 0 },
-  { reducedMotion: "reduce", reconnect: false, lostAcknowledgments: 2 },
+for (const { reducedMotion, reconnect, lostAcknowledgments, trackingLoss } of [
+  { reducedMotion: "reduce", reconnect: false, lostAcknowledgments: 0, trackingLoss: false },
+  { reducedMotion: "no-preference", reconnect: false, lostAcknowledgments: 1, trackingLoss: false },
+  { reducedMotion: "reduce", reconnect: true, lostAcknowledgments: 0, trackingLoss: false },
+  { reducedMotion: "reduce", reconnect: false, lostAcknowledgments: 2, trackingLoss: false },
+  { reducedMotion: "no-preference", reconnect: false, lostAcknowledgments: 0, trackingLoss: true },
 ] as const) {
-  const name = reconnect
-    ? "a returning receiver needs a fresh camera release"
-    : lostAcknowledgments === 2
-      ? "the receiver can confirm the open Chart after both acknowledgment replies are lost"
-      : `a palm-fist and fist-palm transfer opens the pinned Chart without a picker (${reducedMotion})`;
+  const name = trackingLoss
+    ? "tracking loss on either screen requires fresh poses before a Chart can transfer"
+    : reconnect
+      ? "a returning receiver needs a fresh camera release"
+      : lostAcknowledgments === 2
+        ? "the receiver can confirm the open Chart after both acknowledgment replies are lost"
+        : `a palm-fist and fist-palm transfer opens the pinned Chart without a picker (${reducedMotion})`;
   test(name, async ({ browser, baseURL }, testInfo) => {
     if (!baseURL) throw new Error("An isolated origin is required");
     const fixture = await createCrossdeckRefitFixture();
@@ -224,6 +255,14 @@ for (const { reducedMotion, reconnect, lostAcknowledgments } of [
       const pageCreatedAt = Date.now();
       desktopVideo = desktop.video();
       const phone = await receiver.newPage();
+      const releaseSignalIds: string[] = [];
+      if (trackingLoss) {
+        phone.on("request", (request) => {
+          if (request.method() !== "POST" || !request.url().includes("/api/crossdeck/sync")) return;
+          const message = request.postDataJSON();
+          if (message?.payload?.action === "gesture-receive") releaseSignalIds.push(message.messageId);
+        });
+      }
       await Promise.all([enableGestures(desktop, baseURL), enableGestures(phone, baseURL)]);
       await testInfo.attach(`device-settings-${reducedMotion}`, {
         body: await desktop.screenshot(),
@@ -248,9 +287,20 @@ for (const { reducedMotion, reconnect, lostAcknowledgments } of [
       await openClosureMap(desktop);
       await setPose(phone, "fist");
       await setPose(desktop, "open");
-      await expect(desktop.getByText("Ready to pick up this Chart.", { exact: true })).toBeVisible();
+      const readyToGrab = desktop.getByText("Ready to pick up this Chart.", { exact: true });
+      await expect(readyToGrab).toBeVisible();
+      if (trackingLoss) {
+        await observePose(desktop, "empty");
+        await expect(readyToGrab).toBeHidden();
+        await observePose(desktop, "fist");
+        await expect(desktop.getByText("Chart in hand.", { exact: false })).toBeHidden();
+        expect((await deck())?.gesture).toBeUndefined();
+        expect((await deck())?.handoffs).toEqual([]);
+        await setPose(desktop, "open");
+        await expect(readyToGrab).toBeVisible();
+      }
       // Leave acquisition visible for a paced grab while reserving time for Chromium polling and the fist dwell.
-      if (replay) await desktop.waitForTimeout(1750);
+      if (replay && !trackingLoss) await desktop.waitForTimeout(1750);
       await setPose(desktop, "fist");
       const held = desktop.getByText("Chart in hand.", { exact: false });
       await expect(held).toBeVisible();
@@ -355,8 +405,25 @@ for (const { reducedMotion, reconnect, lostAcknowledgments } of [
             (response) => response.url().includes("/api/crossdeck/sync") && isGestureSend(response.request()),
           )
         : undefined;
-      await setPose(phone, "open");
       const received = phone.locator("[data-companion-object]");
+      if (trackingLoss) {
+        const armed = (await deck())?.gesture;
+        expect(armed?.id).toBeTruthy();
+        await observePose(phone, "empty");
+        await observePose(phone, "open");
+        const afterBrokenRelease = await deck();
+        expect(afterBrokenRelease?.gesture).toMatchObject({ id: armed!.id, receivers: [] });
+        expect(afterBrokenRelease?.handoffs).toEqual([]);
+        await expect(phone.getByRole("heading", { name: "Journal companion" })).toBeVisible();
+        await expect(phone.locator("[data-crossdeck-companion]")).toHaveAttribute("data-companion-role", "JOURNAL");
+        expect(releaseSignalIds).toEqual([]);
+        await testInfo.attach("stale-release-kept-the-chart-on-the-source", {
+          body: await phone.screenshot(),
+          contentType: "image/png",
+        });
+        await observePose(phone, "fist");
+      }
+      await setPose(phone, "open");
       if (interrupted) {
         const response = await interrupted;
         expect(response.status()).toBe(409);
@@ -383,6 +450,10 @@ for (const { reducedMotion, reconnect, lostAcknowledgments } of [
         state: "ACKNOWLEDGED",
       });
       expect((await deck())!.handoffs).toHaveLength(1);
+      if (trackingLoss) {
+        expect(releaseSignalIds).toHaveLength(1);
+        await expect(phone.getByText(/^Read-only companion view\./u)).toBeVisible();
+      }
       await expect.poll(() => attempts.length).toBe(2);
       expect(new Set(attempts).size).toBe(1);
       await expect(desktop.getByText(/is open on your other device/)).toBeVisible();
