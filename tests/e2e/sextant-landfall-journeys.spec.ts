@@ -102,6 +102,7 @@ for (const viewport of [
               .click();
           };
           const capture = async (name: string, target: Locator, scope: string) => {
+            if (scope === ".journal-objects-drawer.open") await expect(page.locator(scope)).toHaveCSS("opacity", "1");
             expect((await new AxeBuilder({ page }).include(scope).analyze()).violations).toEqual([]);
             await target.evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
             await expect(target).toBeInViewport({ ratio: 1 });

@@ -870,4 +870,15 @@ The Android primary-phone emulator passed signed notice, registered reboot and b
 
 The iOS simulator app and test bundle built. The normal Devices journey stopped before UI execution when the generic server launcher used a Linux-only subreaper on macOS. [Hosted run](https://github.com/Kgray44/treasurehuntSoT/actions/runs/46818420831).
 
+The prepared Chromium journey proved that a signed chart region can reopen online in a controlled Journal, load the saved chart after loss of connectivity, return online, and remove the region. The real browser kept the same Voyage and preserved the corresponding progression and membership assertions at both widths. These captures are from product build `e2a829b82de4`.
+
+| Viewport               | Reopen the saved Journal                                                  | Restore the offline chart                                                    |
+| ---------------------- | ------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| 1280px, reduced motion | [Online](evidence/20261202-pr709-continuation/desktop-offline-reopen.png) | [Offline](evidence/20261202-pr709-continuation/desktop-offline-restored.png) |
+| 390px, default motion  | [Online](evidence/20261202-pr709-continuation/mobile-offline-reopen.png)  | [Offline](evidence/20261202-pr709-continuation/mobile-offline-restored.png)  |
+
+An independent review found the reopen link readable and fully visible at both capture positions. The saved map and current objective recur in the offline shell. The fixed header obscures part of the open chart above the action and the fixed mobile controls cover some lower content. The offline heading uses a generic Journal title. The reviewer found no blocker to locating the link or recognizing the restored chart.
+
+The standalone iOS simulator suite recorded 40 passing XCTest cases, one skip and successful cleanup. Its independent camera-free Lens probe timed out before it saw a product route. [Hosted run](https://github.com/Kgray44/treasurehuntSoT/actions/runs/46822830681).
+
 Phase 4 closure requires the complete source-bound experience review, ordinary protected Sounding Line V3 verification and controlled D4 hardware evidence for the core iOS and Android providers. Signed distribution and owner acceptance remain unverified.
