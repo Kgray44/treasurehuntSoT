@@ -1,6 +1,6 @@
 // @sounding-line-registration owner=project-crossdeck suite=unit.crossdeck contracts=crossdeck.phase2.continuity
-import { act, render, screen } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
+import { act, cleanup, render, screen } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
 import { ChartGestureCamera } from "./ChartGestureCamera";
 
 const camera = vi.hoisted(() => ({
@@ -26,6 +26,8 @@ vi.mock("@/reach/chart-transfer-gesture", () => ({
     observe = camera.phase;
   },
 }));
+
+afterEach(cleanup);
 
 it("ends the held Chart when device settings disable the camera", () => {
   const suspend = vi.fn();
@@ -125,4 +127,28 @@ it("requires a fresh acquisition before showing readiness again after a held Cha
   camera.phase.mockReturnValue("READY");
   act(() => camera.observe?.());
   expect(screen.getByText(text)).toBeTruthy();
+});
+
+it("clears pickup readiness when the observation gate rejects a frame", () => {
+  const hold = vi.fn();
+  const text = "Ready to pick up this Chart.";
+  render(
+    <ChartGestureCamera
+      enabled
+      sourceKey="chart:edition:source"
+      incomingId={null}
+      holding={false}
+      hold={hold}
+      release={vi.fn()}
+      suspend={vi.fn()}
+    />,
+  );
+
+  camera.phase.mockReturnValue("READY");
+  act(() => camera.observe?.());
+  expect(screen.getByText(text)).toBeTruthy();
+
+  act(() => camera.update?.("STALE_OR_INVALID_OBSERVATION"));
+  expect(screen.queryByText(text)).toBeNull();
+  expect(hold).not.toHaveBeenCalled();
 });

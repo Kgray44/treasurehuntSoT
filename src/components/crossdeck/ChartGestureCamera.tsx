@@ -46,6 +46,12 @@ export function ChartGestureCamera(inputs: CameraInputs) {
       suspended = true;
       live.current.suspend();
     };
+    const interruptRecognition = () => {
+      binding = "";
+      const { incomingId, sourceKey } = live.current;
+      if (incomingId && released !== incomingId) setInterruptedIncomingId(incomingId);
+      if (sourceKey && !incomingId) setStatus("");
+    };
     const runtime = new ReachBrowserRuntime(
       video.current,
       (observation) => {
@@ -64,11 +70,7 @@ export function ChartGestureCamera(inputs: CameraInputs) {
           binding = key;
         }
         const phase = recognizer.observe(observation, !!incomingId || !!sourceKey);
-        if (phase === "INTERRUPTED") {
-          recognizer = new ChartTransferGesture(!sourceKey || !!incomingId);
-          if (incomingId && released !== incomingId) setInterruptedIncomingId(incomingId);
-          if (sourceKey && !incomingId) setStatus("");
-        }
+        if (phase === "INTERRUPTED") interruptRecognition();
         if (phase === "READY" && sourceKey && !incomingId) setStatus("Ready to pick up this Chart.");
         if (phase === "HELD" && sourceKey && !incomingId) {
           setStatus("");
@@ -99,7 +101,7 @@ export function ChartGestureCamera(inputs: CameraInputs) {
           setStatus("Camera unavailable. You can still send this view manually.");
           suspendSession();
         } else if (state === "STALE_OR_INVALID_OBSERVATION") {
-          binding = "";
+          interruptRecognition();
         }
       },
     );

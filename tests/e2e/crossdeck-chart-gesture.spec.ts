@@ -13,12 +13,16 @@ import { authenticateClosure, openClosureJournal, openClosureMap } from "./fixtu
 async function simulateCamera(context: BrowserContext) {
   await context.addInitScript(() => {
     let pose: "open" | "fist" | "empty" = "empty";
+    let inferenceDelayMs = 0;
     const captures: { at: number; age: number; pose: string; hands: number }[] = [];
     Object.defineProperty(window, "crossdeckReplayCaptures", { value: [captures] });
     const cameraTracks: MediaStreamTrack[] = [];
     Object.defineProperty(window, "crossdeckCameraTracks", { value: cameraTracks });
     window.addEventListener("synthetic-camera-pose", (event) => {
       pose = (event as CustomEvent<typeof pose>).detail;
+    });
+    window.addEventListener("synthetic-camera-latency", (event) => {
+      inferenceDelayMs = (event as CustomEvent<number>).detail;
     });
     Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
       value: async () => {
@@ -52,9 +56,7 @@ async function simulateCamera(context: BrowserContext) {
           queueMicrotask(() => this.onmessage?.({ data: { type: "READY", generation } }));
           return;
         }
-        if (captures.length < 400) {
-          captures.push({ at: capture, age: performance.now() - capture, pose, hands: pose === "empty" ? 0 : 1 });
-        }
+        const capturedPose = pose;
         const { width, height } = bitmap;
         bitmap.close();
         const hand = [
@@ -67,10 +69,19 @@ async function simulateCamera(context: BrowserContext) {
             point(x, 0.5),
             point(x, 0.43),
             point(x, 0.38),
-            point(x, pose === "fist" ? 0.49 : 0.33),
+            point(x, capturedPose === "fist" ? 0.49 : 0.33),
           ]),
         ];
-        queueMicrotask(() =>
+        const deliver = () => {
+          const landmarks = capturedPose === "empty" ? [] : [hand];
+          if (captures.length < 400) {
+            captures.push({
+              at: capture,
+              age: performance.now() - capture,
+              pose: capturedPose,
+              hands: landmarks.length,
+            });
+          }
           this.onmessage?.({
             data: {
               type: "RESULT",
@@ -79,10 +90,12 @@ async function simulateCamera(context: BrowserContext) {
               height,
               capture,
               inferenceTime: performance.timeOrigin + performance.now(),
-              result: { landmarks: pose === "empty" ? [] : [hand], handedness: [] },
+              result: { landmarks, handedness: [] },
             },
-          }),
-        );
+          });
+        };
+        if (inferenceDelayMs) setTimeout(deliver, inferenceDelayMs);
+        else queueMicrotask(deliver);
       }
       terminate() {
         this.onmessage = null;
@@ -171,6 +184,13 @@ async function setPose(page: Page, pose: "open" | "fist" | "empty") {
     window.dispatchEvent(new CustomEvent("synthetic-camera-pose", { detail: value }));
     return changedAt;
   }, pose);
+}
+
+async function setInferenceDelay(page: Page, delayMs: number) {
+  await page.evaluate(
+    (delay) => window.dispatchEvent(new CustomEvent("synthetic-camera-latency", { detail: delay })),
+    delayMs,
+  );
 }
 
 async function observePose(page: Page, pose: "open" | "fist" | "empty") {
@@ -279,6 +299,14 @@ for (const { name, reducedMotion, interruption, lostAcknowledgments, trackingLos
     trackingLoss: false,
     haptics: null,
   },
+  {
+    name: "stale inference clears Chart readiness and cannot release an armed transfer",
+    reducedMotion: "no-preference",
+    interruption: "stale-observation",
+    lostAcknowledgments: 0,
+    trackingLoss: true,
+    haptics: null,
+  },
 ] as const) {
   test(name, async ({ browser, baseURL }, testInfo) => {
     if (!baseURL) throw new Error("An isolated origin is required");
@@ -291,7 +319,9 @@ for (const { name, reducedMotion, interruption, lostAcknowledgments, trackingLos
       ...(reducedMotion === "no-preference" ? { recordVideo: { dir: testInfo.outputPath("recordings") } } : {}),
     });
     let desktopVideo: Video | null = null;
-    const replay = reducedMotion === "no-preference" ? process.env.CROSSDECK_PHOTO_REPLAY_ROOT : undefined;
+    const staleObservation = interruption === "stale-observation";
+    const replay =
+      reducedMotion === "no-preference" && !staleObservation ? process.env.CROSSDECK_PHOTO_REPLAY_ROOT : undefined;
     const receiver = await browser.newContext({
       viewport: { width: 390, height: 844 },
       isMobile: true,
@@ -378,8 +408,13 @@ for (const { name, reducedMotion, interruption, lostAcknowledgments, trackingLos
       const readyToGrab = desktop.getByText("Ready to pick up this Chart.", { exact: true });
       await expect(readyToGrab).toBeVisible();
       if (trackingLoss) {
-        await observePose(desktop, "empty");
+        if (staleObservation) await setInferenceDelay(desktop, 190);
+        else await observePose(desktop, "empty");
         await expect(readyToGrab).toBeHidden();
+        if (staleObservation) {
+          await setPose(desktop, "fist");
+          await setInferenceDelay(desktop, 0);
+        }
         await observePose(desktop, "fist");
         await expect(desktop.getByText("Chart in hand.", { exact: false })).toBeHidden();
         expect((await deck())?.gesture).toBeUndefined();
@@ -606,7 +641,12 @@ for (const { name, reducedMotion, interruption, lostAcknowledgments, trackingLos
       if (trackingLoss) {
         const armed = (await deck())?.gesture;
         expect(armed?.id).toBeTruthy();
-        await observePose(phone, "empty");
+        if (staleObservation) {
+          await setInferenceDelay(phone, 190);
+          await setPose(phone, "open");
+          await expect(recoveryCue).toBeInViewport({ ratio: 1 });
+          await setInferenceDelay(phone, 0);
+        } else await observePose(phone, "empty");
         await observePose(phone, "open");
         const afterBrokenRelease = await deck();
         expect(afterBrokenRelease?.gesture).toMatchObject({ id: armed!.id, receivers: [] });
