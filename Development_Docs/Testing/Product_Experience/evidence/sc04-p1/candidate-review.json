@@ -1,8 +1,8 @@
 {
   "version": 1,
   "baseSha": "e5d583d600ad82e1a81c7067c77c48b66aaea3c5",
-  "candidateSha": "02b77dba53db0f02b0e7dd732dec65330e22af41",
-  "sourceDigest": "eefab348c4a125f8c52e26ba1c13fc607b37b7c20734fc394105c7c1946dc490",
+  "candidateSha": "63fe798edb7bd529628c2cfdeb924f832887f477",
+  "sourceDigest": "1c60fbf0b808376635822d7b092b0a9b9596bd208816cb2ab1c12b7e40558f80",
   "contractDigest": "5dc9a507311cbc8663e289f68e877bdb5288d847a99dc4d9524c68e375537206",
   "ownerAcceptance": "NOT_CLAIMED",
   "contractId": "chronicle.sc04.sequence-puzzle",
@@ -20,7 +20,7 @@
     "test": "tests/e2e/chronicle-sequence-puzzle.spec.ts",
     "status": "PASS",
     "passed": 1,
-    "elapsedSeconds": 13.8,
+    "elapsedSeconds": 12.1,
     "authority": "Sounding Line V3 task-owned production runtime",
     "checks": [
       "saved and reopened draft",
@@ -29,22 +29,30 @@
       "phone touch input",
       "three canonical destinations",
       "phone actions in viewport",
-      "player-safe projection"
+      "player-safe projection",
+      "keyboard focus handoff after placing a tile and rejecting an order"
     ]
   },
   "artifacts": [
     {
       "id": "creator-mobile-preview",
       "path": "Development_Docs/Testing/Product_Experience/evidence/sc04-p1/creator-mobile-preview.png",
-      "bytes": 81473,
-      "sha256": "33f1040cf100c8e292baeca75fa520b5fa74a8f6bef98911684f08c7e2282fd9",
-      "source": "02b77dba53db0f02b0e7dd732dec65330e22af41"
+      "bytes": 81417,
+      "sha256": "2dc19e52c19d99a221a3cf2da8cc729050ffe006acf781a69bc8b52dae018e69",
+      "source": "63fe798edb7bd529628c2cfdeb924f832887f477"
     },
     {
       "id": "creator-saved-puzzle",
       "path": "Development_Docs/Testing/Product_Experience/evidence/sc04-p1/creator-saved-puzzle.png",
-      "bytes": 263871,
-      "sha256": "ca276de09ad78095fb574a7e2c36c364ac7b5c5c8b66a1990018af6b75e46b0b",
+      "bytes": 263803,
+      "sha256": "4fbe3e8ac1570f8f1d8328f32da209ed81526528cdeffa23d106abbb41d4ca1d",
+      "source": "63fe798edb7bd529628c2cfdeb924f832887f477"
+    },
+    {
+      "id": "initial-keyboard-after-placement",
+      "path": "Development_Docs/Testing/Product_Experience/evidence/sc04-p1/initial-keyboard-after-placement.png",
+      "bytes": 141698,
+      "sha256": "612275a3857566afefdd84ff5053ded736a4adb34d7d0cbf08253b5c37e7bf90",
       "source": "02b77dba53db0f02b0e7dd732dec65330e22af41"
     },
     {
@@ -64,23 +72,23 @@
     {
       "id": "player-desktop-retry",
       "path": "Development_Docs/Testing/Product_Experience/evidence/sc04-p1/player-desktop-retry.png",
-      "bytes": 278491,
-      "sha256": "ff61a6e7f36b7dc55266bffeb1d76b62771bd8104db4909783f0917c12b38f61",
-      "source": "02b77dba53db0f02b0e7dd732dec65330e22af41"
+      "bytes": 280032,
+      "sha256": "a529124ffc7d068fbf838d89d31d7305e0fb5747e57770822c6885fff829256a",
+      "source": "63fe798edb7bd529628c2cfdeb924f832887f477"
     },
     {
       "id": "player-phone-alternate",
       "path": "Development_Docs/Testing/Product_Experience/evidence/sc04-p1/player-phone-alternate.png",
       "bytes": 884401,
       "sha256": "874e15c775365cca5914714a002cc79a249953ae9f342bf9f0cf992f3902ee5f",
-      "source": "02b77dba53db0f02b0e7dd732dec65330e22af41"
+      "source": "63fe798edb7bd529628c2cfdeb924f832887f477"
     },
     {
       "id": "player-phone-order",
       "path": "Development_Docs/Testing/Product_Experience/evidence/sc04-p1/player-phone-order.png",
       "bytes": 692174,
       "sha256": "60fd20dab23a557bf4c580927c12ca04731c32923132020a0e29069498faa1e8",
-      "source": "02b77dba53db0f02b0e7dd732dec65330e22af41"
+      "source": "63fe798edb7bd529628c2cfdeb924f832887f477"
     }
   ],
   "reviews": [
@@ -134,12 +142,12 @@
           "evidenceIds": ["creator-mobile-preview", "player-phone-order"]
         },
         "keyboard": {
-          "observation": "Browser coverage places tiles, submits, removes a named tile and retries with Enter. A complete Tab walk was outside the capture.",
+          "observation": "The test activates the moving focus with unforced Enter and removes a selected tile before retrying.",
           "evidenceIds": ["player-desktop-retry"]
         },
         "focus": {
-          "observation": "The Studio title field has a distinct focus ring. Player focus placement was exercised by keyboard without a separately captured focus frame.",
-          "evidenceIds": ["creator-saved-puzzle", "player-desktop-retry"]
+          "observation": "The first removable Sun receives a distinct dark focus ring with a teal edge. The browser verified focus moving to the next tile, Submit and the removable Sun after rejection.",
+          "evidenceIds": ["player-desktop-retry"]
         },
         "feedback": {
           "observation": "Wrong-order copy describes how to retry. The visible alternate heading also becomes the current objective.",
@@ -186,9 +194,19 @@
           "evidenceIds": ["initial-player-phone-order", "initial-player-desktop-retry"],
           "repairEvidenceIds": ["player-phone-order", "player-desktop-retry"],
           "resolution": "Removable tiles have a dark outline and label on an off-white surface, distinct from unavailable tiles."
+        },
+        {
+          "id": "SC04-P1-03",
+          "classification": "B1",
+          "contractId": "chronicle.sc04.sequence-puzzle",
+          "disposition": "RESOLVED",
+          "observation": "The declarative keyboard run lost reachability after the selected tile became disabled.",
+          "evidenceIds": ["initial-keyboard-after-placement"],
+          "repairEvidenceIds": ["player-desktop-retry"],
+          "resolution": "Send focus to the first available tile or Submit after an edit, and to the first removable tile after rejection. Verified by explicit focus and Enter assertions."
         }
       ],
-      "packetDigest": "d5cea193b5e1f216d512863b5bd37f2eab6b775a8d25c023cc470e31aa5fee79"
+      "packetDigest": "6c080cc1508008b2c08889f7647d7121cea6ca2a1b61a4da7d50e03bd3868e34"
     }
   ]
 }
