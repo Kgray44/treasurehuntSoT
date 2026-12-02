@@ -3,6 +3,7 @@ import { spatialMomentSchema } from "@/parallax/contracts";
 import { validateSpatialAuthoring, spatialStudioHref } from "@/parallax/studio-validation";
 import type { z } from "zod";
 import type { JsonObject } from "@/chronicle/types";
+import { hasSequencePuzzleRoutes } from "@/chronicle/sequence-puzzle";
 import { canonicalJson, canonicalizeValue } from "@/drydock/canonical";
 import type {
   CanonicalDrydockBlock,
@@ -45,9 +46,7 @@ function connectionIssues(block: CanonicalDrydockBlock): DrydockIssue[] {
   if (
     recognized.length < contract.connectionPolicy.minimum ||
     recognized.length > contract.connectionPolicy.maximum ||
-    (block.blockType === "sequencePuzzle" &&
-      (new Set(recognized.map(({ connectionType }) => connectionType)).size !== 3 ||
-        new Set(recognized.map(({ targetBlockId }) => targetBlockId)).size !== 3)) ||
+    (block.blockType === "sequencePuzzle" && !hasSequencePuzzleRoutes(recognized)) ||
     block.connections.some(
       (connection) => !contract.connectionPolicy.allowedTypes.includes(connection.connectionType as never),
     )
@@ -388,6 +387,7 @@ export function serializeCanonicalDrydockBlock(block: CanonicalDrydockBlock): st
 
 /** Maintains the accepted One Voyage transport until its owner adopts separated completion fields. */
 export function runtimeCompatibilityProjection(block: CanonicalDrydockBlock): CanonicalDrydockBlock {
+  if (block.blockType === "sequencePuzzle") return block;
   const configuration = { ...block.configuration };
   if (typeof block.completion.mode === "string") configuration.completionMode = block.completion.mode;
   return { ...block, configuration };

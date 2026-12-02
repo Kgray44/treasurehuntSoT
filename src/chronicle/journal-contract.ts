@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { spatialMomentSchema } from "@/parallax/contracts";
 import type { JsonObject, PublishedBlock } from "@/chronicle/types";
-import { sequencePuzzleSchema, sequencePuzzleView } from "@/chronicle/sequence-puzzle";
+import { hasSequencePuzzleRoutes, sequencePuzzleSchema, sequencePuzzleView } from "@/chronicle/sequence-puzzle";
 
 export const journalContentKinds = [
   "story",
@@ -172,7 +172,7 @@ export function projectPlayerBlock(
   if (!kind) return null;
   const puzzle = block.blockType === "sequencePuzzle" ? sequencePuzzleSchema.safeParse(block.configuration) : null;
   const configuration: JsonObject = puzzle
-    ? puzzle.success
+    ? puzzle.success && hasSequencePuzzleRoutes(block.connections)
       ? sequencePuzzleView(puzzle.data)
       : {}
     : sanitizePlayerObject(block.configuration);

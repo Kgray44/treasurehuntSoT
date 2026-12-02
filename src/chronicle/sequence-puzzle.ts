@@ -122,12 +122,20 @@ export function sequencePuzzleView({
   return { prompt, tiles, slots, fallbackLabel };
 }
 
-export function sequencePuzzleTarget(block: PublishedBlock, intent: unknown): string | null {
-  if (block.blockType !== "sequencePuzzle") return null;
+export function hasSequencePuzzleRoutes(edges: readonly { connectionType: string; targetBlockId: string }[]) {
+  return (
+    edges.length === sequencePuzzleOutcomeTypes.length &&
+    sequencePuzzleOutcomeTypes.every((type) => edges.some((edge) => edge.connectionType === type)) &&
+    new Set(edges.map((edge) => edge.targetBlockId)).size === edges.length
+  );
+}
+
+/** Undefined means the puzzle can't run. Null means a playable puzzle rejected the submitted order. */
+export function sequencePuzzleTarget(block: PublishedBlock, intent: unknown): string | null | undefined {
+  if (block.blockType !== "sequencePuzzle" || !hasSequencePuzzleRoutes(block.connections)) return undefined;
   const parsed = sequencePuzzleSchema.safeParse(block.configuration);
-  if (!parsed.success) return null;
+  if (!parsed.success) return undefined;
   const outcome = resolveSequencePuzzle(parsed.data, intent);
   if (!outcome) return null;
-  const matching = block.connections.filter((edge) => edge.connectionType === outcome);
-  return matching.length === 1 ? matching[0].targetBlockId : null;
+  return block.connections.find((edge) => edge.connectionType === outcome)?.targetBlockId;
 }

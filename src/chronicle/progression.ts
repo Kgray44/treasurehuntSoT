@@ -1099,6 +1099,7 @@ export async function interactWithTaleSession(
     if (!sequencePuzzleIntentSchema.safeParse(input.puzzleIntent).success)
       throw new Error("The puzzle response is incomplete.");
     const target = sequencePuzzleTarget(block, input.puzzleIntent);
+    if (target === undefined) throw new Error("This puzzle is unavailable. Contact your Captain.");
     if (!target)
       return { accepted: false, state: await getTaleSessionState(sessionId, token, false, authorizedPlayer) };
     selectedTarget = target;

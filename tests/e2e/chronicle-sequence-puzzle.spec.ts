@@ -1,5 +1,7 @@
 import { devices, expect, test, type Page } from "@playwright/test";
 
+test.use({ actionTimeout: 15_000, reducedMotion: "reduce" });
+
 async function addPassage(page: Page, type: string) {
   const add = page.getByRole("button", { name: `Add ${type} to first chapter` });
   await add.scrollIntoViewIfNeeded();
@@ -28,7 +30,7 @@ test("a Creator saves a sequence puzzle and plays its three outcomes across desk
   for (const title of ["The signal is returned", "A second ship answers", "The shore path opens"]) {
     await addPassage(page, "Narrative");
     await page.getByLabel("Passage title").fill(title);
-    await page.getByLabel("Heading", { exact: true }).fill(title);
+    await page.getByRole("textbox", { name: /^Heading/ }).fill(title);
   }
 
   await puzzle.click();
@@ -66,16 +68,22 @@ test("a Creator saves a sequence puzzle and plays its three outcomes across desk
     await popup.waitForURL("**/session/**");
     const mobile =
       index > 0
-        ? await browser.newContext({ ...devices["iPhone 14"], storageState: await popup.context().storageState() })
+        ? await browser.newContext({
+            ...devices["iPhone 14"],
+            baseURL: new URL(popup.url()).origin,
+            reducedMotion: "reduce",
+            storageState: await popup.context().storageState(),
+          })
         : null;
     const player = mobile ? await mobile.newPage() : popup;
     if (mobile) {
       await player.goto(popup.url());
       await popup.close();
     }
-    await player.emulateMedia({ reducedMotion: "reduce" });
-    await player.getByRole("button", { name: "Open the journal" }).click();
     const controls = player.getByRole("group", { name: "Available tiles" });
+    const opener = player.getByRole("button", { name: "Open the journal" });
+    await expect(opener.or(controls)).toBeVisible({ timeout: 30_000 });
+    if (await opener.isVisible()) await Promise.any([opener.click(), controls.waitFor({ state: "visible" })]);
     await expect(controls).toBeVisible({ timeout: 30_000 });
     const sessionId = new URL(player.url()).pathname.split("/").at(-1);
     const state = await player.request.get(`/api/play/sessions/${sessionId}`);
