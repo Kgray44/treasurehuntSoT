@@ -855,8 +855,8 @@ for (const { name, reducedMotion, interruption, lostAcknowledgments, trackingLos
         await expect(recoveryCue).toHaveCount(0);
         await expect(phone.getByText(/^Read-only companion view\./u)).toBeVisible();
       }
-      await expect.poll(() => attempts.length).toBe(2);
-      expect(new Set(attempts).size).toBe(1);
+      await expect(desktop.getByText("Releasing the Chart to your other device…", { exact: true })).toBeHidden();
+      expect(attempts).toHaveLength(1);
       await expect(desktop.getByText(/is open on your other device/)).toBeVisible();
       const attribution = desktop.getByText(/^Requested for Phone/u);
       await expect(attribution.locator("time")).toHaveAttribute("datetime", handoff.requestedAt);
@@ -959,6 +959,7 @@ async function exerciseAmbiguousChartRelease(
   baseURL: string | undefined,
   testInfo: TestInfo,
   resolution: "choose" | "expire" | "disconnect" | "cancel",
+  networkFailure?: "response-lost" | "request-lost",
 ) {
   if (!baseURL) throw new Error("Isolated browser URL is required");
   const fixture = await createCrossdeckRefitFixture();
@@ -1113,11 +1114,31 @@ async function exerciseAmbiguousChartRelease(
       }
       return;
     }
+    const attemptedIds: string[] = [];
+    if (networkFailure) {
+      await source.route("**/api/crossdeck/sync?**", async (route) => {
+        const request = route.request();
+        if (request.method() !== "POST" || request.postDataJSON()?.payload?.action !== "gesture-send")
+          return route.continue();
+        attemptedIds.push(request.postDataJSON().messageId);
+        if (attemptedIds.length !== 1) return route.continue();
+        if (networkFailure === "response-lost") {
+          const saved = await route.fetch();
+          expect(saved.ok()).toBe(true);
+        }
+        return route.abort("connectionreset");
+      });
+    }
     await desktop.keyboard.press("Tab");
     await expect(send).toBeFocused();
     await desktop.keyboard.press("Enter");
     await expect(picker).toBeHidden();
     await expect(desktop.getByRole("button", { name: "Send to another screen", exact: true })).toBeFocused();
+    if (networkFailure) {
+      await expect(desktop.getByText("Releasing the Chart to your other device…", { exact: true })).toBeHidden();
+      expect(attemptedIds).toHaveLength(networkFailure === "response-lost" ? 1 : 2);
+      expect(new Set(attemptedIds).size).toBe(1);
+    }
     await receiver.page.getByRole("button", { name: /^Receive / }).click();
     await expect
       .poll(async () => (await deck())?.handoffs)
@@ -1146,6 +1167,12 @@ async function exerciseAmbiguousChartRelease(
 
 test("two release claims require one explicit read-only destination", ({ browser, baseURL }, testInfo) =>
   exerciseAmbiguousChartRelease(browser, baseURL, testInfo, "choose"));
+
+test("two release claims recover a saved offer after its response is lost", ({ browser, baseURL }, testInfo) =>
+  exerciseAmbiguousChartRelease(browser, baseURL, testInfo, "choose", "response-lost"));
+
+test("two release claims retry the same offer if the request never arrives", ({ browser, baseURL }, testInfo) =>
+  exerciseAmbiguousChartRelease(browser, baseURL, testInfo, "choose", "request-lost"));
 
 test("two release claims expire with no offer and restore keyboard focus", ({ browser, baseURL }, testInfo) =>
   exerciseAmbiguousChartRelease(browser, baseURL, testInfo, "expire"));

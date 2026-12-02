@@ -298,12 +298,41 @@ function CrossdeckHandoffSession({
           if (
             !stillCurrent() ||
             document.visibilityState !== "visible" ||
-            (payload.action === "gesture-arm" && !sourceKeyRef.current) ||
-            (payload.action === "gesture-send" &&
-              gestureAttempt.current?.id !== payload.gestureId &&
-              !current.current?.handoffs.some((handoff) => handoff.id === payload.gestureId))
+            (payload.action === "gesture-arm" && !sourceKeyRef.current)
           )
             throw error;
+          if (payload.action === "gesture-send") {
+            const { gestureId, targetId } = payload;
+            const hasReceipt = (snapshot: SyncSnapshot | null | undefined) =>
+              snapshot?.handoffs.some(
+                (handoff) =>
+                  handoff.id === gestureId &&
+                  handoff.sourceId === snapshot.surfaceId &&
+                  (!targetId || handoff.targetId === targetId),
+              );
+            const read = async () => {
+              const latest = current.current;
+              if (latest && hasReceipt(latest)) return latest;
+              return sessionTransport.read(signal).catch((cause: unknown) => {
+                if (cause instanceof SyncTransportError && cause.status < 500) throw cause;
+              });
+            };
+
+            const checked = await read();
+            if (!stillCurrent() || document.visibilityState !== "visible") throw error;
+            if (checked && hasReceipt(checked)) return checked;
+            if (checked && checked.gesture?.id !== gestureId)
+              throw new SyncTransportError("The Chart gesture ended.", 409);
+            if (gestureAttempt.current?.id !== gestureId) throw error;
+
+            return sendExact().catch(async (retryError: unknown) => {
+              if (!stillCurrent() || (retryError instanceof SyncTransportError && retryError.status < 500))
+                throw retryError;
+              const recovered = await read();
+              if (recovered && hasReceipt(recovered)) return recovered;
+              throw retryError;
+            });
+          }
           if (payload.action === "acknowledge") {
             const latest = current.current;
             const receipt = latest?.handoffs.find(
