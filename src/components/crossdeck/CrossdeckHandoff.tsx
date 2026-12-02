@@ -734,8 +734,8 @@ function CrossdeckHandoffSession({
             setAmbiguousRelease(false);
             if (gestureAttempt.current?.id) cancelGesture();
           }
+          sendTrigger.current?.focus();
         }}
-        onCancel={() => sendTrigger.current?.focus()}
       >
         <div className={styles.dialogHeading}>
           <div>

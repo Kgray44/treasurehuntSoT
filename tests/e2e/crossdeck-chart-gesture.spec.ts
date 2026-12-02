@@ -1,5 +1,13 @@
 // @sounding-line-registration owner=project-crossdeck suite=browser.crossdeck contracts=crossdeck.phase2.continuity
-import { expect, test, type BrowserContext, type Page, type Video } from "@playwright/test";
+import {
+  expect,
+  test,
+  type Browser,
+  type BrowserContext,
+  type Page,
+  type TestInfo,
+  type Video,
+} from "@playwright/test";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -946,7 +954,12 @@ for (const { name, reducedMotion, interruption, lostAcknowledgments, trackingLos
   });
 }
 
-test("two release claims require one explicit read-only destination", async ({ browser, baseURL }, testInfo) => {
+async function exerciseAmbiguousChartRelease(
+  browser: Browser,
+  baseURL: string | undefined,
+  testInfo: TestInfo,
+  resolution: "choose" | "expire" | "disconnect" | "cancel",
+) {
   if (!baseURL) throw new Error("Isolated browser URL is required");
   const fixture = await createCrossdeckRefitFixture();
   const { account, voyage } = fixture;
@@ -1006,8 +1019,9 @@ test("two release claims require one explicit read-only destination", async ({ b
     );
     await setPose(desktop, "fist");
     await Promise.all(offers);
-    const gestureId = (await deck())?.gesture?.id;
-    expect(gestureId).toBeTruthy();
+    const held = (await deck())?.gesture;
+    if (!held) throw new Error("The source did not hold the Chart");
+    const gestureId = held.id;
     await Promise.all(claimants.map(({ page }) => setPose(page, "open")));
 
     const screens = await Promise.all(
@@ -1057,6 +1071,43 @@ test("two release claims require one explicit read-only destination", async ({ b
     const target = await db.crossdeckSurfaceSession.findUniqueOrThrow({ where: { surfaceId: targetId } });
     const receiver = receivers[1];
     expect(target.accountSessionId).toBe(receiver.sessionId);
+    if (resolution !== "choose") {
+      await expect(send).toBeEnabled();
+      if (resolution === "disconnect") {
+        // Leave the other claimant's real page. Its pagehide heartbeat retires the held Chart.
+        await claimants[0].page.goto("about:blank");
+        await expect
+          .poll(
+            async () =>
+              (await db.crossdeckSurfaceSession.findFirst({ where: { accountSessionId: claimants[0].sessionId } }))
+                ?.lifecycle,
+          )
+          .toBe("DISCONNECTED");
+      } else if (resolution === "cancel") {
+        await desktop.keyboard.press("Escape");
+      }
+
+      await expect(picker).toBeHidden({ timeout: 15_000 });
+      const closedAt = Date.now();
+      // The isolated browser and service share a host clock.
+      if (resolution === "expire") expect(closedAt).toBeGreaterThanOrEqual(Date.parse(held.expiresAt));
+      else expect(closedAt).toBeLessThan(Date.parse(held.expiresAt));
+      await expect(desktop.getByRole("button", { name: "Send to another screen", exact: true })).toBeFocused();
+      if (resolution !== "cancel") {
+        await expect(
+          desktop.getByText("The Chart stayed here. Pick it up again or use the Send button."),
+        ).toBeVisible();
+      }
+      await expect.poll(async () => Boolean((await deck())?.gesture)).toBe(false);
+      expect((await deck())?.handoffs).toEqual([]);
+      await expect(receiver.page.getByRole("heading", { name: "Journal companion" })).toBeVisible();
+      await expect(receiver.page.getByRole("button", { name: /^Receive / })).toHaveCount(0);
+      await testInfo.attach(`ambiguous-release-${resolution}-focus-restored`, {
+        body: await desktop.screenshot(),
+        contentType: "image/png",
+      });
+      return;
+    }
     await desktop.keyboard.press("Tab");
     await expect(send).toBeFocused();
     await desktop.keyboard.press("Enter");
@@ -1086,7 +1137,19 @@ test("two release claims require one explicit read-only destination", async ({ b
     await Promise.all(contexts.map((context) => context.close()));
     await removeCrossdeckRefitFixture(fixture);
   }
-});
+}
+
+test("two release claims require one explicit read-only destination", ({ browser, baseURL }, testInfo) =>
+  exerciseAmbiguousChartRelease(browser, baseURL, testInfo, "choose"));
+
+test("two release claims expire with no offer and restore keyboard focus", ({ browser, baseURL }, testInfo) =>
+  exerciseAmbiguousChartRelease(browser, baseURL, testInfo, "expire"));
+
+test("two release claims end when either claimant disconnects", ({ browser, baseURL }, testInfo) =>
+  exerciseAmbiguousChartRelease(browser, baseURL, testInfo, "disconnect"));
+
+test("two release claims can be cancelled from the keyboard", ({ browser, baseURL }, testInfo) =>
+  exerciseAmbiguousChartRelease(browser, baseURL, testInfo, "cancel"));
 
 test("two simultaneous Chart pickups retire both attempts and explain the conflict", async ({
   browser,
