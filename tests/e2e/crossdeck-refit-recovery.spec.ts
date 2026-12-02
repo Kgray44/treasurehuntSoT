@@ -405,15 +405,22 @@ test("recover pairing and transfers while preserving shared-screen privacy", asy
         ? route.fulfill({ json: {} })
         : route.continue(),
     );
+    const management = await desktop.newPage();
+    await management.goto(baseURL + "/account/devices");
+    const phoneDevice = management.getByRole("listitem").filter({
+      has: management.getByRole("heading", { name: "Phone", exact: true }),
+    });
+    await phoneDevice.getByText("Device options", { exact: true }).click();
+    const disconnect = phoneDevice.getByRole("button", { name: "Disconnect Phone", exact: true });
     const syncDenied = p.waitForResponse(
       (response) => response.url().includes("/api/crossdeck/sync?") && response.status() === 403,
     );
     const revokedAt = Date.now();
-    await db.crossdeckSurfaceSession.update({
-      where: { id: receiver.id },
-      data: { revokedAt: new Date(), lifecycle: "REVOKED" },
-    });
-    faultInjection.push("DB revoked the exact test-owned phone surface while its personal Journal was visible");
+    await disconnect.click();
+    await expect(management.getByText("Device disconnected. Its access has ended.", { exact: true })).toBeVisible();
+    expect((await db.crossdeckSurfaceSession.findUniqueOrThrow({ where: { id: receiver.id } })).lifecycle).toBe(
+      "REVOKED",
+    );
     faultInjection.push("Held the slower participation feed at its last authorized response");
     await syncDenied;
     // The authoritative sync refusal must clear the view independently of the stale participation feed.
@@ -425,7 +432,7 @@ test("recover pairing and transfers while preserving shared-screen privacy", asy
     await expect(p.locator("[data-crossdeck-companion]")).toHaveCount(0);
     outcomes.REVOKED_PRIVATE_VIEW_CLEARED = true;
     await capture(p, "11-current-surface-revoked");
-    passed.push("A sync refusal clears private content even while the participation feed is stale");
+    passed.push("Disconnecting through Devices clears private content even while the participation feed is stale");
     expect((await db.taleSession.findUniqueOrThrow({ where: { id: voyage.id } })).currentSequence).toBe(
       before.sequence,
     );

@@ -120,11 +120,12 @@ function roleAllowed(role: SurfaceRole, s: Surface, actor: Actor) {
   // Creator preview requires a future explicit authoring-session policy.
   if (role === "CREATOR_PREVIEW") throw new CrossdeckError(409, "Creator preview devices are not available yet.");
 }
-async function withdrawParticipantGesture(tx: Store, membershipId: string, surfaceId: string) {
+async function withdrawParticipantGesture(tx: Store, membershipId: string, surfaceId: string, accessChanged: boolean) {
   const row = await tx.crossdeckDeck.findUnique({ where: { membershipId } });
   if (!row) {
-    await tx.crossdeckDeck.create({ data: { membershipId, state: JSON.stringify(emptyDeck()) } });
-    return;
+    const revision = accessChanged ? 1 : 0;
+    await tx.crossdeckDeck.create({ data: { membershipId, revision, state: JSON.stringify(emptyDeck()) } });
+    return accessChanged ? revision : undefined;
   }
   const state = JSON.parse(row.state) as DeckState;
   const gesture = state.gesture;
@@ -136,7 +137,7 @@ async function withdrawParticipantGesture(tx: Store, membershipId: string, surfa
     data: { state: JSON.stringify(state), revision: { increment: 1 } },
   });
   if (updated.count !== 1) throw new CrossdeckError(409, "This device changed. Refresh and try again.");
-  return retired ? row.revision + 1 : undefined;
+  return retired || accessChanged ? row.revision + 1 : undefined;
 }
 export function createCrossdeckService(db: PrismaClient, clock = () => new Date()) {
   return {
@@ -179,7 +180,7 @@ export function createCrossdeckService(db: PrismaClient, clock = () => new Date(
     },
     async act(actor: Actor, action: CrossdeckAction) {
       const now = clock();
-      let retiredGesture: CommittedChange | undefined;
+      let participationChange: CommittedChange | undefined;
       const result = await db.$transaction(async (tx) => {
         const auth = await authority(tx, actor, now);
         const retentionCutoff = new Date(now.getTime() - 7 * 86_400_000);
@@ -291,10 +292,10 @@ export function createCrossdeckService(db: PrismaClient, clock = () => new Date(
           });
           return { code, expiresAt: expiresAt.toISOString(), voyageId: s.membership.playthroughId };
         }
-        const retireGesture = async () => {
-          const revision = await withdrawParticipantGesture(tx, s.membershipId, s.surfaceId);
+        const invalidateParticipation = async (accessChanged: boolean) => {
+          const revision = await withdrawParticipantGesture(tx, s.membershipId, s.surfaceId, accessChanged);
           if (revision !== undefined)
-            retiredGesture = { accountId: actor.accountId, voyageId: s.membership.playthroughId, revision };
+            participationChange = { accountId: actor.accountId, voyageId: s.membership.playthroughId, revision };
         };
         if (action.action === "remove") {
           await tx.crossdeckSurfaceSession.update({
@@ -302,7 +303,7 @@ export function createCrossdeckService(db: PrismaClient, clock = () => new Date(
             data: { revokedAt: now, lifecycle: "REVOKED" },
           });
           await tx.crossdeckPairingChallenge.deleteMany({ where: { sourceId: s.id } });
-          await retireGesture();
+          await invalidateParticipation(true);
           return { removed: true };
         }
         if (action.action === "role") roleAllowed(action.role, s, actor);
@@ -322,10 +323,10 @@ export function createCrossdeckService(db: PrismaClient, clock = () => new Date(
           (action.action === "role" && s.role !== "SHARED_CREW_DISPLAY" && action.role === "SHARED_CREW_DISPLAY") ||
           (action.action === "heartbeat" && s.lifecycle === "ACTIVE" && action.lifecycle !== "ACTIVE")
         )
-          await retireGesture();
+          await invalidateParticipation(action.action === "role");
         return { surface: dto(changed, actor, now) };
       });
-      if (retiredGesture) committedChanges.publish(retiredGesture);
+      if (participationChange) committedChanges.publish(participationChange);
       return result;
     },
   };
