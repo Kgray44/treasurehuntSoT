@@ -88,3 +88,9 @@ it.each([
   const { chart } = mountPractice(layout);
   expect(chart.style.left).toBe(left);
 });
+
+it("staggers the overlap so both target labels can remain visible", () => {
+  mountPractice("OVERLAP");
+  expect(screen.getByRole("button", { name: "Compass" }).style.top).toBe("calc(50% - 36px)");
+  expect(screen.getByRole("button", { name: "Chart" }).style.top).toBe("50%");
+});

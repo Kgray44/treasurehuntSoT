@@ -162,7 +162,14 @@ for (const viewport of [
     const overlapLeft = (await compass.boundingBox())!;
     const overlapRight = (await chart.boundingBox())!;
     expect(overlapLeft.x + overlapLeft.width).toBeGreaterThan(overlapRight.x);
-    await chart.press("Enter");
+    expect(overlapLeft.y + overlapLeft.height).toBeGreaterThan(overlapRight.y);
+    await chart.click({ timeout: 8000 });
+    await expect(feedback).toContainText("Chart selected");
+    await compass.click({ timeout: 8000 });
+    await expect(feedback).toContainText("Compass selected");
+    await compass.press("Tab");
+    await expect(chart).toBeFocused();
+    await page.keyboard.press("Enter");
     await expect(feedback).toContainText("Chart selected");
     await shot(page, "take-aim-" + viewport.name + "-overlapping", true);
     await page.getByRole("button", { name: "Exit selection practice" }).click();

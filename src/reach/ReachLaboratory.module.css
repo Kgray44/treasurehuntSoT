@@ -450,6 +450,7 @@
 }
 .supportedRegion {
   position: absolute;
+  pointer-events: none;
   inset: 10%;
   border: 1px dashed rgba(161, 200, 175, 0.18);
   border-radius: 8px;
@@ -1001,7 +1002,8 @@
 .plane .aimTarget {
   position: absolute;
   z-index: 2;
-  transform: translate(-50%, -50%);
+  /* The shared pressed-button transform must not replace target centering. */
+  translate: -50% -50%;
   min-width: 76px;
   min-height: 48px;
   padding-inline: 0.65rem;

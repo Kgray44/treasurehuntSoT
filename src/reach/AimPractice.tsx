@@ -231,7 +231,10 @@ export function AimPractice({
             if (element) buttons.current.set(target.id, element);
             else buttons.current.delete(target.id);
           }}
-          style={{ left: aimPracticeLayouts[layout][target.id], top: "50%" }}
+          style={{
+            left: aimPracticeLayouts[layout][target.id],
+            top: layout === "OVERLAP" && target.id === "compass" ? "calc(50% - 36px)" : "50%",
+          }}
           onFocus={cancel}
           onClick={() => {
             cancel();
