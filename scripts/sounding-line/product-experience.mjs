@@ -295,6 +295,31 @@ export function validateRoomReloadJourney(contract, journey) {
   const mobileDisclosures = journey.steps.flatMap((step, index) => (containsNativeSummary(step) ? [index] : []));
   if (!reloads.length && !mobileDisclosures.length) return null;
   const experience = contract.experience;
+  if (contract.id === "sextant.phase4.native-context" && journey.id === "creator-draft-to-published-clue") {
+    const [index] = reloads;
+    const saved = journey.steps[index - 1];
+    const reopened = journey.steps[index + 1];
+    if (
+      experience.fixture !== "sextant-shared-consumers-v1" ||
+      experience.devices?.length !== 2 ||
+      !["DESKTOP", "MOBILE"].every((device) => experience.devices.includes(device)) ||
+      !experience.motion ||
+      journey.roles?.length !== 1 ||
+      journey.roles[0] !== "CREATOR" ||
+      reloads.length !== 1 ||
+      mobileDisclosures.length ||
+      Object.keys(journey.steps[index]).length !== 1 ||
+      saved?.action !== "assert" ||
+      saved.role !== "status" ||
+      saved.text !== "Working draft saved" ||
+      reopened?.action !== "assert" ||
+      reopened.role !== "region" ||
+      reopened.name !== "Environment and Scene" ||
+      reopened.text !== "Sextant field rehearsal"
+    )
+      fail("JOURNEY_RELOAD_STEP_INVALID");
+    return { index };
+  }
   if (
     contract.id !== "parallax.parametric-room-correction.experience" ||
     journey.id !== "creator-adds-generic-room-feature-and-saves" ||

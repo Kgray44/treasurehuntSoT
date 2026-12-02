@@ -9513,34 +9513,13 @@
                 "feedbackBoundary": true
               },
               {
-                "action": "click",
-                "role": "button",
-                "name": "Synthetic Sextant Creator"
+                "action": "reload"
               },
               {
-                "action": "click",
-                "role": "link",
-                "name": "All Workspaces"
-              },
-              {
-                "action": "click",
-                "role": "link",
-                "name": "Enter Creator"
-              },
-              {
-                "action": "click",
-                "role": "link",
-                "name": "Edit Chronicle"
-              },
-              {
-                "action": "click",
-                "role": "group",
-                "name": "Passage: The Captain’s note"
-              },
-              {
-                "action": "click",
-                "role": "link",
-                "name": "Edit in Parallax →"
+                "action": "assert",
+                "role": "region",
+                "name": "Environment and Scene",
+                "text": "Sextant field rehearsal"
               },
               {
                 "action": "click",
