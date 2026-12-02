@@ -91,8 +91,11 @@ export function ChartGestureCamera(inputs: CameraInputs) {
           setStatus("Camera access is off. You can still send this view manually.");
           suspendSession();
         } else if (state === "SUSPENDED") {
+          setStatus(visible() ? "Camera stopped. You can still send this Chart manually." : "");
           suspendSession();
-        } else if (!["DISABLED", "REQUESTING", "MODEL_STARTING", "STALE_OR_INVALID_OBSERVATION"].includes(state)) {
+        } else if (state === "REQUESTING") {
+          setStatus("");
+        } else if (!["DISABLED", "MODEL_STARTING", "STALE_OR_INVALID_OBSERVATION"].includes(state)) {
           setStatus("Camera unavailable. You can still send this view manually.");
           suspendSession();
         } else if (state === "STALE_OR_INVALID_OBSERVATION") {

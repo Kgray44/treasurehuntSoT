@@ -264,6 +264,13 @@ for (const { name, reducedMotion, interruption, lostAcknowledgments, trackingLos
     lostAcknowledgments: 0,
     trackingLoss: false,
   },
+  {
+    name: "camera loss during pickup leaves the Chart available for a manual send",
+    reducedMotion: "reduce",
+    interruption: "camera-ended",
+    lostAcknowledgments: 0,
+    trackingLoss: false,
+  },
 ] as const) {
   test(name, async ({ browser, baseURL }, testInfo) => {
     if (!baseURL) throw new Error("An isolated origin is required");
@@ -370,6 +377,63 @@ for (const { name, reducedMotion, interruption, lostAcknowledgments, trackingLos
         contentType: "image/png",
       });
 
+      if (interruption === "camera-ended") {
+        const initialGesture = (await deck())?.gesture;
+        expect(initialGesture?.id).toBeTruthy();
+        await desktop.evaluate(() => {
+          const tracks: MediaStreamTrack[] = Reflect.get(window, "crossdeckCameraTracks");
+          const live = tracks.find((track) => track.readyState === "live");
+          if (!live) throw new Error("Expected a live desktop camera track during pickup");
+          live.stop();
+          // A real device ending its track raises ended. Calling stop in the fixture does not.
+          live.dispatchEvent(new Event("ended"));
+        });
+        await expect(held).toBeHidden();
+        await expect.poll(async () => (await deck())?.gesture).toBeUndefined();
+        await observePose(phone, "open");
+        expect((await deck())?.handoffs).toEqual([]);
+        await expect(phone.locator("[data-crossdeck-companion]")).toHaveAttribute("data-companion-role", "JOURNAL");
+
+        const manualCue = desktop.getByText("Camera stopped. You can still send this Chart manually.", { exact: true });
+        await expect(manualCue).toBeInViewport({ ratio: 1 });
+        await testInfo.attach("camera-stopped-chart-remained-on-source", {
+          body: await desktop.screenshot(),
+          contentType: "image/png",
+        });
+        const sendTrigger = desktop.getByRole("button", { name: "Send to Phone", exact: true });
+        await sendTrigger.press("Enter");
+        const picker = desktop.getByRole("dialog", { name: "Send this view" });
+        const destination = picker.getByRole("radio", { name: /^Phone/u });
+        await expect(destination).toBeChecked();
+        const destinationId = await destination.inputValue();
+        await picker.getByText("More ways to open", { exact: true }).press("Enter");
+        await picker.getByRole("combobox", { name: "Transfer mode" }).selectOption("SEND_VIEW");
+        await picker.getByRole("button", { name: "Send view", exact: true }).press("Enter");
+        await expect(picker).toBeHidden();
+        await expect(sendTrigger).toBeFocused();
+
+        const receive = phone.getByRole("button", { name: /^Receive /u });
+        await expect(receive).toBeVisible();
+        await receive.press("Enter");
+        await expect(phone.getByText(/^Read-only companion view\./u)).toBeVisible();
+        await expect
+          .poll(async () => (await deck())?.handoffs)
+          .toMatchObject([
+            {
+              sourceId: initialGesture!.sourceId,
+              targetId: destinationId,
+              mode: "SEND_VIEW",
+              object: { objectId: voyage.activeId, version: voyage.versionId },
+              state: "ACKNOWLEDGED",
+            },
+          ]);
+        expect((await deck())?.handoffs[0]?.id).not.toBe(initialGesture!.id);
+        await testInfo.attach("manual-chart-acknowledged-after-camera-loss", {
+          body: await phone.screenshot(),
+          contentType: "image/png",
+        });
+        return;
+      }
       // Wait for the actual receiver reconciliation, even if a live notification was missed.
       await phone.waitForResponse(
         (response) =>
