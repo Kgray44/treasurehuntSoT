@@ -10,7 +10,7 @@ import { validateLandfallBlockContracts } from "@/landfall/block-validation";
 import { validateLandfallReferenceAssets } from "@/landfall/context-assets";
 import { landfallDeploymentProviderPreflight } from "@/landfall/remote-data-deployment-server";
 
-const futureProviders = new Set(["visionLocation", "visionObject", "externalWebhook"]);
+const futureProviders = new Set(["visionLocation", "visionObject", "watchglass", "externalWebhook"]);
 
 export async function validateTaleDraft(taleId: string): Promise<DraftValidationResult & { autosaveVersion: number }> {
   const studio = await getStudioTale(taleId);

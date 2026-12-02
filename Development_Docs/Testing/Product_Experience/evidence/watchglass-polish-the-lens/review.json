@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 1,
+  "scope": "The two directly added Watchglass Phase 1 surfaces",
+  "sourceSha": "2cece963dc9261834e76896e7b603f333c378406",
+  "baseSha": "e5d583d600ad82e1a81c7067c77c48b66aaea3c5",
+  "sourceDigest": "931e732fcfecf3fa9d8bb681998bcb3f752aa5b91432baa511a2c43ce3dfd0e2",
+  "contractDigest": "ff456aabf9a580dfb182f30320138293c09930ff71b7ad2a36539340bb931084",
+  "captureRuntime": "Task-owned Next.js development runtime using actual committed application source, isolated SQLite, and synthetic Wayfarer personas",
+  "artifacts": [
+    {
+      "name": "admiralty-desktop.png",
+      "sha256": "a33f1ca40e2cc30f879ce8d97b3c1bd76492a09ff6aff34e07226ee4ca120254",
+      "media": "SCREENSHOT"
+    },
+    {
+      "name": "admiralty-mobile.png",
+      "sha256": "eca2210daf7c92b18958f9ce0e94005bf5e8e1743949f6302a8a8465662b5ae7",
+      "media": "SCREENSHOT"
+    },
+    {
+      "name": "page@36b35e5e15dbeb43258958f481ac4a66.webm",
+      "sha256": "8831e6e0a12bd81f4bebf84b9c8890bc75e36bdaa67a66342f1a63db9404bfc9",
+      "media": "RECORDING"
+    },
+    {
+      "name": "page@a720a8f5d1c258bf2ee9fffb3366975b.webm",
+      "sha256": "47db47c1e967ecf824df2b1639f18a037c3b789c961046d48a3a03cb6f0b46c0",
+      "media": "RECORDING"
+    },
+    {
+      "name": "studio-desktop.png",
+      "sha256": "9a0de7dba2f8c645fd592b27f4b277b9afbc72b9195ed35bdbf6a4a8f2c8629e",
+      "media": "SCREENSHOT"
+    },
+    {
+      "name": "studio-foreign-desktop.png",
+      "sha256": "87a8a067c9c244ce5ff22ffba2bc7475195ba1b27f37e26ebd1e79da072617aa",
+      "media": "SCREENSHOT"
+    },
+    {
+      "name": "studio-foreign-mobile.png",
+      "sha256": "6fd254b87a75d2015dc06ec2667914a9f8a1d449542d225e9a8cfdaf9bad560c",
+      "media": "SCREENSHOT"
+    },
+    {
+      "name": "studio-mobile.png",
+      "sha256": "5401e8f11c979d0f641e8027ffd2a869d7519186fdbdac80fad3e66cc6b66cca",
+      "media": "SCREENSHOT"
+    }
+  ],
+  "reviews": [
+    {
+      "contractId": "watchglass.phase1.creator-library",
+      "disposition": "NO_BLOCKING_PRODUCT_FINDINGS",
+      "evidence": [
+        "studio-desktop.png",
+        "studio-mobile.png",
+        "studio-foreign-desktop.png",
+        "studio-foreign-mobile.png"
+      ],
+      "observations": [
+        "The Studio visual hierarchy links saved versions to a separate exact binding inspector. Version 2 remains distinct from the pinned version 1.",
+        "Synthetic state and the Captain review fallback are readable as text. The package digest wraps within 390 CSS pixels.",
+        "Foreign accounts see a neutral unavailable state with a visible route back to Studio and no binding data or private Chronicle title."
+      ]
+    },
+    {
+      "contractId": "watchglass.phase1.ops-readiness",
+      "disposition": "NO_BLOCKING_PRODUCT_FINDINGS",
+      "evidence": ["admiralty-desktop.png", "admiralty-mobile.png"],
+      "observations": [
+        "The Admiralty status panel leads with foundation and synthetic-package status, with separate unconfigured live provider and unverified compatibility fields.",
+        "The status and strategy panels fit and stack at 390 CSS pixels. The settled capture removes the previous Providers view overlap.",
+        "The registry exposes no waypoint title, package digest, private evidence or storage key."
+      ]
+    }
+  ],
+  "provenance": {
+    "builderContext": "01a2352c-412d-7f90-8039-e0d757b3b55d",
+    "reviewerContext": "independent-experience-review-subagent",
+    "sourceInspectionOrder": "EXPERIENCE_BEFORE_SOURCE",
+    "independence": "SEPARATE_CONTEXT",
+    "ownerAcceptance": "NOT_CLAIMED"
+  },
+  "recordingContext": {
+    "desktop": "page@a720a8f5d1c258bf2ee9fffb3366975b.webm",
+    "mobile": "page@36b35e5e15dbeb43258958f481ac4a66.webm"
+  },
+  "limitations": [
+    "This scoped review does not qualify unrelated shared consumers in the broader Product Experience plan. Those consumers remain subject to ordinary Sounding Line V3 selection.",
+    "Development badges are part of the local capture environment.",
+    "Mobile Providers return is verified by the browser assertion. The recording ends while the registry is still visible.",
+    "Physical device recognition, assistive-technology interaction, and deployed provider failure are outside the captured evidence."
+  ]
+}
