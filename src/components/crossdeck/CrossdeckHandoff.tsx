@@ -509,7 +509,7 @@ function CrossdeckHandoffSession({
     if (gestureAttempt.current && gestureAttempt.current.key !== sourceKey) cancelGesture();
   }, [sourceKey, cancelGesture]);
 
-  const holdChart = () => {
+  const holdChart = (cameraObservedAt: string) => {
     if (
       !object ||
       !sourceKey ||
@@ -522,7 +522,7 @@ function CrossdeckHandoffSession({
       return;
     const attempt: { key: string; id?: string } = { key: sourceKey };
     gestureAttempt.current = attempt;
-    void command({ action: "gesture-arm", object, context: captured() }).then((next) => {
+    void command({ action: "gesture-arm", object, context: captured(), cameraObservedAt }).then((next) => {
       const armed = next?.gesture?.sourceId === ownId ? next?.gesture : undefined;
       if (gestureAttempt.current !== attempt || sourceKeyRef.current !== attempt.key) {
         if (armed) void command({ action: "gesture-cancel", gestureId: armed.id });
@@ -668,7 +668,9 @@ function CrossdeckHandoffSession({
           feedbackRoot={gestureFeedbackRoot}
           receiveFeedbackRoot={deliveryFeedbackRoot}
           hold={holdChart}
-          release={(id) => void command({ action: "gesture-receive", gestureId: id })}
+          release={(id, cameraObservedAt) =>
+            void command({ action: "gesture-receive", gestureId: id, cameraObservedAt })
+          }
           suspend={cancelGesture}
         />
       )}

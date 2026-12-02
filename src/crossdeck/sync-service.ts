@@ -300,7 +300,13 @@ export function createCrossdeckSyncService(
           gestureId = gesture.id;
           const receiverClaimedAt = gesture.receiverClaimedAtBySurface?.[command.targetId];
           if (gesture.intentOpenedAt && receiverClaimedAt) {
-            gestureTiming = { intentOpenedAt: gesture.intentOpenedAt, receiverClaimedAt };
+            const releaseObservedAt = gesture.releaseObservedAtBySurface?.[command.targetId];
+            gestureTiming = {
+              intentOpenedAt: gesture.intentOpenedAt,
+              receiverClaimedAt,
+              ...(gesture.sourceGrabObservedAt && { sourceGrabObservedAt: gesture.sourceGrabObservedAt }),
+              ...(releaseObservedAt && { releaseObservedAt }),
+            };
           }
         }
         let handoffId: string | undefined;
@@ -404,6 +410,7 @@ export function createCrossdeckSyncService(
               expiresAt: new Date(now.getTime() + GESTURE_TTL_MS).toISOString(),
               receivers: [],
               intentOpenedAt: now.toISOString(),
+              sourceGrabObservedAt: payload.cameraObservedAt,
             };
           }
         } else if (payload.action === "gesture-receive") {
@@ -421,6 +428,8 @@ export function createCrossdeckSyncService(
           if (!gesture.receivers.includes(input.surfaceId)) {
             gesture.receivers.push(input.surfaceId);
             (gesture.receiverClaimedAtBySurface ??= {})[input.surfaceId] = now.toISOString();
+            if (payload.cameraObservedAt)
+              (gesture.releaseObservedAtBySurface ??= {})[input.surfaceId] = payload.cameraObservedAt;
           }
           gesture.decisionAt ??= new Date(now.getTime() + GESTURE_DECISION_MS).toISOString();
         } else if (payload.action === "gesture-cancel") {

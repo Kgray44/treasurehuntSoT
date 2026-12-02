@@ -12,6 +12,7 @@ function subscribeVisibility(change: () => void) {
 }
 
 const visible = () => document.visibilityState === "visible";
+const cameraTimestamp = (captureTime: number) => new Date(performance.timeOrigin + captureTime).toISOString();
 
 type CameraInputs = {
   enabled: boolean;
@@ -20,8 +21,8 @@ type CameraInputs = {
   holding: boolean;
   feedbackRoot?: HTMLElement | null;
   receiveFeedbackRoot?: HTMLElement | null;
-  hold(): void;
-  release(id: string): void;
+  hold(cameraObservedAt: string): void;
+  release(id: string, cameraObservedAt: string): void;
   suspend(): void;
 };
 
@@ -87,14 +88,14 @@ export function ChartGestureCamera(inputs: CameraInputs) {
         if (phase === "HELD" && sourceKey && !incomingId) {
           setReadyFor(null);
           recognizer = new ChartTransferGesture();
-          hold();
+          hold(cameraTimestamp(observation.monotonicCaptureTime));
         }
         if (phase === "RELEASED") {
           recognizer = new ChartTransferGesture(!sourceKey || !!incomingId);
           if (incomingId && released !== incomingId) {
             released = incomingId;
             setInterruptedIncomingId(null);
-            release(incomingId);
+            release(incomingId, cameraTimestamp(observation.monotonicCaptureTime));
           }
         }
       },

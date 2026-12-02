@@ -38,6 +38,8 @@ const transferSchema = z.strictObject({
   mode: z.enum(modes),
   privateConfirmed: z.boolean().default(false),
 });
+// Browser frame times are supplemental telemetry. Server time governs all transaction decisions.
+const cameraObservedAt = z.iso.datetime({ precision: 3 }).optional();
 export const commandSchema = z.strictObject({
   messageId: z.string().uuid(),
   surfaceId: z.string().uuid(),
@@ -47,9 +49,15 @@ export const commandSchema = z.strictObject({
   // Server binds actor/session and server timestamps. Browser clocks never arbitrate custody.
   payload: z.discriminatedUnion("action", [
     transferSchema,
-    z.strictObject({ action: z.literal("gesture-arm"), object: objectRefSchema, context: continuitySchema }),
     z.strictObject({
-      action: z.enum(["gesture-receive", "gesture-send", "gesture-cancel"]),
+      action: z.literal("gesture-arm"),
+      object: objectRefSchema,
+      context: continuitySchema,
+      cameraObservedAt,
+    }),
+    z.strictObject({ action: z.literal("gesture-receive"), gestureId: z.string().uuid(), cameraObservedAt }),
+    z.strictObject({
+      action: z.enum(["gesture-send", "gesture-cancel"]),
       gestureId: z.string().uuid(),
     }),
     z.strictObject({ action: z.enum(["accept", "acknowledge", "cancel"]), handoffId: z.string().uuid() }),
@@ -79,7 +87,13 @@ export type Handoff = {
   expiresAt: string;
   committedAt?: string;
   acknowledgedAt?: string;
-  gestureTiming?: { intentOpenedAt: string; receiverClaimedAt: string };
+  gestureTiming?: {
+    intentOpenedAt: string;
+    receiverClaimedAt: string;
+    // Client-reported frame timestamps from different device clocks.
+    sourceGrabObservedAt?: string;
+    releaseObservedAt?: string;
+  };
 };
 export type Presentation = {
   object: ObjectRef;
@@ -106,7 +120,9 @@ export type ChartGesture = GestureOffer & {
   allowedReceiverSurfaceIds?: string[];
   receivers: string[];
   intentOpenedAt?: string;
+  sourceGrabObservedAt?: string;
   receiverClaimedAtBySurface?: Record<string, string>;
+  releaseObservedAtBySurface?: Record<string, string>;
 };
 export type GestureProjection = GestureOffer & { receiverCount?: number };
 export type DeckState = {

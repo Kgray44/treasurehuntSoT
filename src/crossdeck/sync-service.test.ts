@@ -228,7 +228,14 @@ describe("camera-directed Chart handoff", () => {
 
   it("uses an authorized receiver's release as acceptance and waits for its separate acknowledgement", async () => {
     const intentOpenedAt = f.now().toISOString();
-    const gestureId = await arm();
+    const sourceGrabObservedAt = new Date(f.now().getTime() - 72).toISOString();
+    const started = await command("source", {
+      action: "gesture-arm",
+      object: chart(),
+      context: { blockId: "map" },
+      cameraObservedAt: sourceGrabObservedAt,
+    });
+    const gestureId = started.gesture!.id;
     const visible = (await sync.read(f.receiver, f.voyage.id, target)).gesture;
     expect(visible?.id).toBe(gestureId);
     expect(visible).not.toHaveProperty("object");
@@ -236,9 +243,11 @@ describe("camera-directed Chart handoff", () => {
     await expect(command("source", { action: "gesture-receive", gestureId })).rejects.toThrow();
     f.advance(300);
     const receiverClaimedAt = f.now().toISOString();
-    await command("target", { action: "gesture-receive", gestureId });
+    // The receiving camera clock is independent of the source and the server.
+    const releaseObservedAt = new Date(f.now().getTime() - 978).toISOString();
+    await command("target", { action: "gesture-receive", gestureId, cameraObservedAt: releaseObservedAt });
     f.advance(100);
-    await command("target", { action: "gesture-receive", gestureId });
+    await command("target", { action: "gesture-receive", gestureId, cameraObservedAt: f.now().toISOString() });
     await expect(command("source", { action: "gesture-send", gestureId })).rejects.toThrow();
     f.advance(GESTURE_DECISION_MS);
     const sent = await command("source", { action: "gesture-send", gestureId });
@@ -250,7 +259,7 @@ describe("camera-directed Chart handoff", () => {
         state: "COMMITTED",
         mode: "SEND_VIEW",
         requestedAt: f.now().toISOString(),
-        gestureTiming: { intentOpenedAt, receiverClaimedAt },
+        gestureTiming: { intentOpenedAt, receiverClaimedAt, sourceGrabObservedAt, releaseObservedAt },
       },
     ]);
     await expect(command("source", { action: "gesture-send", gestureId })).rejects.toThrow();

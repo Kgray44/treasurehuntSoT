@@ -852,7 +852,10 @@ for (const { name, reducedMotion, interruption, lostAcknowledgments, trackingLos
       await expect(desktop.getByText(/is open on your other device/)).toBeVisible();
       const attribution = desktop.getByText(/^Requested for Phone/u);
       await expect(attribution.locator("time")).toHaveAttribute("datetime", handoff.requestedAt);
-      expect(handoff.gestureTiming).toBeTruthy();
+      expect(handoff.gestureTiming).toMatchObject({
+        sourceGrabObservedAt: expect.any(String),
+        releaseObservedAt: expect.any(String),
+      });
       expect(Date.parse(handoff.gestureTiming!.receiverClaimedAt)).toBeGreaterThanOrEqual(
         Date.parse(handoff.gestureTiming!.intentOpenedAt),
       );
