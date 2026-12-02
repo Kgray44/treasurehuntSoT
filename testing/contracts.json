@@ -21,7 +21,14 @@
         ],
         "projectionPaths": ["src/chronicle/sequence-puzzle.ts", "src/chronicle/journal-contract.ts"],
         "entryPoint": "/studio/library",
-        "states": ["EDITOR_READY", "PUZZLE_CONFIGURED", "ORDER_REJECTED", "ALTERNATE_RESOLVED", "LIBRARY_RETURNED"],
+        "states": [
+          "CREATION_ENTRY",
+          "EDITOR_READY",
+          "PUZZLE_CONFIGURED",
+          "ORDER_REJECTED",
+          "ALTERNATE_RESOLVED",
+          "LIBRARY_RETURNED"
+        ],
         "devices": ["DESKTOP", "MOBILE"],
         "roles": ["CREATOR"],
         "accessibility": "Native controls expose tile names, placed order and completion feedback. Every action is available to keyboard and touch. Removing a tile permits retry without resetting the Voyage.",
@@ -69,6 +76,16 @@
             "outcome": "The Creator opens the 2D Passage preview from a saved Studio puzzle, corrects the tile order, sees the alternate outcome, and returns to the Library.",
             "steps": [
               { "action": "click", "role": "link", "name": "Create Chronicle" },
+              {
+                "action": "assert",
+                "role": "heading",
+                "name": "Create a Chronicle",
+                "text": "Create a Chronicle",
+                "state": "CREATION_ENTRY",
+                "path": "/studio/tales/new",
+                "kind": "outcome",
+                "meaning": "The Creator leaves the library through its visible creation link and reaches the Chronicle creation choices."
+              },
               {
                 "action": "click",
                 "role": "button",
@@ -121,8 +138,6 @@
                 "text": "Voyagewright Studio",
                 "state": "LIBRARY_RETURNED",
                 "path": "/studio/library",
-                "kind": "outcome",
-                "meaning": "The Creator has previewed the puzzle and can continue from the owned Chronicle library.",
                 "returnPath": true
               }
             ]
