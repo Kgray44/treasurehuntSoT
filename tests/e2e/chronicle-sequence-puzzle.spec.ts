@@ -99,11 +99,14 @@ test("a Creator saves a sequence puzzle and plays its three outcomes across desk
       });
       expect(forged.ok()).toBe(false);
       await controls.getByRole("button", { name: "Sun", exact: true }).press("Enter");
-      await controls.getByRole("button", { name: "Moon", exact: true }).press("Enter");
-      await tryOrder.press("Enter");
+      await expect(controls.getByRole("button", { name: "Moon", exact: true })).toBeFocused();
+      await player.keyboard.press("Enter");
+      await expect(tryOrder).toBeFocused();
+      await player.keyboard.press("Enter");
       await expect(player.getByText(/That order didn.t work/)).toBeVisible();
       await player.screenshot({ path: testInfo.outputPath("player-desktop-retry.png") });
-      await player.getByRole("button", { name: "Remove Sun from slot 1" }).press("Enter");
+      await expect(player.getByRole("button", { name: "Remove Sun from slot 1" })).toBeFocused();
+      await player.keyboard.press("Enter");
       await controls.getByRole("button", { name: "Sun", exact: true }).press("Enter");
       await tryOrder.press("Enter");
     } else if (index === 1) {
