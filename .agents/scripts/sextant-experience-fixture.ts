@@ -54,6 +54,7 @@ async function main() {
         "sextant-invitation-consumers-v1",
         "sextant-landfall-consumers-v1",
         "sextant-display-pilot-entry-v1",
+        "watchglass-foundation-v1",
       ].includes(entry.experience?.fixture ?? ""),
     )
   )
@@ -84,7 +85,19 @@ async function main() {
     },
   });
   if (marker !== 1) throw new Error("SEXTANT_EXPERIENCE_DATABASE_IDENTITY_REQUIRED");
-  await seedSextantExperience();
+  const hasWatchglassFixture = plan.contracts.some(
+    (entry: { experience?: { fixture?: string } }) => entry.experience?.fixture === "watchglass-foundation-v1",
+  );
+  if (hasWatchglassFixture) {
+    const { seedWatchglassExperience } = await import("./watchglass-experience-fixture");
+    await seedWatchglassExperience("Synthetic-Watchglass-2026!");
+  }
+  if (
+    plan.contracts.some((entry: { experience?: { fixture?: string } }) =>
+      entry.experience?.fixture?.startsWith("sextant-"),
+    )
+  )
+    await seedSextantExperience();
   if (
     plan.contracts.some(
       (entry: { experience?: { fixture?: string } }) => entry.experience?.fixture === "sextant-resource-consumers-v1",

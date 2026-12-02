@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { watchglassCompletionOptionsSchema } from "@/watchglass/completion";
 import { journalPresentationSchema } from "@/chronicle/journal-contract";
 import type { JsonObject } from "@/chronicle/types";
 import { drydockExpressionSchema } from "@/drydock/expressions";
@@ -23,6 +24,7 @@ const withExtensions = <T extends z.ZodRawShape>(shape: T) =>
   z.object({ ...shape, extensions: drydockExtensionsSchema.optional() }).strict();
 
 const providerOptionsSchema = z.discriminatedUnion("id", [
+  z.strictObject({ id: z.literal("watchglass"), version: z.literal(1), options: watchglassCompletionOptionsSchema }),
   z.object({ id: z.literal("captainManual"), version: z.literal(1), options: z.object({}).strict() }).strict(),
   z.object({ id: z.literal("playerConfirmation"), version: z.literal(1), options: z.object({}).strict() }).strict(),
   z.object({ id: z.literal("textAnswer"), version: z.literal(1), options: z.object({}).strict() }).strict(),
@@ -69,7 +71,7 @@ export const drydockCompletionSchema = z
         message: "Provider options must match the completion mode.",
         path: ["provider"],
       });
-    if (["visionLocation", "visionObject", "externalWebhook", "landfall"].includes(value.mode)) {
+    if (["visionLocation", "visionObject", "watchglass", "externalWebhook", "landfall"].includes(value.mode)) {
       if (!value.provider)
         context.addIssue({
           code: "custom",
