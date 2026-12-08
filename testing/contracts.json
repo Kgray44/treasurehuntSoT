@@ -211,6 +211,269 @@
       }
     },
     {
+      "id": "watchglass.phase2.creator-capture",
+      "name": "Creator evidence capture and protected recording",
+      "authority": "watchglass",
+      "owners": ["watchglass", "project-homeport", "sealed-hold"],
+      "critical": true,
+      "experience": {
+        "integrationOwner": "Watchglass Phase 2",
+        "devices": ["DESKTOP", "MOBILE"],
+        "browserTests": ["tests/e2e/watchglass-capture.spec.ts"],
+        "fixtureProfile": "generic",
+        "fixture": "watchglass-capture-v1",
+        "recordingRequired": true,
+        "systems": ["watchglass", "project-homeport", "sextant"],
+        "projectionPaths": ["src/watchglass", "src/app/api/watchglass"],
+        "limitations": [
+          "The browser journey uses a synthetic account and a deterministic camera stream. Windows game compatibility and physical camera performance remain outside this browser proof."
+        ],
+        "references": [
+          {
+            "family": "Gateway / public entry",
+            "path": "Development_Docs/Projects/Project_Homeport/evidence/phase6/HP-P6-EV-001-root-standard-desktop.png",
+            "sourceSha": "e02ee0dae0469a2ba573beaf409c0b34e8668d09",
+            "maturity": "ACCEPTED_HOMEPORT_VISUAL_REFERENCE",
+            "reason": "Accepted public entry establishes hierarchy and a coherent shell around distinct role destinations.",
+            "preserve": "Visible account access, clear destinations, cinematic composition and a usable reduced-motion equivalent."
+          }
+        ],
+        "persona": "A Creator preparing private visual evidence for a waypoint.",
+        "objective": "Find capture through the Vision Waypoint Library, inspect source choices and return.",
+        "visibleOutcome": "The Creator can prepare a private camera or chosen-window recording without affecting the saved waypoint.",
+        "accessibility": "Keyboard-operated source and recording controls, persistent active status, visible permission explanations, and responsive layout.",
+        "fallback": "The Creator can close the capture and return to the Library when a source is unavailable.",
+        "navigation": "Enter from Studio Library and use its return link.",
+        "designTarget": "Keep the capture controls in one panel before Library items and preserve the existing workspace header.",
+        "entryPoint": "/studio/library",
+        "sourcePaths": ["src/app/studio/vision-waypoints", "src/components/watchglass"],
+        "states": ["CAPTURE_AVAILABLE", "COMPANION_SETUP_AVAILABLE", "CREATOR_RETURNED"],
+        "roles": ["CREATOR"],
+        "roleSetup": {
+          "CREATOR": {
+            "entryPoint": "/sign-in?returnTo=%2Fstudio%2Flibrary",
+            "steps": [
+              {
+                "action": "fill",
+                "role": "textbox",
+                "name": "Email or Player name",
+                "value": "watchglass-phase1-owner@example.test"
+              },
+              {
+                "action": "fill",
+                "role": "textbox",
+                "name": "Password",
+                "value": "Synthetic-Watchglass-2026!"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Sign in"
+              }
+            ],
+            "witness": {
+              "role": "link",
+              "name": "Vision Waypoints",
+              "text": "Vision Waypoints"
+            }
+          }
+        },
+        "journeys": [
+          {
+            "id": "inspect-creator-capture-sources",
+            "roles": ["CREATOR"],
+            "outcome": "The Creator can find both capture sources and locate the Windows Companion download.",
+            "steps": [
+              {
+                "action": "click",
+                "role": "link",
+                "name": "Vision Waypoints"
+              },
+              {
+                "action": "assert",
+                "role": "region",
+                "name": "Record visual evidence",
+                "text": "Capture source",
+                "path": "/studio/vision-waypoints",
+                "state": "CAPTURE_AVAILABLE"
+              },
+              {
+                "action": "click",
+                "role": "radio",
+                "name": "Game window"
+              },
+              {
+                "action": "assert",
+                "role": "link",
+                "name": "Download Windows Companion",
+                "text": "Download Windows Companion",
+                "path": "/studio/vision-waypoints",
+                "state": "COMPANION_SETUP_AVAILABLE",
+                "kind": "outcome",
+                "meaning": "The game-window branch visibly explains explicit local Companion pairing."
+              },
+              {
+                "action": "click",
+                "role": "link",
+                "name": "Back to Studio Library"
+              },
+              {
+                "action": "assert",
+                "role": "link",
+                "name": "Vision Waypoints",
+                "text": "Vision Waypoints",
+                "path": "/studio/library",
+                "state": "CREATOR_RETURNED",
+                "returnPath": true
+              }
+            ]
+          }
+        ],
+        "continuity": {
+          "objective": "The same signed-in Creator can enter capture and return to the Studio Library.",
+          "checks": [
+            {
+              "id": "visible-account-identity",
+              "role": "group",
+              "name": "Synthetic Watchglass Owner",
+              "attribute": "aria-label"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "watchglass.phase2.player-capture",
+      "name": "Player capture setup and continuation",
+      "authority": "watchglass",
+      "owners": ["watchglass", "project-homeport", "one-voyage"],
+      "critical": true,
+      "experience": {
+        "integrationOwner": "Watchglass Phase 2",
+        "devices": ["DESKTOP", "MOBILE"],
+        "browserTests": ["tests/e2e/watchglass-capture.spec.ts"],
+        "fixtureProfile": "generic",
+        "fixture": "watchglass-capture-v1",
+        "recordingRequired": true,
+        "systems": ["watchglass", "project-homeport", "sextant"],
+        "projectionPaths": ["src/watchglass", "src/app/api/watchglass"],
+        "limitations": [
+          "The browser journey uses a synthetic account and a deterministic camera stream. Windows game compatibility and physical camera performance remain outside this browser proof."
+        ],
+        "references": [
+          {
+            "family": "Gateway / public entry",
+            "path": "Development_Docs/Projects/Project_Homeport/evidence/phase6/HP-P6-EV-001-root-standard-desktop.png",
+            "sourceSha": "e02ee0dae0469a2ba573beaf409c0b34e8668d09",
+            "maturity": "ACCEPTED_HOMEPORT_VISUAL_REFERENCE",
+            "reason": "Accepted public entry establishes hierarchy and a coherent shell around distinct role destinations.",
+            "preserve": "Visible account access, clear destinations, cinematic composition and a usable reduced-motion equivalent."
+          }
+        ],
+        "persona": "A Player checking which visual capture source works for their Voyage.",
+        "objective": "Find source setup in the Chronicle Library and continue past an unavailable Companion or camera.",
+        "visibleOutcome": "The Player can locate source setup, choose camera or game window, and continue their Voyage.",
+        "accessibility": "Keyboard-operated source controls, source permission guidance, and a text alternate path that works on narrow screens.",
+        "fallback": "Existing Library and Voyage controls remain available throughout setup.",
+        "navigation": "Enter from the Player Chronicle Library and keep its navigation active.",
+        "designTarget": "Place a bounded setup panel after the Library header and before the existing collection.",
+        "entryPoint": "/player/library",
+        "sourcePaths": [
+          "src/app/player/library",
+          "src/components/platform/PlayerLibrary.tsx",
+          "src/components/watchglass"
+        ],
+        "states": ["PLAYER_CAPTURE_AVAILABLE", "PLAYER_WINDOW_SETUP", "PLAYER_CAMERA_RESTORED"],
+        "roles": ["PLAYER"],
+        "roleSetup": {
+          "PLAYER": {
+            "entryPoint": "/sign-in?returnTo=%2Fplayer%2Flibrary",
+            "steps": [
+              {
+                "action": "fill",
+                "role": "textbox",
+                "name": "Email or Player name",
+                "value": "watchglass-phase2-player@example.test"
+              },
+              {
+                "action": "fill",
+                "role": "textbox",
+                "name": "Password",
+                "value": "Synthetic-Watchglass-2026!"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Sign in"
+              }
+            ],
+            "witness": {
+              "role": "heading",
+              "name": "My Chronicle Library",
+              "text": "My Chronicle Library"
+            }
+          }
+        },
+        "journeys": [
+          {
+            "id": "inspect-player-capture-sources",
+            "roles": ["PLAYER"],
+            "outcome": "The Player can switch capture sources and return to the camera option alongside the Voyage library.",
+            "steps": [
+              {
+                "action": "assert",
+                "role": "region",
+                "name": "Check a capture source",
+                "text": "continue your Voyage without capture",
+                "path": "/player/library",
+                "state": "PLAYER_CAPTURE_AVAILABLE"
+              },
+              {
+                "action": "click",
+                "role": "radio",
+                "name": "Game window"
+              },
+              {
+                "action": "assert",
+                "role": "link",
+                "name": "Download Windows Companion",
+                "text": "Download Windows Companion",
+                "path": "/player/library",
+                "state": "PLAYER_WINDOW_SETUP"
+              },
+              {
+                "action": "click",
+                "role": "radio",
+                "name": "Camera"
+              },
+              {
+                "action": "assert",
+                "role": "button",
+                "name": "Preview camera",
+                "text": "Preview camera",
+                "path": "/player/library",
+                "state": "PLAYER_CAMERA_RESTORED",
+                "kind": "outcome",
+                "meaning": "The Player can return to camera setup without authorizing or advancing a Voyage.",
+                "returnPath": true
+              }
+            ]
+          }
+        ],
+        "continuity": {
+          "objective": "Capture setup preserves the signed-in Player and their Chronicle Library.",
+          "checks": [
+            {
+              "id": "visible-account-identity",
+              "role": "group",
+              "name": "Synthetic Watchglass Player",
+              "attribute": "aria-label"
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "watchglass.phase1.creator-library",
       "name": "Vision Waypoint Library and exact binding inspection",
       "authority": "watchglass",

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { WatchglassCapture } from "@/components/watchglass/WatchglassCapture";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
@@ -100,7 +101,7 @@ function semanticCardVersion(row: VersionedCard) {
   ]);
 }
 
-export function PlayerLibrary() {
+export function PlayerLibrary({ captureEnabled = false }: { captureEnabled?: boolean } = {}) {
   const router = useRouter();
   const { requestAction, dialog } = useActionDialog();
   const { mode } = useMotionMode();
@@ -519,6 +520,7 @@ export function PlayerLibrary() {
             <time dateTime={library.serverTime}>{new Date(library.serverTime).toLocaleTimeString()}</time>
           </div>
         </header>
+        {captureEnabled && <WatchglassCapture csrf={library.csrfToken} />}
         {error && <StatusBanner tone="danger">{error}</StatusBanner>}
         {notice && (
           <StatusBanner tone="success">
