@@ -1,7 +1,7 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
-import { WatchglassCapture } from "@/components/watchglass/WatchglassCapture";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
@@ -15,6 +15,11 @@ import { postIdempotentAuthorityCommand } from "@/helm/authority-command.client"
 import { ResilientImage } from "@/components/ui/ResilientImage";
 import { platformCopy } from "@/language/platform-copy";
 import { playerCopy } from "@/language/player-copy";
+
+const WatchglassCapture = dynamic(
+  () => import("@/components/watchglass/WatchglassCapture").then((module) => module.WatchglassCapture),
+  { ssr: false },
+);
 
 export type PlayerLibraryCard = {
   id: string;
