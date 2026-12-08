@@ -40,6 +40,20 @@ test("macOS guardian preserves a natural exit and closes a group with an orphane
   assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
 });
 
+test("macOS guardian records a clean natural exit without residual workers", macOS, async (t) => {
+  const child = launch("process.exit(0)");
+  t.after(() => stopOwnedProcess(child));
+  assert.deepEqual(await bounded(() => processExit(child), 10000, "MACOS_GUARDIAN_TIMEOUT"), {
+    code: 0,
+    signal: null,
+    guardianExitCode: 0,
+  });
+  const cleanup = await stopOwnedProcess(child);
+  assert.equal(cleanup.status, "PASS");
+  assert.equal(cleanup.treeReaped && cleanup.streamsClosed, true);
+  assert.equal(cleanup.escalated, false);
+});
+
 test("macOS guardian stops a running payload when the supervisor closes its lease", macOS, async (t) => {
   const child = launch("setInterval(() => {}, 1000)");
   t.after(() => stopOwnedProcess(child));

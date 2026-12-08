@@ -65,6 +65,7 @@ test("actual iOS Devices: ordinary sign-in, native refusal, large text, rotation
   await mkdir(evidence, { recursive: true });
   let device: string | null = null;
   let result = "FAIL";
+  let stage = "CREATE_SIMULATOR";
   let exactVoyageAndAccountBound = false;
   let summary: { result: string; passedTests: number; failedTests: number; skippedTests: number } | null = null;
   try {
@@ -75,8 +76,10 @@ test("actual iOS Devices: ordinary sign-in, native refusal, large text, rotation
       device = null;
       throw new Error("SEXTANT_OWNED_SIMULATOR_ID_REQUIRED");
     }
+    stage = "BOOT_SIMULATOR";
     await labTool("xcrun", ["simctl", "boot", device]);
     await labTool("xcrun", ["simctl", "bootstatus", device, "-b"], 420000);
+    stage = "INSTALL_SIMULATOR_APP";
     await labTool("xcrun", ["simctl", "install", device, appPath], 120000);
     await labTool("xcrun", ["simctl", "ui", device, "content_size", "accessibility-extra-extra-extra-large"]);
     const textSize = (await labTool("xcrun", ["simctl", "ui", device, "content_size"])).trim();
@@ -99,6 +102,7 @@ test("actual iOS Devices: ordinary sign-in, native refusal, large text, rotation
       ),
     );
     const bundle = path.join(evidence, "ProductDevices.xcresult");
+    stage = "XCTEST_PRODUCT_UI";
     try {
       await labTool(
         "xcodebuild",
@@ -140,6 +144,7 @@ test("actual iOS Devices: ordinary sign-in, native refusal, large text, rotation
       ]);
     }
     expect(summary).toMatchObject({ result: "Passed", passedTests: 1, failedTests: 0, skippedTests: 0 });
+    stage = "VERIFY_EXACT_VOYAGE_DEVICE_BINDING";
     const registered = await db.crossdeckSurfaceSession.findMany({
       where: { accountSession: { accountId: account.id } },
       select: {
@@ -152,6 +157,7 @@ test("actual iOS Devices: ordinary sign-in, native refusal, large text, rotation
       { revokedAt: null, membership: { playthroughId: voyage.id, playerProfileId: account.profileId } },
     ]);
     exactVoyageAndAccountBound = true;
+    stage = "VERIFY_PROGRESSION";
     expect(await db.taleSessionEvent.count()).toBe(before);
     result = "PASS";
   } finally {
@@ -198,37 +204,40 @@ test("actual iOS Devices: ordinary sign-in, native refusal, large text, rotation
       if (remaining && !cleanup.remainingResources.includes(device)) cleanup.remainingResources.push(device);
     }
     const canonicalProgressionDelta = (await db.taleSessionEvent.count()) - before;
-    await db.chronicle.delete({ where: { id: voyage.taleId } });
-    await db.userAccount.delete({ where: { id: account.id } });
-    if (await db.taleSession.findUnique({ where: { id: voyage.id } }))
-      cleanup.remainingResources.push("synthetic-voyage");
-    if (await db.userAccount.findUnique({ where: { id: account.id } }))
-      cleanup.remainingResources.push("synthetic-account");
-    if (cleanup.remainingResources.length) cleanup.result = "FAIL";
+    // The host discards the entire owned SQLite fixture after Playwright has
+    // closed its connections. Row deletion here would depend on application
+    // cascades and can hide the original UI or simulator failure.
+    let nativeTestSummary = null;
+    if (summary)
+      nativeTestSummary = {
+        result: summary.result,
+        passedTests: summary.passedTests,
+        failedTests: summary.failedTests,
+        skippedTests: summary.skippedTests,
+      };
+    const receipt = {
+      version: 1,
+      source,
+      scenarioId: "sextant.native-apple-product-devices",
+      tier: "D3",
+      result,
+      failedStage: result === "PASS" ? null : stage,
+      nativeBridge: "ACTUAL_IOS_WKWEBVIEW",
+      injectedBridge: false,
+      nativeTestSummary,
+      exactVoyageAndAccountBound,
+      canonicalProgressionDelta,
+      cleanup,
+      limitations: [
+        "Simulator sensor/radio/haptic hardware is not physical proof.",
+        "The isolated debug loopback origin is not deployed HTTPS qualification.",
+      ],
+    };
+    await writeFile(path.join(evidence, "receipt.json"), JSON.stringify(receipt, null, 2));
     await writeFile(
-      path.join(evidence, "receipt.json"),
-      JSON.stringify(
-        {
-          version: 1,
-          source,
-          scenarioId: "sextant.native-apple-product-devices",
-          tier: "D3",
-          result,
-          nativeBridge: "ACTUAL_IOS_WKWEBVIEW",
-          injectedBridge: false,
-          nativeTestSummary: summary,
-          exactVoyageAndAccountBound,
-          canonicalProgressionDelta,
-          cleanup,
-          limitations: [
-            "Simulator sensor/radio/haptic hardware is not physical proof.",
-            "The isolated debug loopback origin is not deployed HTTPS qualification.",
-          ],
-        },
-        null,
-        2,
-      ),
+      path.join(root, "artifacts/landfall-device-lab/apple-devices-scenario.json"),
+      JSON.stringify(receipt, null, 2),
     );
-    expect(cleanup.result).toBe("PASS");
+    if (result === "PASS") expect(cleanup.result).toBe("PASS");
   }
 });

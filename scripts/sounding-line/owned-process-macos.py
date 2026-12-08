@@ -1,6 +1,7 @@
 """Own the non-daemonizing host commands for the native iOS Devices UI lane."""
 import json
 import os
+import select
 import signal
 import subprocess
 import sys
@@ -28,15 +29,28 @@ def signal_group(pid, requested_signal):
 
 def drain(pid, milliseconds, requested_signal):
     deadline = time.monotonic() + milliseconds / 1000
-    signal_group(pid, requested_signal)
+    while True:
+        if exited(pid) and group_is_empty_except_leader(pid):
+            return True
+        try:
+            signal_group(pid, requested_signal)
+        except PermissionError:
+            # Darwin can reject killpg after the last live member exits.
+            # Accept this only with independent group and child-exit evidence.
+            if exited(pid) and group_is_empty_except_leader(pid):
+                return True
+            raise
+        if requested_signal != signal.SIGKILL:
+            break
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.02)
     while True:
         if exited(pid) and group_is_empty_except_leader(pid):
             return True
         if time.monotonic() >= deadline:
             return False
         time.sleep(0.02)
-        if requested_signal == signal.SIGKILL:
-            signal_group(pid, requested_signal)
 
 
 def main():
@@ -46,7 +60,10 @@ def main():
     # browser. CoreSimulator guest ownership is verified by the Devices test.
     if sys.platform != "darwin" or os.getsid(0) != os.getpid() or not hasattr(os, "waitid"):
         raise RuntimeError("MACOS_PROCESS_GROUP_UNAVAILABLE")
-    config = json.loads(sys.stdin.readline())
+    # Unbuffered stdin lets the main thread watch the lease without a daemon
+    # thread still holding Python's stdin lock when a payload exits naturally.
+    lease = os.fdopen(0, "rb", buffering=0, closefd=False)
+    config = json.loads(lease.readline())
     stopped = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stopped.set())
     signal.signal(signal.SIGINT, lambda *_: stopped.set())
@@ -64,9 +81,9 @@ def main():
     verification_failed = False
     exit_code = None
     try:
-        threading.Thread(target=lambda: (sys.stdin.readline(), stopped.set()), daemon=True).start()
-        while not exited(pid) and not stopped.wait(0.02):
-            pass
+        while not exited(pid) and not stopped.is_set():
+            if select.select([lease], [], [], 0.02)[0]:
+                break
         began = time.monotonic()
         # Keep the outstanding child PID pinned until the last group check.
         # This prevents a later signal from being sent to a recycled group ID.
@@ -77,10 +94,14 @@ def main():
         if verified:
             _, status = os.waitpid(pid, 0)
             exit_code = os.waitstatus_to_exitcode(status)
-    except Exception:
+    except Exception as error:
         verification_failed = True
         escalated = True
-        signal_group(pid, signal.SIGKILL)
+        print(f"SOUNDING_LINE_MACOS_PROCESS_GROUP_CLEANUP_FAILED:{type(error).__name__}", file=sys.stderr)
+        try:
+            signal_group(pid, signal.SIGKILL)
+        except OSError:
+            pass
 
     with open(config["receiptPath"], "w", encoding="utf8") as target:
         json.dump({

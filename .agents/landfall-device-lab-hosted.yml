@@ -174,11 +174,27 @@ jobs:
           node --input-type=module <<'EOF'
           import { randomUUID } from "node:crypto";
           import { spawnSync } from "node:child_process";
+          import { existsSync, rmSync, writeFileSync } from "node:fs";
           import path from "node:path";
           const candidate = "__CANDIDATE_SHA__";
           const stamp = new Date().toISOString().replace(/\D/g, "");
           const database = path.join(process.cwd(), "artifacts/sounding-line", `generic-${candidate.slice(0,12)}`, `validation-isolated-${stamp.slice(0,8)}-${stamp.slice(8)}-${randomUUID().replaceAll("-", "")}.db`);
-          const result = spawnSync(process.execPath, ["scripts/sounding-line/run-browser-suite.mjs", "--profile", "generic", "--candidate", candidate, "--database-url", `file:${database}`, "--", "tests/e2e/sextant-native-apple-devices.spec.ts"], { stdio: "inherit", env: process.env });
+          let result;
+          const remaining = [];
+          try {
+            result = spawnSync(process.execPath, ["scripts/sounding-line/run-browser-suite.mjs", "--profile", "generic", "--candidate", candidate, "--database-url", `file:${database}`, "--", "tests/e2e/sextant-native-apple-devices.spec.ts"], { stdio: "inherit", env: process.env });
+          } finally {
+            for (const suffix of ["", "-journal", "-wal", "-shm"]) {
+              try {
+                rmSync(database + suffix, { force: true });
+                if (existsSync(database + suffix)) remaining.push(suffix || "database");
+              } catch { remaining.push(suffix || "database"); }
+            }
+            writeFileSync("artifacts/landfall-device-lab/apple-devices-database-cleanup.json", JSON.stringify({
+              candidate, status: remaining.length ? "FAIL" : "PASS", remaining,
+            }, null, 2));
+          }
+          if (remaining.length) throw new Error("SEXTANT_NATIVE_APPLE_DEVICES_DATABASE_REMAINING");
           if (result.error || result.status !== 0) throw new Error("SEXTANT_NATIVE_APPLE_DEVICES_DEVELOPMENT_FAILED");
           EOF
       - uses: actions/upload-artifact@v4
