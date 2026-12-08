@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { canonicalAccountForLegacyActor } from "@/wayfarer/accounts";
 import { publishTaleSessionEvent } from "@/lib/events";
 import { providerForBlock } from "@/chronicle/block-registry";
-import { sequencePuzzleIntentSchema, sequencePuzzleTarget } from "@/chronicle/sequence-puzzle";
+import { sequencePuzzleIntentSchema, sequencePuzzleSchema, sequencePuzzleTarget } from "@/chronicle/sequence-puzzle";
 import { snapshotFromStudio, parsePublishedSnapshot } from "@/chronicle/publishing";
 import { enabledSnapshotBlocks, planCanonicalCompletion } from "@/chronicle/runtime-semantics";
 import { getStudioTale } from "@/chronicle/studio-service";
@@ -1066,12 +1066,13 @@ export async function interactWithTaleSession(
   sessionId: string,
   token: string | undefined,
   input: {
-    action: "continue" | "confirm" | "answer" | "choice" | "timer" | "puzzle";
+    action: "continue" | "confirm" | "answer" | "choice" | "timer" | "puzzle" | "puzzleHint";
     idempotencyKey: string;
     answer?: string;
     targetBlockId?: string;
     puzzleBlockId?: string;
     puzzleIntent?: unknown;
+    hintIndex?: number;
   },
   authorizedPlayer = false,
 ) {
@@ -1084,6 +1085,49 @@ export async function interactWithTaleSession(
   const snapshot = snapshotOf(session);
   const block = blockById(snapshot, session.currentBlockId);
   if (!block) throw new Error("The current Passage is unavailable.");
+  if (input.action === "puzzleHint") {
+    if (block.blockType !== "sequencePuzzle" || input.puzzleBlockId !== block.id)
+      throw new Error("This Passage does not accept a puzzle hint request.");
+    const parsed = sequencePuzzleSchema.safeParse(block.configuration);
+    const index = input.hintIndex;
+    if (
+      !parsed.success ||
+      typeof index !== "number" ||
+      !Number.isInteger(index) ||
+      index < 0 ||
+      index >= (parsed.data.hints?.length ?? 0)
+    )
+      throw new Error("That hint is unavailable.");
+    const event = await db.$transaction(async (tx) => {
+      // Lock the active Voyage before checking the ladder so retried and simultaneous
+      // requests for the same rung cannot release a second hint.
+      const current = await tx.taleSession.updateMany({
+        where: {
+          id: sessionId,
+          currentBlockId: block.id,
+          currentSequence: session.currentSequence,
+          status: "ACTIVE",
+          captainAuthorityState: session.captainAuthorityState,
+        },
+        data: { lastHeartbeatAt: new Date() },
+      });
+      if (!current.count) return null;
+      const released = await tx.taleSessionEvent.count({
+        where: { sessionId, blockId: block.id, eventType: "hintReleased" },
+      });
+      if (index < released) return null;
+      if (index !== released) throw new Error("Ask for the next hint in order.");
+      return appendEvent(tx, session, {
+        eventType: "hintReleased",
+        sourceType: "player",
+        blockId: block.id,
+        idempotencyKey: `puzzle-hint:${sessionId}:${block.id}:${index}`,
+        payload: { assistance: "authoredHint", index },
+      });
+    });
+    if (event) emit(sessionId, event);
+    return { accepted: Boolean(event), state: await getTaleSessionState(sessionId, token, false, authorizedPlayer) };
+  }
   if (
     (block.completion?.mode === "landfall" && block.blockType !== "locationObservation") ||
     ["waypointJourney", "routeJourney"].includes(block.blockType)

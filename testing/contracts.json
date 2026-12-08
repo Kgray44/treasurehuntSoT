@@ -4,22 +4,36 @@
   "contracts": [
     {
       "id": "chronicle.sc04.sequence-puzzle",
-      "name": "Create and play a 2D sequence puzzle",
+      "name": "Compose and play 2D Chronicle puzzles",
       "authority": "one-voyage",
       "owners": ["one-voyage"],
       "critical": true,
       "experience": {
-        "persona": "A Chronicle Creator composing an ordered-tile challenge and checking it from the Player perspective.",
-        "objective": "Insert a Sequence Puzzle in an owned Chronicle, set its challenge and outcome destinations, and try the same accessible 2D controls a Player receives.",
-        "visibleOutcome": "A Creator can save and reopen the puzzle, recover from a wrong order, and see solved, alternate and fallback paths in Preview Voyage.",
+        "persona": "A Chronicle Creator composing a custom 2D challenge and checking it from the Player perspective.",
+        "objective": "Compose a puzzle in an owned Chronicle, set its mechanism, clues and outcome destinations, and try the same accessible 2D controls a Player receives.",
+        "visibleOutcome": "A Creator can save and reopen the same puzzle in Workshop, recover from a wrong attempt, and see solved, alternate and fallback paths in Preview Voyage.",
         "integrationOwner": "Chronicle Creator SC-04",
         "systems": ["one-voyage"],
         "sourcePaths": [
+          "src/app/studio/tales/[taleId]/page.tsx",
+          "src/components/studio/TaleEditor.tsx",
+          "src/components/studio/TaleEditorSection.tsx",
+          "src/components/studio/StudioNoEditableDraftState.tsx",
+          "src/components/studio/PuzzleWorkshop.tsx",
+          "src/components/studio/PuzzleWorkshop.module.css",
           "src/components/studio/inspector/SequencePuzzleEditor.tsx",
           "src/components/player/journal/SequencePuzzle.tsx",
-          "src/components/player/journal/SequencePuzzle.module.css"
+          "src/components/player/journal/SequencePuzzle.module.css",
+          "src/components/player/journal/ChronicleJournalSession.tsx",
+          "src/components/tales/PublishedBlockView.tsx"
         ],
-        "projectionPaths": ["src/chronicle/sequence-puzzle.ts", "src/chronicle/journal-contract.ts"],
+        "projectionPaths": [
+          "src/chronicle/sequence-puzzle.ts",
+          "src/chronicle/journal-contract.ts",
+          "src/chronicle/progression.ts",
+          "src/chronicle/studio-service.ts",
+          "src/drydock/graph.ts"
+        ],
         "entryPoint": "/studio/library",
         "states": [
           "CREATION_ENTRY",
@@ -27,14 +41,17 @@
           "PUZZLE_CONFIGURED",
           "ORDER_REJECTED",
           "ALTERNATE_RESOLVED",
-          "LIBRARY_RETURNED"
+          "LIBRARY_RETURNED",
+          "WORKSHOP_EMPTY",
+          "WORKSHOP_REOPENED",
+          "WORKSHOP_ENGINEERING"
         ],
         "devices": ["DESKTOP", "MOBILE"],
         "roles": ["CREATOR"],
         "accessibility": "Native controls expose tile names, placed order and completion feedback. Every action is available to keyboard and touch. Removing a tile permits retry without resetting the Voyage.",
         "fallback": "A deliberately chosen fallback advances to its own authored Passage. Camera and motion effects are optional to participation.",
         "navigation": "Open the Chronicle editor from Creator Library, add a puzzle from the Passage library, preview it in context, and return through the Studio link.",
-        "designTarget": "Keep authoring in the existing inspector, with a clear objective, grouped tile and outcome controls, and contextual validation. The Player sees ordered slots before the tile bank, live feedback by the submission action, and a secondary fallback action.",
+        "designTarget": "Keep the puzzle list and chapter context beside the active composition on desktop and above it at phone width. Group mechanism, hints, outcome destinations and story moments around the active puzzle. Give Players named controls, retry feedback, and optional hints and fallback within the current objective.",
         "references": [
           {
             "family": "Gateway / public entry",
@@ -51,7 +68,8 @@
         "fixtureProfile": "generic",
         "recordingRequired": true,
         "limitations": [
-          "This increment supports one 2D mechanism and the current Voyage Player policy. Reusable library publication, crew contribution policies, hardware interactions and the full Puzzle Workshop are later increments."
+          "Workshop uses canonical Passage connections for available story paths. The pending shared named Branch Editor and Scene bindings require accepted owning contracts.",
+          "Authored on-request hints and independent 2D controls use the existing Voyage Player policy. Crew variants and reusable library publication are later increments."
         ],
         "roleSetup": {
           "CREATOR": {
@@ -83,6 +101,80 @@
           }
         },
         "journeys": [
+          {
+            "id": "creator-puzzle-workshop",
+            "roles": ["CREATOR"],
+            "outcome": "The Creator opens Puzzle Workshop through the Chronicle navigation, saves a puzzle, and reopens its low-level route mapping.",
+            "steps": [
+              { "action": "click", "role": "link", "name": "Create Chronicle" },
+              {
+                "action": "assert",
+                "role": "heading",
+                "name": "Create a Chronicle",
+                "text": "Create a Chronicle",
+                "state": "CREATION_ENTRY",
+                "path": "/studio/tales/new",
+                "kind": "outcome",
+                "meaning": "The Creator reaches the Chronicle creation choices through the visible Library action."
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Create Manually Begin with a blank canvas. Shape your Chapters and Passages as inspiration strikes. Begin creating →"
+              },
+              { "action": "click", "role": "link", "name": "Puzzle Workshop" },
+              {
+                "action": "assert",
+                "role": "heading",
+                "name": "Puzzle Workshop",
+                "text": "Puzzle Workshop",
+                "state": "WORKSHOP_EMPTY"
+              },
+              { "action": "fill", "role": "textbox", "name": "Puzzle title", "value": "The harbor signal" },
+              { "action": "click", "role": "button", "name": "Create puzzle" },
+              {
+                "action": "fill",
+                "role": "textbox",
+                "name": "Player objective",
+                "value": "Arrange the harbor signals."
+              },
+              {
+                "action": "assert",
+                "role": "status",
+                "name": "Chronicle save status",
+                "text": "Saved at",
+                "state": "PUZZLE_CONFIGURED"
+              },
+              { "action": "click", "role": "link", "name": "Passages" },
+              { "action": "click", "role": "link", "name": "Puzzle Workshop" },
+              { "action": "click", "role": "button", "name": "The harbor signal Chapter One" },
+              {
+                "action": "assert",
+                "role": "heading",
+                "name": "The harbor signal",
+                "text": "The harbor signal",
+                "state": "WORKSHOP_REOPENED"
+              },
+              { "action": "click", "role": "button", "name": "Engineering" },
+              {
+                "action": "assert",
+                "role": "group",
+                "name": "Deterministic route graph",
+                "text": "canonical Passage connection",
+                "state": "WORKSHOP_ENGINEERING"
+              },
+              { "action": "click", "role": "link", "name": "← Studio" },
+              {
+                "action": "assert",
+                "role": "heading",
+                "name": "Voyagewright Studio",
+                "text": "Voyagewright Studio",
+                "state": "LIBRARY_RETURNED",
+                "path": "/studio/library",
+                "returnPath": true
+              }
+            ]
+          },
           {
             "id": "creator-puzzle-preview",
             "roles": ["CREATOR"],

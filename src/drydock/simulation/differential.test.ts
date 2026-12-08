@@ -172,6 +172,40 @@ describe("Drydock One Voyage transition differential", () => {
     if (expected === "start") expect(trace?.intentTypes).toEqual(["inputRejected"]);
   });
 
+  it.each([
+    [["moon", "moon"], "finish"],
+    [["sun", "star"], "alternate"],
+    [["star", "sun"], "start"],
+  ] as const)(
+    "replays a Workshop setting combination through the source-pinned puzzle contract",
+    (settings, destination) => {
+      const snapshot = sourceFor("sequencePuzzle");
+      const block = snapshot.chapters[0].blocks[0];
+      block.configuration = {
+        ...block.configuration,
+        mechanism: {
+          kind: "settings",
+          positions: [
+            { label: "Harbor dial", options: ["moon", "sun"] },
+            { label: "Bridge dial", options: ["moon", "star"] },
+          ],
+        },
+        hints: ["Read the log."],
+        solutions: [
+          { sequence: ["moon", "moon"], outcome: "SUCCESS" },
+          { sequence: ["sun", "star"], outcome: "CHOICE" },
+        ],
+      };
+      const scenario: DrydockScenario = {
+        ...scenarioFor(snapshot, "sequencePuzzle"),
+        inputs: [{ kind: "PUZZLE", intent: { kind: "submit", sequence: [...settings] } }],
+      };
+      const trace = runDrydockScenario(snapshot, scenario).trace.at(-1);
+      expect(trace?.blockId).toBe(destination);
+      if (destination === "start") expect(trace?.intentTypes).toEqual(["inputRejected"]);
+    },
+  );
+
   it("uses the canonical production planner for every current Passage type", () => {
     for (const blockType of blockTypeIds) {
       const snapshot = sourceFor(blockType);
