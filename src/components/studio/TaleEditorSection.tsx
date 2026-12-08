@@ -27,6 +27,7 @@ export async function TaleEditorSection({
     );
   return (
     <TaleEditor
+      key={`${taleId}:${section ?? "story"}`}
       taleId={taleId}
       initialSection={section}
       initialPassageId={initialPuzzleId}

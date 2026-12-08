@@ -5,8 +5,12 @@ export default async function EditorPage({
   searchParams,
 }: {
   params: Promise<{ taleId: string }>;
-  searchParams: Promise<{ passage?: string }>;
+  searchParams: Promise<{ passage?: string; tool?: string; puzzle?: string; chapter?: string }>;
 }) {
-  const [{ taleId }, { passage }] = await Promise.all([params, searchParams]);
+  const [{ taleId }, { passage, tool, puzzle, chapter }] = await Promise.all([params, searchParams]);
+  if (tool === "puzzles")
+    return (
+      <TaleEditorSection taleId={taleId} section="puzzles" initialPuzzleId={puzzle} initialPuzzleChapterId={chapter} />
+    );
   return <TaleEditorSection taleId={taleId} initialPuzzleId={passage} />;
 }

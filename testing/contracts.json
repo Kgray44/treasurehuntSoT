@@ -16,7 +16,6 @@
         "systems": ["one-voyage"],
         "sourcePaths": [
           "src/app/studio/tales/[taleId]/page.tsx",
-          "src/app/studio/tales/[taleId]/puzzles/page.tsx",
           "src/components/studio/TaleEditor.tsx",
           "src/components/studio/TaleEditorSection.tsx",
           "src/components/studio/StudioNoEditableDraftState.tsx",

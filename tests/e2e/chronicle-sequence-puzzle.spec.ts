@@ -182,6 +182,12 @@ test("Puzzle Workshop preserves custom controls, story wiring and a private hint
   const interactionChapter = page.locator(".chapter-timeline").nth(1);
   await interactionChapter.getByRole("link", { name: "Add Puzzle", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Puzzle Workshop" })).toBeVisible();
+  await expect(page).toHaveURL(
+    (url) =>
+      /^\/studio\/tales\/[^/]+$/u.test(url.pathname) &&
+      url.searchParams.get("tool") === "puzzles" &&
+      url.searchParams.has("chapter"),
+  );
   await expect(page.getByLabel("Interaction chapter").locator("option:checked")).toHaveText("Chapter 2");
   await page.getByLabel("Puzzle title").fill("Open the tide gate");
   await page.getByRole("button", { name: "Create puzzle" }).click();

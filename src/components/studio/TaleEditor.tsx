@@ -2117,7 +2117,7 @@ export function TaleEditor({
     "artifacts",
     "versions",
   ] as const;
-  const puzzleUrl = `/studio/tales/${encodeURIComponent(taleId)}/puzzles`;
+  const puzzleUrl = `/studio/tales/${encodeURIComponent(taleId)}?tool=puzzles`;
   const currentPuzzleId = selected?.block.blockType === "sequencePuzzle" ? selected.block.id : null;
   const referencedPuzzles =
     selected && initialSection === "story"
@@ -2236,7 +2236,13 @@ export function TaleEditor({
             <Link
               key={item}
               className={initialSection === item ? "active" : ""}
-              href={item === "story" ? `/studio/tales/${taleId}` : `/studio/tales/${taleId}/${item}`}
+              href={
+                item === "story"
+                  ? `/studio/tales/${taleId}`
+                  : item === "puzzles"
+                    ? puzzleUrl
+                    : `/studio/tales/${taleId}/${item}`
+              }
             >
               {initialSection === item && (
                 <motion.span className="studio-active-section" layoutId="studio-active-section" />
@@ -3164,7 +3170,7 @@ export function TaleEditor({
                         <button className="chapter-add" onClick={() => addBlock("narrative", chapterIndex)}>
                           + {studioCopy.addPassage.value}
                         </button>
-                        <Link className="chapter-add" href={`${puzzleUrl}?chapter=${encodeURIComponent(chapter.id)}`}>
+                        <Link className="chapter-add" href={`${puzzleUrl}&chapter=${encodeURIComponent(chapter.id)}`}>
                           Add Puzzle
                         </Link>
                       </SortableContext>
@@ -3188,7 +3194,7 @@ export function TaleEditor({
                     {currentPuzzleId && (
                       <Link
                         className="brass-button"
-                        href={`${puzzleUrl}?puzzle=${encodeURIComponent(currentPuzzleId)}`}
+                        href={`${puzzleUrl}&puzzle=${encodeURIComponent(currentPuzzleId)}`}
                       >
                         Open in Puzzle Workshop
                       </Link>
@@ -3198,7 +3204,7 @@ export function TaleEditor({
                         <ul>
                           {referencedPuzzles.map(({ block, roles, arrivals }) => (
                             <li key={block.id}>
-                              <Link href={`${puzzleUrl}?puzzle=${encodeURIComponent(block.id)}`}>{block.title}</Link>
+                              <Link href={`${puzzleUrl}&puzzle=${encodeURIComponent(block.id)}`}>{block.title}</Link>
                               {" · "}
                               {[...roles.map((role) => role.toLowerCase()), ...arrivals].join(", ")}
                             </li>
