@@ -8,15 +8,16 @@ async function addPassage(page: Page, type: string) {
   await add.click();
 }
 
-async function activateByTab(page: Page, target: Locator) {
-  for (let tabs = 0; tabs < 20; tabs += 1) {
+async function activateByTab(page: Page, target: Locator, direction: "Tab" | "Shift+Tab" = "Tab") {
+  const budget = direction === "Shift+Tab" ? 40 : 20;
+  for (let tabs = 0; tabs < budget; tabs += 1) {
     if (await target.evaluate((element) => element === document.activeElement)) {
       await page.keyboard.press("Enter");
       return;
     }
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(direction);
   }
-  throw new Error("The puzzle preview control was not reachable within the dialog.");
+  throw new Error("The control was not reachable within the keyboard navigation budget.");
 }
 
 test("a Creator saves a sequence puzzle and plays its three outcomes across desktop and phone", async ({
@@ -78,6 +79,10 @@ test("a Creator saves a sequence puzzle and plays its three outcomes across desk
   await page.screenshot({ path: testInfo.outputPath("creator-mobile-preview.png") });
   await page.keyboard.press("Escape");
   await expect(previewOpener).toBeFocused();
+  await activateByTab(page, page.getByRole("link", { name: "← Studio", exact: true }), "Shift+Tab");
+  await expect(page.getByRole("heading", { name: "Voyagewright Studio" })).toBeVisible();
+  await page.goBack();
+  await puzzle.click();
 
   for (const [index, title] of ["The signal is returned", "A second ship answers", "The shore path opens"].entries()) {
     const opening = page.context().waitForEvent("page");
