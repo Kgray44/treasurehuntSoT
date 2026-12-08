@@ -2,7 +2,11 @@
 
 import styles from "./ChronicleAuthoring.module.css";
 import { PuzzleWorkshop } from "@/components/studio/PuzzleWorkshop";
-import { sequencePuzzleDraftSchema } from "@/chronicle/sequence-puzzle";
+import {
+  defaultPuzzleOutcomeLabels,
+  sequencePuzzleDraftSchema,
+  sequencePuzzleOutcomeTypes,
+} from "@/chronicle/sequence-puzzle";
 
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -2126,7 +2130,14 @@ export function TaleEditor({
                   .filter((moment) => moment.passageId === selected.block.id)
                   .map((moment) => moment.role)
               : [];
-            const arrivals = (block.connections ?? []).filter((edge) => edge.targetBlockId === selected.block.id);
+            const arrivals = (block.connections ?? [])
+              .filter((edge) => edge.targetBlockId === selected.block.id)
+              .flatMap((edge) => {
+                const type = sequencePuzzleOutcomeTypes.find((outcome) => outcome === edge.connectionType);
+                return type
+                  ? [(puzzle.success && puzzle.data.outcomeLabels?.[type]) || defaultPuzzleOutcomeLabels[type]]
+                  : [];
+              });
             return roles.length || arrivals.length ? [{ block, roles, arrivals }] : [];
           }),
         )
@@ -3189,10 +3200,7 @@ export function TaleEditor({
                             <li key={block.id}>
                               <Link href={`${puzzleUrl}?puzzle=${encodeURIComponent(block.id)}`}>{block.title}</Link>
                               {" · "}
-                              {[
-                                ...roles.map((role) => role.toLowerCase()),
-                                ...arrivals.map((edge) => edge.label || "outcome"),
-                              ].join(", ")}
+                              {[...roles.map((role) => role.toLowerCase()), ...arrivals].join(", ")}
                             </li>
                           ))}
                         </ul>

@@ -10,6 +10,7 @@ import {
   sequencePuzzleOutcomeTypes,
   sequencePuzzleSchema,
   type PuzzleMomentRole,
+  type SequencePuzzleOutcome,
 } from "@/chronicle/sequence-puzzle";
 import type { Block, Chapter } from "@/components/studio/studio-types";
 
@@ -62,6 +63,11 @@ export function SequencePuzzleEditor({
   const current = parsed.data;
   const { slots, tiles, solutions, mechanism } = current;
   const outcomeLabels = current.outcomeLabels ?? defaultPuzzleOutcomeLabels;
+  function outcomeDestination(type: SequencePuzzleOutcome) {
+    const target = connections.find((edge) => edge.connectionType === type);
+    const destination = destinations.find(({ block: candidate }) => candidate.id === target?.targetBlockId);
+    return destination ? `${destination.chapter.title} · ${destination.block.title}` : "Choose a destination";
+  }
   const hints = current.hints ?? [];
   const moments = current.moments ?? [];
   const validation = sequencePuzzleSchema.safeParse(current);
@@ -528,11 +534,14 @@ export function SequencePuzzleEditor({
               <li key={index}>
                 <code>{Array.from({ length: slots }, (_, i) => solution.sequence[i] || "unset").join(" → ")}</code>
                 {" → "}
-                {outcomeLabels[solution.outcome]}
+                {outcomeLabels[solution.outcome]} → {outcomeDestination(solution.outcome)}
               </li>
             ))}
+            <li>
+              {current.fallbackLabel || "Fallback action"} → {outcomeLabels.FAILURE} → {outcomeDestination("FAILURE")}
+            </li>
           </ol>
-          <p>Unmatched valid input lets the Player retry. {outcomeLabels.FAILURE} has an explicit Player action.</p>
+          <p>Unmatched valid input lets the Player retry.</p>
         </fieldset>
       )}
       {(!validation.success || (workshop && (!routesComplete || unavailableDestination))) && (

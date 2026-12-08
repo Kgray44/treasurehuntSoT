@@ -237,7 +237,10 @@ test("Puzzle Workshop preserves custom controls, story wiring and a private hint
   }
   await expect(page.locator(".save-state")).toContainText("Saved at", { timeout: 20_000 });
   await page.getByRole("button", { name: "Engineering", exact: true }).click();
-  await page.getByRole("group", { name: "Deterministic route graph" }).scrollIntoViewIfNeeded();
+  const routeGraph = page.getByRole("group", { name: "Deterministic route graph" });
+  await expect(routeGraph).toContainText("Safe detour → Chapter 2 · The detour is safe");
+  await expect(routeGraph).toContainText("Take the sea wall → Fallback → Chapter 2 · The sea wall holds");
+  await routeGraph.scrollIntoViewIfNeeded();
   await page.screenshot({ path: testInfo.outputPath("workshop-engineering.png") });
   await page.getByRole("heading", { name: "Puzzle Workshop" }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: testInfo.outputPath("workshop-creator.png") });
@@ -411,4 +414,21 @@ test("Puzzle Workshop preserves custom controls, story wiring and a private hint
   }
   expect(pinnedPuzzle.configuration.prompt).toBe("Set the two tide controls using the keeper’s log.");
   expect(pinnedPuzzle.configuration).not.toHaveProperty("solutions");
+
+  for (const action of ["fork", "restore"] as const) {
+    const copied = await page.request.post(`${studioPath}/versions/${version.id}`, {
+      headers: authorized,
+      data: { action },
+    });
+    expect(copied.ok(), await copied.text()).toBe(true);
+    const copiedTale = action === "fork" ? (await copied.json()).id : taleId;
+    const copy = await (await page.request.get(`/api/studio/tales/${copiedTale}`)).json();
+    const discovery = copy.draft.chapters[0].blocks.find(
+      (block: { title: string }) => block.title === "The keeper’s log",
+    );
+    const puzzle = copy.draft.chapters[1].blocks.find(
+      (block: { title: string }) => block.title === "Open the tide gate",
+    );
+    expect(puzzle.configuration.moments).toEqual([{ role: "DISCOVER", passageId: discovery.id }]);
+  }
 });

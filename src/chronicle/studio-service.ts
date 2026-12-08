@@ -653,6 +653,21 @@ export async function archiveStudioTale(taleId: string, archived: boolean) {
   });
 }
 
+function remapPuzzleMoments(
+  block: { blockType: string; configuration: JsonObject },
+  passageIds: ReadonlyMap<string, string>,
+): JsonObject {
+  if (block.blockType !== "sequencePuzzle") return {};
+  const moments = puzzleMomentsSchema.safeParse(block.configuration.moments);
+  if (!moments.success) return {};
+  return {
+    moments: moments.data.map((moment) => ({
+      ...moment,
+      passageId: passageIds.get(moment.passageId) ?? moment.passageId,
+    })),
+  };
+}
+
 export async function duplicateStudioTale(taleId: string, creatorId: string) {
   const source = await getStudioTale(taleId);
   const base = slugify(`${source.tale.slug}-copy`);
@@ -680,17 +695,6 @@ export async function duplicateStudioTale(taleId: string, creatorId: string) {
   );
   const remapTarget = (value: unknown) =>
     typeof value === "string" && blockIds.has(value) ? blockIds.get(value) : value;
-  const remapPuzzleMoments = (configuration: JsonObject) => {
-    const moments = puzzleMomentsSchema.safeParse(configuration.moments);
-    return moments.success
-      ? {
-          moments: moments.data.map((moment) => ({
-            ...moment,
-            passageId: blockIds.get(moment.passageId) ?? moment.passageId,
-          })),
-        }
-      : {};
-  };
   await saveStudioDraft(
     created.id,
     {
@@ -708,7 +712,7 @@ export async function duplicateStudioTale(taleId: string, creatorId: string) {
           })),
           configuration: {
             ...block.configuration,
-            ...(block.blockType === "sequencePuzzle" ? remapPuzzleMoments(block.configuration) : {}),
+            ...remapPuzzleMoments(block, blockIds),
             successTargetBlockId: remapTarget(block.configuration.successTargetBlockId),
             failureTargetBlockId: remapTarget(block.configuration.failureTargetBlockId),
             choices: Array.isArray(block.configuration.choices)
@@ -782,6 +786,7 @@ export async function restorePublishedVersionToDraft(taleId: string, versionId: 
             })),
             configuration: {
               ...block.configuration,
+              ...remapPuzzleMoments(block, blockIds),
               successTargetBlockId: remapTarget(block.configuration.successTargetBlockId),
               failureTargetBlockId: remapTarget(block.configuration.failureTargetBlockId),
               choices: Array.isArray(block.configuration.choices)
@@ -875,6 +880,7 @@ export async function forkPublishedVersion(
             })),
             configuration: {
               ...block.configuration,
+              ...remapPuzzleMoments(block, blockIds),
               successTargetBlockId: remap(block.configuration.successTargetBlockId),
               failureTargetBlockId: remap(block.configuration.failureTargetBlockId),
               choices: Array.isArray(block.configuration.choices)
