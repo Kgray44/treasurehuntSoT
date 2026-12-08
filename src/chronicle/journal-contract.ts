@@ -173,11 +173,11 @@ export function projectPlayerBlock(
   const puzzle = block.blockType === "sequencePuzzle" ? sequencePuzzleSchema.safeParse(block.configuration) : null;
   const configuration: JsonObject = puzzle
     ? puzzle.success && hasSequencePuzzleRoutes(block.connections)
-      ? sequencePuzzleView(puzzle.data)
+      ? sequencePuzzleView(puzzle.data, options.releasedHintCount)
       : {}
     : sanitizePlayerObject(block.configuration);
   if (block.blockType === "locationObservation" && !options.locationContextReached) delete configuration.prompt;
-  if (options.releasedHintCount && Array.isArray(block.configuration.hints))
+  if (!puzzle && options.releasedHintCount && Array.isArray(block.configuration.hints))
     configuration.releasedHints = sanitizePlayerValue(block.configuration.hints.slice(0, options.releasedHintCount));
   return {
     id: block.id,

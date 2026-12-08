@@ -5,7 +5,12 @@ import { ResilientAudio, ResilientImage, ResilientVideo } from "@/components/ui/
 import { errorCopy } from "@/language/error-copy";
 import { playerCopy } from "@/language/player-copy";
 import type { JsonObject } from "@/chronicle/types";
-import { resolveSequencePuzzle, sequencePuzzleSchema, sequencePuzzleView } from "@/chronicle/sequence-puzzle";
+import {
+  defaultPuzzleOutcomeLabels,
+  resolveSequencePuzzle,
+  sequencePuzzleSchema,
+  sequencePuzzleView,
+} from "@/chronicle/sequence-puzzle";
 import { SequencePuzzle } from "@/components/player/journal/SequencePuzzle";
 import { readStayStoryMotion, resolveStoryMotion } from "@/animation/presentation/story-motion";
 
@@ -28,6 +33,7 @@ const motionClass = (presentation: JsonObject | undefined) =>
 export function PublishedBlockView({ block, assets }: { block: PlayerBlock; assets: PlayerAsset[] }) {
   const [replay, setReplay] = useState(0);
   const [puzzleOutcome, setPuzzleOutcome] = useState("");
+  const [releasedHints, setReleasedHints] = useState(0);
   const asset = (id: unknown) => assets.find((item) => item.id === id)?.url;
   const config = block.configuration;
   if (block.blockType === "sequencePuzzle") {
@@ -38,14 +44,13 @@ export function PublishedBlockView({ block, assets }: { block: PlayerBlock; asse
         <h3>{block.title}</h3>
         <p>{puzzle.data.prompt}</p>
         <SequencePuzzle
-          puzzle={sequencePuzzleView(puzzle.data)}
+          puzzle={sequencePuzzleView(puzzle.data, releasedHints)}
           busy={false}
+          onHint={(index) => setReleasedHints(index + 1)}
           onAttempt={async (intent) => {
             const outcome = resolveSequencePuzzle(puzzle.data, intent);
             setPuzzleOutcome(
-              outcome
-                ? { SUCCESS: "Solved outcome", CHOICE: "Alternate outcome", FAILURE: "Fallback outcome" }[outcome]
-                : "",
+              outcome ? `${(puzzle.data.outcomeLabels ?? defaultPuzzleOutcomeLabels)[outcome]} outcome` : "",
             );
             return Boolean(outcome);
           }}

@@ -1045,7 +1045,7 @@ function ChronicleJournalSessionIdentity({
   }
 
   async function act(
-    action: "continue" | "confirm" | "answer" | "choice" | "timer" | "puzzle",
+    action: "continue" | "confirm" | "answer" | "choice" | "timer" | "puzzle" | "puzzleHint",
     extra: JsonObject = {},
   ) {
     if (!state || state.journal.mode === "historical") return;
@@ -1685,7 +1685,7 @@ function JournalActions({
   waitRemaining: number;
   busy: boolean;
   act: (
-    action: "continue" | "confirm" | "answer" | "choice" | "timer" | "puzzle",
+    action: "continue" | "confirm" | "answer" | "choice" | "timer" | "puzzle" | "puzzleHint",
     extra?: JsonObject,
   ) => Promise<boolean | undefined>;
 }) {
@@ -1705,6 +1705,7 @@ function JournalActions({
         puzzle={puzzle.data}
         busy={busy}
         onAttempt={(puzzleIntent) => act("puzzle", { puzzleBlockId: currentBlock.id, puzzleIntent })}
+        onHint={(hintIndex) => void act("puzzleHint", { puzzleBlockId: currentBlock.id, hintIndex })}
       />
     );
   }
@@ -1834,7 +1835,7 @@ function openingLabel(phase: JournalOpeningPhase) {
 }
 
 function eventLabel(eventType: string, state: SessionState) {
-  if (eventType === "hintReleased") return "The Captain released a new note in the margin.";
+  if (eventType === "hintReleased") return "A new hint was revealed.";
   if (eventType === "artifactGranted") return "A recovered artifact has settled into the journal.";
   if (eventType === "sessionPaused") return "The Captain paused this Voyage. Your progress is preserved.";
   if (eventType === "sessionResumed") return "The Captain resumed this Voyage.";
