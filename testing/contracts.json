@@ -15,17 +15,24 @@
         "integrationOwner": "Chronicle Creator SC-04",
         "systems": ["one-voyage"],
         "sourcePaths": [
+          "src/app/studio/tales/[taleId]/page.tsx",
           "src/app/studio/tales/[taleId]/puzzles/page.tsx",
+          "src/components/studio/TaleEditor.tsx",
+          "src/components/studio/TaleEditorSection.tsx",
+          "src/components/studio/StudioNoEditableDraftState.tsx",
           "src/components/studio/PuzzleWorkshop.tsx",
           "src/components/studio/PuzzleWorkshop.module.css",
           "src/components/studio/inspector/SequencePuzzleEditor.tsx",
           "src/components/player/journal/SequencePuzzle.tsx",
-          "src/components/player/journal/SequencePuzzle.module.css"
+          "src/components/player/journal/SequencePuzzle.module.css",
+          "src/components/player/journal/ChronicleJournalSession.tsx",
+          "src/components/tales/PublishedBlockView.tsx"
         ],
         "projectionPaths": [
           "src/chronicle/sequence-puzzle.ts",
           "src/chronicle/journal-contract.ts",
           "src/chronicle/progression.ts",
+          "src/chronicle/studio-service.ts",
           "src/drydock/graph.ts"
         ],
         "entryPoint": "/studio/library",

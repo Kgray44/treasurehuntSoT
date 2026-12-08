@@ -172,7 +172,7 @@ test("Puzzle Workshop preserves custom controls, story wiring and a private hint
   await addPassage(page, "Narrative");
   await page.getByLabel("Passage title").fill("The keeper’s log");
   await page.getByLabel(/^Heading/).fill("The keeper’s log");
-  await page.getByRole("button", { name: /Add Chapter/ }).click();
+  await page.getByRole("button", { name: "+ Add Chapter", exact: true }).click();
   const interactionChapter = page.locator(".chapter-timeline").nth(1);
   await interactionChapter.getByRole("link", { name: "Add Puzzle", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Puzzle Workshop" })).toBeVisible();
@@ -180,17 +180,17 @@ test("Puzzle Workshop preserves custom controls, story wiring and a private hint
   await page.getByLabel("Puzzle title").fill("Open the tide gate");
   await page.getByRole("button", { name: "Create puzzle" }).click();
   await page.getByLabel("Player objective").fill("Set the two tide controls using the keeper’s log.");
-  await page.getByLabel("Mechanism", { exact: true }).selectOption("settings");
+  await page.getByRole("combobox", { name: "Mechanism", exact: true }).selectOption("settings");
   await page.getByLabel("Setting 1 label").fill("Low tide");
   await page.getByLabel("Setting 2 label").fill("High tide");
   await page.getByLabel("Control 1 label").fill("Harbor dial");
   await page.getByLabel("Control 2 label").fill("Bridge dial");
   const solved = page.getByRole("group", { name: "Solved combination 1" });
-  await solved.getByLabel("Harbor dial").selectOption("tile-2");
-  await solved.getByLabel("Bridge dial").selectOption("tile-2");
+  await solved.getByRole("combobox", { name: "Harbor dial", exact: true }).selectOption("tile-2");
+  await solved.getByRole("combobox", { name: "Bridge dial", exact: true }).selectOption("tile-2");
   const alternate = page.getByRole("group", { name: "Alternate combination 2" });
-  await alternate.getByLabel("Harbor dial").selectOption("tile-1");
-  await alternate.getByLabel("Bridge dial").selectOption("tile-1");
+  await alternate.getByRole("combobox", { name: "Harbor dial", exact: true }).selectOption("tile-1");
+  await alternate.getByRole("combobox", { name: "Bridge dial", exact: true }).selectOption("tile-1");
   await page.getByLabel("Fallback button label").fill("Take the sea wall");
   await page.getByLabel("Alternate outcome name").fill("Safe detour");
   await page.getByRole("button", { name: "Add hint" }).click();
@@ -223,6 +223,7 @@ test("Puzzle Workshop preserves custom controls, story wiring and a private hint
   for (const title of endings) await expect(interactionChapter.getByText(title, { exact: true })).toBeVisible();
   await page.locator(".timeline-block").filter({ hasText: "Open the tide gate" }).click();
   await page.getByRole("link", { name: "Open in Puzzle Workshop" }).click();
+  await expect(page.getByRole("heading", { name: "Puzzle Workshop" })).toBeVisible();
   for (const [name, target] of [
     ["Solved", "The tide gate opens"],
     ["Safe detour", "The detour is safe"],
@@ -243,15 +244,25 @@ test("Puzzle Workshop preserves custom controls, story wiring and a private hint
   await opener.press("Enter");
   const preview = page.getByRole("dialog", { name: "Open the tide gate" });
   await expect(preview.getByRole("button", { name: "Close Passage preview" })).toBeFocused();
-  await preview.getByLabel("Harbor dial").selectOption("tile-2");
-  await preview.getByLabel("Bridge dial").selectOption("tile-1");
+  await preview.getByRole("combobox", { name: "Harbor dial", exact: true }).selectOption("tile-2");
+  await preview.getByRole("combobox", { name: "Bridge dial", exact: true }).selectOption("tile-1");
   await preview.getByRole("button", { name: "Try these settings" }).press("Enter");
   await expect(preview.getByRole("status", { name: "Settings feedback" })).toContainText("Adjust the controls");
   await page.keyboard.press("Escape");
   await expect(opener).toBeFocused();
 
+  const taleId = new URL(page.url()).pathname.split("/")[3];
+  const studioPath = `/api/studio/tales/${taleId}`;
+  const studio = await (await page.request.get(studioPath)).json();
+  for (const ending of studio.draft.chapters[1].blocks.filter(
+    (block: { blockType: string }) => block.blockType === "taleComplete",
+  ))
+    expect(ending.connections).toEqual([]);
   const opening = page.context().waitForEvent("page");
+  const previewResponse = page.waitForResponse((response) => response.url().endsWith(`${studioPath}/preview`));
   await page.getByRole("button", { name: "Play from this puzzle" }).click();
+  const previewResult = await previewResponse;
+  expect(previewResult.ok(), await previewResult.text()).toBe(true);
   const popup = await opening;
   await popup.waitForURL("**/session/**");
   const phone = await browser.newContext({
@@ -262,7 +273,7 @@ test("Puzzle Workshop preserves custom controls, story wiring and a private hint
   const player = await phone.newPage();
   await player.goto(popup.url());
   await popup.close();
-  const control = player.getByLabel("Harbor dial");
+  const control = player.getByRole("combobox", { name: "Harbor dial", exact: true });
   const journal = player.getByRole("button", { name: "Open the journal" });
   await expect(journal.or(control)).toBeVisible({ timeout: 30_000 });
   if (await journal.isVisible()) await journal.click();
@@ -290,7 +301,7 @@ test("Puzzle Workshop preserves custom controls, story wiring and a private hint
   expect(after.block.configuration.releasedHints).toEqual(["Read the keeper’s log."]);
   expect(after.block.id).toBe(before.block.id);
   await control.selectOption("tile-1");
-  await player.getByLabel("Bridge dial").selectOption("tile-1");
+  await player.getByRole("combobox", { name: "Bridge dial", exact: true }).selectOption("tile-1");
   await player.screenshot({ path: testInfo.outputPath("workshop-player-phone.png") });
   await player.getByRole("button", { name: "Try these settings" }).tap();
   await expect
@@ -298,9 +309,6 @@ test("Puzzle Workshop preserves custom controls, story wiring and a private hint
     .toBe("The detour is safe");
   await phone.close();
 
-  const taleId = new URL(page.url()).pathname.split("/")[3];
-  const studioPath = `/api/studio/tales/${taleId}`;
-  const studio = await (await page.request.get(studioPath)).json();
   const authorized = { "x-csrf-token": studio.csrfToken };
   const scenarios = await page.request.get(`${studioPath}/scenarios`);
   expect(scenarios.ok(), await scenarios.text()).toBe(true);
