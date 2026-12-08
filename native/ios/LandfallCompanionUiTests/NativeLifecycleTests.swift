@@ -83,6 +83,32 @@ final class NativeLifecycleTests: XCTestCase {
         try tapProductElement(sections,web)
         try tapProductElement(web.links["Sessions & Devices"].firstMatch,web)
         try tapProductElement(web.links["Connect your Voyage devices"].firstMatch,web)
+        let register=web.buttons["Use this device"].firstMatch
+        XCTAssertTrue(register.waitForExistence(timeout:30),"SEXTANT_DEVICE_REGISTRATION_REQUIRED")
+        XCTAssertFalse(register.isEnabled,"SEXTANT_DEVICE_REQUIRES_VOYAGE")
+        let pickerLabel=NSPredicate(format:"label IN %@ OR value == %@",
+            ["Chronicle","Choose a Chronicle"] as NSArray,"Choose a Chronicle")
+        let pickers=[web.popUpButtons.matching(pickerLabel).firstMatch,
+            web.buttons.matching(pickerLabel).firstMatch,
+            web.otherElements.matching(pickerLabel).firstMatch]
+        let pickerAvailable=NSPredicate {_,_ in pickers.contains(where: { $0.exists })}
+        guard XCTWaiter.wait(for:[XCTNSPredicateExpectation(predicate:pickerAvailable,object:web)],timeout:15) == .completed,
+              let voyagePicker=pickers.first(where: { $0.exists })
+        else {XCTFail("SEXTANT_CHRONICLE_PICKER_REQUIRED");throw NSError(domain:"SextantProductUi",code:4)}
+        try tapProductElement(voyagePicker,web)
+        let voyageTitle="Synthetic Landfall closure Voyage"
+        let wheel=app.pickerWheels.firstMatch
+        if wheel.exists {
+            wheel.adjust(toPickerWheelValue:voyageTitle)
+            try tapProductElement(app.buttons["Done"].firstMatch,web)
+        } else {
+            let option=app.descendants(matching:.any).matching(NSPredicate(format:"label == %@",voyageTitle)).firstMatch
+            try tapProductElement(option,web)
+        }
+        XCTAssertTrue(register.isEnabled,"SEXTANT_SELECTED_VOYAGE_REQUIRED")
+        try tapProductElement(register,web)
+        let registered=web.descendants(matching:.any).matching(NSPredicate(format:"label ENDSWITH %@"," · This screen")).firstMatch
+        XCTAssertTrue(registered.waitForExistence(timeout:15),"SEXTANT_THIS_SCREEN_BINDING_REQUIRED")
         let heading=web.staticTexts["Optional device input"].firstMatch
         XCTAssertTrue(heading.waitForExistence(timeout:30),"SEXTANT_NORMAL_DEVICES_PANEL_REQUIRED")
         let fallback=web.buttons["Continue with screen controls"].firstMatch
@@ -111,7 +137,7 @@ final class NativeLifecycleTests: XCTestCase {
         XCTAssertTrue(app.wait(for:.runningForeground,timeout:15),"SEXTANT_PRODUCT_RETURN_UNOBSERVED")
         try tapProductElement(fallback,web)
         XCTAssertTrue(ready.waitForExistence(timeout:10),"SEXTANT_PRODUCT_RETURN_FALLBACK_REQUIRED")
-        let boundary:[String:Any]=["version":1,"nativeBridge":"ACTUAL_IOS_WKWEBVIEW","normalProductRoute":"/account/devices","ordinarySignIn":true,"screenFallback":true,"largeTextAndRotation":true,"backgroundAndReturn":true,"motionHardwareProven":false,"physicalHapticOutput":false,"injectedBridge":false]
+        let boundary:[String:Any]=["version":1,"nativeBridge":"ACTUAL_IOS_WKWEBVIEW","normalProductRoute":"/account/devices","ordinarySignIn":true,"voyageDeviceRegistration":true,"screenFallback":true,"largeTextAndRotation":true,"backgroundAndReturn":true,"motionHardwareProven":false,"physicalHapticOutput":false,"injectedBridge":false]
         let proof=XCTAttachment(data:try JSONSerialization.data(withJSONObject:boundary),uniformTypeIdentifier:"public.json");proof.name="Sextant native product proof boundary";proof.lifetime = .keepAlways;add(proof)
     }
     @MainActor private func keepNoticeUi(_ springboard:XCUIApplication,_ name:String) {

@@ -7,7 +7,7 @@ import path from "node:path";
 import { db } from "../../src/lib/db";
 import { labTool } from "../../scripts/device-lab/host";
 import { deviceLabSourceIdentity } from "../../scripts/device-lab/source";
-import { closureAccount } from "./fixtures/landfall-closure";
+import { closureAccount, closureVoyage } from "./fixtures/landfall-closure";
 import { ensureGenericSoundingLineIsolation } from "./fixtures/sounding-line-isolation";
 import { deviceLabAppleLifecycleTraceSchema } from "../../src/landfall/device-lab/startup-diagnostics";
 
@@ -47,17 +47,25 @@ test("actual iOS Devices: ordinary sign-in, native refusal, large text, rotation
     !/^com\.apple\.CoreSimulator\.SimDeviceType\.iPhone-[A-Za-z0-9-]+$/.test(app.deviceType)
   )
     throw new Error("SEXTANT_OWNED_APPLE_BUILD_REQUIRED");
-  const source = await deviceLabSourceIdentity(["tests/e2e/sextant-native-apple-devices.spec.ts"]);
+  const source = await deviceLabSourceIdentity([
+    "scripts/sounding-line/browser-authority.mjs",
+    "scripts/sounding-line/owned-process-macos.py",
+    "scripts/sounding-line/owned-process.mjs",
+    "tests/e2e/fixtures/landfall-closure.ts",
+    "tests/e2e/sextant-native-apple-devices.spec.ts",
+  ]);
   const account = await closureAccount("Synthetic Apple navigator");
   const email = await db.accountEmail.findFirstOrThrow({ where: { accountId: account.id } });
   const password = `Owned-${randomUUID()}-Aa7!`;
   await db.accountCredential.create({ data: { accountId: account.id, passwordHash: await hash(password, 4) } });
   await db.accountRoleAssignment.create({ data: { accountId: account.id, role: "PLAYER" } });
+  const voyage = await closureVoyage(account, account);
   const before = await db.taleSessionEvent.count();
   const evidence = info.outputPath("native-apple-product");
   await mkdir(evidence, { recursive: true });
   let device: string | null = null;
   let result = "FAIL";
+  let exactVoyageAndAccountBound = false;
   let summary: { result: string; passedTests: number; failedTests: number; skippedTests: number } | null = null;
   try {
     device = (
@@ -132,6 +140,18 @@ test("actual iOS Devices: ordinary sign-in, native refusal, large text, rotation
       ]);
     }
     expect(summary).toMatchObject({ result: "Passed", passedTests: 1, failedTests: 0, skippedTests: 0 });
+    const registered = await db.crossdeckSurfaceSession.findMany({
+      where: { accountSession: { accountId: account.id } },
+      select: {
+        revokedAt: true,
+        membership: { select: { playthroughId: true, playerProfileId: true } },
+      },
+      take: 2,
+    });
+    expect(registered).toEqual([
+      { revokedAt: null, membership: { playthroughId: voyage.id, playerProfileId: account.profileId } },
+    ]);
+    exactVoyageAndAccountBound = true;
     expect(await db.taleSessionEvent.count()).toBe(before);
     result = "PASS";
   } finally {
@@ -177,7 +197,13 @@ test("actual iOS Devices: ordinary sign-in, native refusal, large text, rotation
         .some((entry) => entry.udid === device);
       if (remaining && !cleanup.remainingResources.includes(device)) cleanup.remainingResources.push(device);
     }
+    const canonicalProgressionDelta = (await db.taleSessionEvent.count()) - before;
+    await db.chronicle.delete({ where: { id: voyage.taleId } });
     await db.userAccount.delete({ where: { id: account.id } });
+    if (await db.taleSession.findUnique({ where: { id: voyage.id } }))
+      cleanup.remainingResources.push("synthetic-voyage");
+    if (await db.userAccount.findUnique({ where: { id: account.id } }))
+      cleanup.remainingResources.push("synthetic-account");
     if (cleanup.remainingResources.length) cleanup.result = "FAIL";
     await writeFile(
       path.join(evidence, "receipt.json"),
@@ -191,7 +217,8 @@ test("actual iOS Devices: ordinary sign-in, native refusal, large text, rotation
           nativeBridge: "ACTUAL_IOS_WKWEBVIEW",
           injectedBridge: false,
           nativeTestSummary: summary,
-          canonicalProgressionDelta: (await db.taleSessionEvent.count()) - before,
+          exactVoyageAndAccountBound,
+          canonicalProgressionDelta,
           cleanup,
           limitations: [
             "Simulator sensor/radio/haptic hardware is not physical proof.",
