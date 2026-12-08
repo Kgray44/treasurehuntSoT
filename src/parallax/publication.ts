@@ -1,6 +1,7 @@
 import { canonicalChecksum } from "@/drydock/canonical";
 import { spatialMomentSchema, versionContentSchema, type SpatialMoment } from "./contracts";
 import { validateSpatialAuthoring } from "./studio-validation";
+import { referenceForRelease } from "./scene-reference-contract";
 
 export function materializeSpatialVersion(input: unknown) {
   const content = versionContentSchema.parse(input);
@@ -14,6 +15,13 @@ export function validateSpatialMoment(input: unknown, blockId?: string): Spatial
   if (blockId && moment.attachment.storyMomentId !== blockId) throw new Error("PARALLAX_ATTACHMENT_BLOCK_MISMATCH");
   if (moment.version.studio && validateSpatialAuthoring(moment.version).some((i) => i.severity === "ERROR"))
     throw new Error("PARALLAX_AUTHORING_VALIDATION_FAILED");
+  const binding = moment.attachment.sceneBinding;
+  if (
+    binding &&
+    canonicalChecksum(binding.reference) !==
+      canonicalChecksum(referenceForRelease(moment, binding.reference.transition))
+  )
+    throw new Error("Scene reference does not match its immutable release.");
   return moment;
 }
 export function validatePublishedSpatialMoments(snapshot: {
