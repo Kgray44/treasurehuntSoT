@@ -22,13 +22,22 @@ export function SequencePuzzleEditor({
   block,
   candidates,
   onChange,
-  workshop = false,
+  workshopChapterId,
 }: {
   block: Block;
   candidates: Array<{ block: Block; chapter: Chapter }>;
   onChange: (mutator: (current: Block) => void) => void;
-  workshop?: boolean;
+  workshopChapterId?: string;
 }) {
+  const workshop = workshopChapterId !== undefined;
+  const destinations = candidates.filter(
+    ({ block: candidate, chapter }) => candidate.isEnabled && (!workshop || chapter.id === workshopChapterId),
+  );
+  const connections = block.connections ?? [];
+  const routesComplete = hasSequencePuzzleRoutes(connections);
+  const unavailableDestination = connections.some(
+    (edge) => !destinations.some(({ block: candidate }) => candidate.id === edge.targetBlockId),
+  );
   const [mode, setMode] = useState<Mode>("Guided");
   const [momentRole, setMomentRole] = useState<PuzzleMomentRole>("DISCOVER");
   const [momentPassage, setMomentPassage] = useState("");
@@ -391,6 +400,7 @@ export function SequencePuzzleEditor({
       <fieldset>
         <legend>Story outcomes</legend>
         <p>Choose a different enabled Passage for each outcome.</p>
+        {workshop && <p>Choose a Chapter Complete Passage in this chapter to lead Players into another chapter.</p>}
         <p>An authorized Player can resolve this puzzle for the current Voyage.</p>
         {sequencePuzzleOutcomeTypes.map((type, orderIndex) => (
           <div key={type}>
@@ -424,22 +434,20 @@ export function SequencePuzzleEditor({
                 }}
               >
                 <option value="">Choose a Passage</option>
-                {candidates
-                  .filter(({ block: candidate }) => candidate.isEnabled)
-                  .map(({ block: candidate, chapter }) => (
-                    <option
-                      key={candidate.id}
-                      value={candidate.id}
-                      disabled={block.connections?.some(
-                        (edge) =>
-                          edge.connectionType !== type &&
-                          sequencePuzzleOutcomeTypes.some((outcome) => outcome === edge.connectionType) &&
-                          edge.targetBlockId === candidate.id,
-                      )}
-                    >
-                      {chapter.title} · {candidate.title}
-                    </option>
-                  ))}
+                {destinations.map(({ block: candidate, chapter }) => (
+                  <option
+                    key={candidate.id}
+                    value={candidate.id}
+                    disabled={block.connections?.some(
+                      (edge) =>
+                        edge.connectionType !== type &&
+                        sequencePuzzleOutcomeTypes.some((outcome) => outcome === edge.connectionType) &&
+                        edge.targetBlockId === candidate.id,
+                    )}
+                  >
+                    {chapter.title} · {candidate.title}
+                  </option>
+                ))}
               </select>
             </label>
           </div>
@@ -527,24 +535,16 @@ export function SequencePuzzleEditor({
           <p>Unmatched valid input lets the Player retry. {outcomeLabels.FAILURE} has an explicit Player action.</p>
         </fieldset>
       )}
-      {(!validation.success ||
-        (workshop &&
-          (!hasSequencePuzzleRoutes(block.connections ?? []) ||
-            (block.connections ?? []).some(
-              (edge) => !candidates.some(({ block }) => block.id === edge.targetBlockId && block.isEnabled),
-            )))) && (
+      {(!validation.success || (workshop && (!routesComplete || unavailableDestination))) && (
         <ul aria-label="Puzzle validation">
           {!validation.success &&
             [...new Set(validation.error.issues.map(({ message }) => message))].map((message) => (
               <li key={message}>{message}</li>
             ))}
-          {workshop && !hasSequencePuzzleRoutes(block.connections ?? []) && (
-            <li>Connect each outcome to a different enabled Passage.</li>
+          {workshop && !routesComplete && <li>Connect each outcome to a different enabled Passage.</li>}
+          {workshop && unavailableDestination && (
+            <li>An outcome points to an unavailable Passage. Choose a new destination in this chapter.</li>
           )}
-          {workshop &&
-            (block.connections ?? []).some(
-              (edge) => !candidates.some(({ block }) => block.id === edge.targetBlockId && block.isEnabled),
-            ) && <li>An outcome points to an unavailable Passage. Choose a new destination.</li>}
         </ul>
       )}
     </div>

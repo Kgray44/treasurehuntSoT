@@ -165,7 +165,7 @@ export function PuzzleWorkshop({
               block={selected.block}
               candidates={all.filter(({ block }) => block.id !== selected.block.id)}
               onChange={onChange}
-              workshop
+              workshopChapterId={selected.chapter.id}
             />
           </section>
         ) : (

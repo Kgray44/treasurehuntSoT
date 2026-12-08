@@ -172,6 +172,7 @@ test("Puzzle Workshop preserves custom controls, story wiring and a private hint
   await addPassage(page, "Narrative");
   await page.getByLabel("Passage title").fill("The keeper’s log");
   await page.getByLabel(/^Heading/).fill("The keeper’s log");
+  await addPassage(page, "Chapter Complete");
   await page.getByRole("button", { name: "+ Add Chapter", exact: true }).click();
   const interactionChapter = page.locator(".chapter-timeline").nth(1);
   await interactionChapter.getByRole("link", { name: "Add Puzzle", exact: true }).click();
@@ -344,7 +345,7 @@ test("Puzzle Workshop preserves custom controls, story wiring and a private hint
           keyboardOnly: true,
         },
         limits: { maxSteps: 10, maxStates: 20, maxTraceEntries: 20, maxVirtualMilliseconds: 10_000 },
-        inputs: [{ kind: "CONTINUE" }, { kind: "PUZZLE", intent }, { kind: "CONTINUE" }],
+        inputs: [{ kind: "CONTINUE" }, { kind: "CONTINUE" }, { kind: "PUZZLE", intent }, { kind: "CONTINUE" }],
         faults: [],
         assertions: [
           { kind: "COVERED_BLOCK", blockId: target.id },
@@ -399,12 +400,15 @@ test("Puzzle Workshop preserves custom controls, story wiring and a private hint
   const pinned = await versionPreview.json();
   const pinnedEndpoint = `/api/play/sessions/${pinned.sessionId}`;
   const entry = await (await page.request.get(pinnedEndpoint)).json();
-  const advanced = await page.request.post(pinnedEndpoint, {
-    headers: entry.csrfToken ? { "x-csrf-token": entry.csrfToken } : undefined,
-    data: { action: "continue", idempotencyKey: crypto.randomUUID() },
-  });
-  expect(advanced.ok(), await advanced.text()).toBe(true);
-  const pinnedPuzzle = (await advanced.json()).state.block;
+  let pinnedPuzzle = entry.block;
+  for (let i = 0; i < 2; i += 1) {
+    const advanced = await page.request.post(pinnedEndpoint, {
+      headers: entry.csrfToken ? { "x-csrf-token": entry.csrfToken } : undefined,
+      data: { action: "continue", idempotencyKey: crypto.randomUUID() },
+    });
+    expect(advanced.ok(), await advanced.text()).toBe(true);
+    pinnedPuzzle = (await advanced.json()).state.block;
+  }
   expect(pinnedPuzzle.configuration.prompt).toBe("Set the two tide controls using the keeper’s log.");
   expect(pinnedPuzzle.configuration).not.toHaveProperty("solutions");
 });
