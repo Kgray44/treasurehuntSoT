@@ -2,17 +2,17 @@
   "version": 1,
   "contractId": "chronicle.sc04.sequence-puzzle",
   "baseSha": "62a6a8c6666160c2b59bbde22e7ce1d81fa861a8",
-  "candidateSha": "6675940ac041232a34223dbe907eb634ad253fe9",
-  "sourceDigest": "e85a8b9eccf00241056c3140b8c332cd143509f6cc3f0de76f2aa1eb8ed53fc6",
-  "contractDigest": "af2650ad44fbc3c2a0cfa029842162265a8288cbbf6ca29928023929c92e63bf",
-  "applicationBuildSource": "66707f964ef1b95b6c6456f369ebba03cf2d22ed",
+  "candidateSha": "af54ac7393210866424769b365ee366e380b4a5f",
+  "sourceDigest": "d462d771df4777b33c51610921a6e0c2362b60c083be139e942a04a1bcc098bd",
+  "contractDigest": "ee31b2b52d4057b25eb0ed663ead2aa3774f51907f479489f97c7a61db4e4622",
+  "applicationBuildSource": "af54ac7393210866424769b365ee366e380b4a5f",
   "ownerAcceptance": "NOT_CLAIMED",
   "scope": "Focused Product Experience Engineering evidence for the Workshop and Phase 1 regression",
   "verification": {
     "focusedUnitTests": 127,
     "browserTests": 2,
     "browserProof": [
-      "Create, edit and reopen a custom cross-chapter puzzle.",
+      "Create, edit and reopen a custom cross-chapter puzzle using the registered Studio page and a chapter deep link.",
       "Preview, recover by keyboard and return to the Studio Library.",
       "Request hints on phone and reject forged skips or duplicate disclosures.",
       "Replay three distinct endings in Drydock, publish, and verify the pinned edition after editing the draft.",
@@ -153,8 +153,8 @@
     {
       "id": "creator-phone-empty",
       "path": "Development_Docs/Testing/Product_Experience/evidence/sc04-p2/creator-phone-empty.png",
-      "bytes": 289317,
-      "sha256": "1b056df1b8e6f2345a61c3d852d07cfd046286d19e0799761d3de9d0d47e4edc",
+      "bytes": 290687,
+      "sha256": "d20158f958db7fcbc7cb39f8147d00e1a488eb40d54330ef4d1d87ba24cdca4a",
       "origin": "ACTUAL_APPLICATION",
       "type": "screenshot"
     },
@@ -169,8 +169,8 @@
     {
       "id": "creator-phone-reduced-motion",
       "path": "Development_Docs/Testing/Product_Experience/evidence/sc04-p2/creator-phone-reduced-motion.webm",
-      "bytes": 863066,
-      "sha256": "01c68d2b717af6a9d5d402876bc1780f7289420490dfc9f229281e271d39dfa9",
+      "bytes": 704562,
+      "sha256": "fc6af375c9fac296b0c4c856078ad79d0c9e6193f6cd9fb7d5a54761b4dd5e45",
       "origin": "ACTUAL_APPLICATION",
       "type": "recording"
     },
@@ -185,16 +185,16 @@
     {
       "id": "workshop-creator",
       "path": "Development_Docs/Testing/Product_Experience/evidence/sc04-p2/workshop-creator.png",
-      "bytes": 306184,
-      "sha256": "a23986b326c38599c9cdb6230d7f5dfb23e06415670f23b6a6d0694f5bde0d65",
+      "bytes": 306399,
+      "sha256": "e32b4603dd960dae5f86dcfc958e3ee2166f30ef93c0512ac8d7356c9757bfde",
       "origin": "ACTUAL_APPLICATION",
       "type": "screenshot"
     },
     {
       "id": "workshop-engineering",
       "path": "Development_Docs/Testing/Product_Experience/evidence/sc04-p2/workshop-engineering.png",
-      "bytes": 100201,
-      "sha256": "1b2e3ea1fad22e231d6b8df7d1c34647e1b156faf6de427c6d2bf6cc52df808c",
+      "bytes": 100405,
+      "sha256": "cc9be4e7809f52d9843ec58968034a2abf9e33cca7f1831d7de06f479679851c",
       "origin": "ACTUAL_APPLICATION",
       "type": "screenshot"
     },
@@ -255,7 +255,7 @@
         "evidenceIds": ["creator-phone-reduced-motion", "creator-phone-engineering"]
       },
       "focus": {
-        "observation": "The saved puzzle opens with focus on its composition heading. In the phone recording, the objective, Undo and alternate destination have visible focus.",
+        "observation": "The saved puzzle opens with focus on its composition heading. The phone recording covers keyboard entry, objective editing, reopening and return to the Library.",
         "evidenceIds": ["creator-phone-reopened", "creator-phone-reduced-motion"]
       },
       "feedback": {
