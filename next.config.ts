@@ -17,7 +17,7 @@ const nextConfig: NextConfig = {
     : {}),
   distDir: process.env.NEXT_DIST_DIR ?? ".next",
   allowedDevOrigins: homeportAllowedDevOrigins(),
-  outputFileTracingIncludes: { "/api/watchglass/companion": ["./native/watchglass/*"] },
+  outputFileTracingIncludes: { "/api/watchglass/companion": ["./scripts/watchglass/*"] },
   // Keep opted-in local validation builds within the same one-worker budget as Vitest.
   ...(process.env.SEALED_HOLD_SINGLE_FORK === "1" ? { experimental: { cpus: 1 } } : {}),
   ...(taskOwnedSoundingLineBuild

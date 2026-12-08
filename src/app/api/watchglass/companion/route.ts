@@ -61,7 +61,7 @@ export async function GET() {
   if (!watchglassCaptureEnabled()) return new Response(null, { status: 404 });
   if (!(await requireStudioWorkspace()) && !(await requirePlayerIdentity())) return new Response(null, { status: 403 });
   try {
-    const root = join(process.cwd(), "native", "watchglass");
+    const root = join(process.cwd(), "scripts", "watchglass");
     const bundle = zip(
       await Promise.all(
         ["windows-companion.mjs", "windows-window-provider.ps1", "pairing.mjs", "README.txt"].map(async (name) => ({

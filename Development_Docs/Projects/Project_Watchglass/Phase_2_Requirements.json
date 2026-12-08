@@ -11,8 +11,8 @@
     {
       "id": "capture-windows",
       "requirement": "Explicit, selected application-window acquisition and identity checks",
-      "implementation": "native/watchglass/windows-window-provider.ps1",
-      "proof": ["native/watchglass/windows-provider.smoke.test.mjs", "physical game and display matrix"]
+      "implementation": "scripts/watchglass/windows-window-provider.ps1",
+      "proof": ["scripts/watchglass/windows-provider.smoke.test.mjs", "physical game and display matrix"]
     },
     {
       "id": "capture-browser",
@@ -29,8 +29,8 @@
     {
       "id": "capture-pairing",
       "requirement": "Bounded loopback pairing, origin/session proof, freshness, revocation and faults",
-      "implementation": "native/watchglass/pairing.mjs",
-      "proof": ["native/watchglass/pairing.test.mjs", "desktop to browser journey"]
+      "implementation": "scripts/watchglass/pairing.mjs",
+      "proof": ["scripts/watchglass/pairing.test.mjs", "desktop to browser journey"]
     },
     {
       "id": "capture-bounded",

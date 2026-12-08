@@ -42,13 +42,13 @@ test.describe("Windows selected-window journey", () => {
         "-NoProfile",
         "-NonInteractive",
         "-File",
-        path.resolve("native/watchglass/windows-smoke-fixture.ps1"),
+        path.resolve("scripts/watchglass/windows-smoke-fixture.ps1"),
         "-Title",
         title,
       ],
       { windowsHide: false, stdio: ["ignore", "pipe", "ignore"] },
     );
-    const companion = spawn(process.execPath, [path.resolve("native/watchglass/windows-companion.mjs"), origin], {
+    const companion = spawn(process.execPath, [path.resolve("scripts/watchglass/windows-companion.mjs"), origin], {
       windowsHide: true,
       stdio: ["ignore", "ignore", "pipe"],
     });

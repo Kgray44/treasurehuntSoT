@@ -6,9 +6,9 @@ The candidate is based on protected main `62a6a8c6666160c2b59bbde22e7ce1d81fa861
 
 - Local results include TypeScript validation, 149 focused Vitest checks, three pairing and native-provider checks, and five Playwright journeys. The Creator clip journey exercises a failed upload, then receives HTTP 201 through task-owned Sealed Hold storage and its synthetic scanner. The Windows browser journey selects the controlled window through the local paired process. Independent review passed after two repairs.
 
-- Run `node --test native/watchglass/pairing.test.mjs` for origin and session binding, command authentication, signed replies, replay, expiry and revocation.
+- Run `node --test scripts/watchglass/pairing.test.mjs` for origin and session binding, command authentication, signed replies, replay, expiry and revocation.
 - Run `npm exec -- vitest run src/watchglass src/sextant/phase3.test.ts` for capture contracts, bounds, provenance, frame quality, and shared camera permission lifecycle.
-- Set `WATCHGLASS_WINDOWS_DESKTOP_SMOKE=true` in an owned Windows checkout and run `node --test native/watchglass/windows-provider.smoke.test.mjs`. This test creates an application window, captures the selected client area, checks image size, and verifies source rejection after exit. It exercises Windows native capture against a controlled fixture.
+- Set `WATCHGLASS_WINDOWS_DESKTOP_SMOKE=true` in an owned Windows checkout and run `node --test scripts/watchglass/windows-provider.smoke.test.mjs`. This test creates an application window, captures the selected client area, checks image size, and verifies source rejection after exit. It exercises Windows native capture against a controlled fixture.
 - The browser specs exercise the actual sign-in, Studio and Player flows. The camera fixture uses generated pixels and the private upload rehearsal requires the task-owned synthetic scanner. The Windows companion spec uses a local process and selected controlled window.
 - The empty SQLite migration deployment applied 81 migrations. An independent previous-schema replay preserved a sentinel account through the additive migration. Both foreign-key checks passed. The MySQL Prisma schema validated and the MySQL deployment rehearsal remains pending.
 
