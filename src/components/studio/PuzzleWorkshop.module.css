@@ -61,6 +61,37 @@
   min-block-size: 44px;
 }
 
+.panel :global(.contract-field) {
+  margin-block: 0.55rem 0.8rem;
+}
+
+.panel :global(.contract-field) :is(input, select, textarea) {
+  min-block-size: 44px;
+  max-inline-size: 100%;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid var(--studio-line, #a3875e);
+  border-radius: 0.45rem;
+  background: var(--studio-field, #182a2b);
+  color: inherit;
+  font: inherit;
+}
+
+.panel :global(.contract-field) textarea {
+  min-block-size: 4.4rem;
+  resize: vertical;
+}
+
+.panel fieldset {
+  min-inline-size: 0;
+  border: 1px solid var(--studio-line, #a3875e);
+  border-radius: 0.45rem;
+}
+
+.panel :is(input, select, textarea):focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
 .list button {
   display: grid;
   width: 100%;

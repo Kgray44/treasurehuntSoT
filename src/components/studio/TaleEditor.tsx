@@ -2480,14 +2480,16 @@ export function TaleEditor({
             </motion.div>
           ) : null}
         </AnimatePresence>
-        <StudioSelectionToolbar
-          selectedTitle={selected?.block.title ?? null}
-          selectionCount={selectedIds.length}
-          onPreview={() => setPreviewBlock(true)}
-          onPreviewFromHere={() => selected && void preview(selected.block.id)}
-          onCloseInspector={closeInspector}
-          onMoveSelection={moveSelectionToNextChapter}
-        />
+        {initialSection !== "puzzles" && (
+          <StudioSelectionToolbar
+            selectedTitle={selected?.block.title ?? null}
+            selectionCount={selectedIds.length}
+            onPreview={() => setPreviewBlock(true)}
+            onPreviewFromHere={() => selected && void preview(selected.block.id)}
+            onCloseInspector={closeInspector}
+            onMoveSelection={moveSelectionToNextChapter}
+          />
+        )}
         {initialSection === "story" && (
           <DndContext
             sensors={dndSensors}
