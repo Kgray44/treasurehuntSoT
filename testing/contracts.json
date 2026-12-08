@@ -98,9 +98,19 @@
           {
             "id": "creator-puzzle-workshop",
             "roles": ["CREATOR"],
-            "outcome": "The Creator opens Puzzle Workshop through the Chronicle navigation, saves a starter, and reopens its low-level route mapping.",
+            "outcome": "The Creator opens Puzzle Workshop through the Chronicle navigation, saves a puzzle, and reopens its low-level route mapping.",
             "steps": [
               { "action": "click", "role": "link", "name": "Create Chronicle" },
+              {
+                "action": "assert",
+                "role": "heading",
+                "name": "Create a Chronicle",
+                "text": "Create a Chronicle",
+                "state": "CREATION_ENTRY",
+                "path": "/studio/tales/new",
+                "kind": "outcome",
+                "meaning": "The Creator reaches the Chronicle creation choices through the visible Library action."
+              },
               {
                 "action": "click",
                 "role": "button",
@@ -131,7 +141,7 @@
               },
               { "action": "click", "role": "link", "name": "Passages" },
               { "action": "click", "role": "link", "name": "Puzzle Workshop" },
-              { "action": "click", "role": "button", "name": "The harbor signal" },
+              { "action": "click", "role": "button", "name": "The harbor signal Chapter One" },
               {
                 "action": "assert",
                 "role": "heading",
@@ -146,6 +156,16 @@
                 "name": "Deterministic route graph",
                 "text": "canonical Passage connection",
                 "state": "WORKSHOP_ENGINEERING"
+              },
+              { "action": "click", "role": "link", "name": "← Studio" },
+              {
+                "action": "assert",
+                "role": "heading",
+                "name": "Voyagewright Studio",
+                "text": "Voyagewright Studio",
+                "state": "LIBRARY_RETURNED",
+                "path": "/studio/library",
+                "returnPath": true
               }
             ]
           },
