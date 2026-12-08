@@ -286,11 +286,6 @@
               },
               {
                 "action": "click",
-                "role": "button",
-                "name": "Close Inspector"
-              },
-              {
-                "action": "click",
                 "role": "link",
                 "name": "← Studio"
               },
