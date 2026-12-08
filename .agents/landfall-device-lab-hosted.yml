@@ -151,6 +151,11 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Verify macOS process group ownership
+        run: node --test tests/sounding-line/owned-process-macos.test.mjs
       - run: npm ci --ignore-scripts
       - run: brew install xcodegen
       - run: npx --no-install playwright install chromium
