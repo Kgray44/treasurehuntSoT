@@ -4,9 +4,13 @@ import { requireOwnedStudioTale, requireStudioWorkspace } from "@/chronicle/stud
 export async function TaleEditorSection({
   taleId,
   section,
+  initialPuzzleId,
+  initialPuzzleChapterId,
 }: {
   taleId: string;
-  section?: "settings" | "assets" | "locations" | "landfall" | "artifacts" | "versions" | "trials";
+  section?: "settings" | "assets" | "locations" | "landfall" | "artifacts" | "versions" | "trials" | "puzzles";
+  initialPuzzleId?: string;
+  initialPuzzleChapterId?: string;
 }) {
   const workspace = await requireStudioWorkspace();
   if (!workspace) return <TaleEditor taleId={taleId} initialSection={section} authenticated={false} />;
@@ -21,5 +25,13 @@ export async function TaleEditorSection({
         />
       </main>
     );
-  return <TaleEditor taleId={taleId} initialSection={section} authenticated />;
+  return (
+    <TaleEditor
+      taleId={taleId}
+      initialSection={section}
+      initialPassageId={initialPuzzleId}
+      initialPuzzleChapterId={initialPuzzleChapterId}
+      authenticated
+    />
+  );
 }

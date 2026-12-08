@@ -1,6 +1,8 @@
 "use client";
 
 import styles from "./ChronicleAuthoring.module.css";
+import { PuzzleWorkshop } from "@/components/studio/PuzzleWorkshop";
+import { sequencePuzzleDraftSchema } from "@/chronicle/sequence-puzzle";
 
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -209,10 +211,23 @@ function PublishHostBridge({ onReady }: { onReady: (host: SceneHostHandle) => vo
 export function TaleEditor({
   taleId,
   initialSection = "story",
+  initialPassageId,
+  initialPuzzleChapterId,
   authenticated,
 }: {
   taleId: string;
-  initialSection?: "story" | "settings" | "assets" | "locations" | "landfall" | "artifacts" | "versions" | "trials";
+  initialSection?:
+    | "story"
+    | "settings"
+    | "assets"
+    | "locations"
+    | "landfall"
+    | "artifacts"
+    | "versions"
+    | "trials"
+    | "puzzles";
+  initialPassageId?: string;
+  initialPuzzleChapterId?: string;
   authenticated: boolean;
 }) {
   const { requestAction, dialog } = useActionDialog();
@@ -222,8 +237,8 @@ export function TaleEditor({
   const stateMotion = resolvePlatformMotionToken("state", mode);
   const [data, setData] = useState<EditorData | null>(null);
   const [draft, setDraft] = useState<DraftState | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(initialPassageId ?? null);
+  const [selectedIds, setSelectedIds] = useState<string[]>(initialPassageId ? [initialPassageId] : []);
   const [past, setPast] = useState<DraftState[]>([]);
   const [future, setFuture] = useState<DraftState[]>([]);
   const [dirty, setDirty] = useState(false);
@@ -1147,17 +1162,34 @@ export function TaleEditor({
       0,
     ) ?? 0;
 
-  function addBlock(type: string, chapterIndex: number, blockIndex?: number) {
+  function addBlock(
+    type: string,
+    chapterIndex: number,
+    blockIndex?: number,
+    puzzle?: { startBlank: boolean; title: string },
+  ) {
     const definition = data?.registry.find((item) => item.type === type);
     if (!definition) return;
     const id = crypto.randomUUID();
     change((next) => {
       const configuration = clone(definition.defaultConfiguration);
+      if (type === "sequencePuzzle" && puzzle?.startBlank) {
+        configuration.prompt = "";
+        configuration.tiles = [
+          { id: "tile-1", label: "" },
+          { id: "tile-2", label: "" },
+        ];
+        configuration.solutions = [
+          { sequence: [], outcome: "SUCCESS" },
+          { sequence: [], outcome: "CHOICE" },
+        ];
+        configuration.fallbackLabel = "";
+      }
       if (type === "setVariable") configuration.variableId = `var-${id}`;
       next.chapters[chapterIndex].blocks.splice(blockIndex ?? next.chapters[chapterIndex].blocks.length, 0, {
         id,
         blockType: type,
-        title: definition.defaultTitle,
+        title: puzzle?.title ?? definition.defaultTitle,
         configuration,
         presentation: clone(definition.defaultPresentation ?? {}),
         completion: clone(definition.defaultCompletion ?? {}),
@@ -2070,9 +2102,38 @@ export function TaleEditor({
     );
   }
 
-  const nav = ["story", "trials", "settings", "assets", "locations", "landfall", "artifacts", "versions"] as const;
+  const nav = [
+    "story",
+    "puzzles",
+    "trials",
+    "settings",
+    "assets",
+    "locations",
+    "landfall",
+    "artifacts",
+    "versions",
+  ] as const;
+  const puzzleUrl = `/studio/tales/${encodeURIComponent(taleId)}/puzzles`;
+  const currentPuzzleId = selected?.block.blockType === "sequencePuzzle" ? selected.block.id : null;
+  const referencedPuzzles =
+    selected && initialSection === "story"
+      ? draft.chapters.flatMap((chapter) =>
+          chapter.blocks.flatMap((block) => {
+            if (block.blockType !== "sequencePuzzle") return [];
+            const puzzle = sequencePuzzleDraftSchema.safeParse(block.configuration);
+            const roles = puzzle.success
+              ? (puzzle.data.moments ?? [])
+                  .filter((moment) => moment.passageId === selected.block.id)
+                  .map((moment) => moment.role)
+              : [];
+            const arrivals = (block.connections ?? []).filter((edge) => edge.targetBlockId === selected.block.id);
+            return roles.length || arrivals.length ? [{ block, roles, arrivals }] : [];
+          }),
+        )
+      : [];
   const navLabels = {
     story: "Passages",
+    puzzles: "Puzzle Workshop",
     trials: "Sea Trials",
     settings: "Chronicle Details",
     assets: "Assets",
@@ -3090,6 +3151,9 @@ export function TaleEditor({
                         <button className="chapter-add" onClick={() => addBlock("narrative", chapterIndex)}>
                           + {studioCopy.addPassage.value}
                         </button>
+                        <Link className="chapter-add" href={`${puzzleUrl}?chapter=${encodeURIComponent(chapter.id)}`}>
+                          Add Puzzle
+                        </Link>
                       </SortableContext>
                     )}
                   </motion.article>
@@ -3108,6 +3172,30 @@ export function TaleEditor({
               >
                 {selected && selectedDefinition ? (
                   <>
+                    {currentPuzzleId && (
+                      <Link
+                        className="brass-button"
+                        href={`${puzzleUrl}?puzzle=${encodeURIComponent(currentPuzzleId)}`}
+                      >
+                        Open in Puzzle Workshop
+                      </Link>
+                    )}
+                    {referencedPuzzles.length > 0 && (
+                      <nav aria-label="Puzzle references">
+                        <ul>
+                          {referencedPuzzles.map(({ block, roles, arrivals }) => (
+                            <li key={block.id}>
+                              <Link href={`${puzzleUrl}?puzzle=${encodeURIComponent(block.id)}`}>{block.title}</Link>
+                              {" · "}
+                              {[
+                                ...roles.map((role) => role.toLowerCase()),
+                                ...arrivals.map((edge) => edge.label || "outcome"),
+                              ].join(", ")}
+                            </li>
+                          ))}
+                        </ul>
+                      </nav>
+                    )}
                     <ContractAwareInspector
                       block={selected.block}
                       chapter={selected.chapter}
@@ -3477,6 +3565,26 @@ export function TaleEditor({
               </aside>
             </section>
           </div>
+        )}
+        {initialSection === "puzzles" && (
+          <PuzzleWorkshop
+            taleId={taleId}
+            chapters={draft.chapters}
+            chapterId={initialPuzzleChapterId}
+            selected={currentPuzzleId && selected ? selected : undefined}
+            onSelect={(id) => {
+              setSelectedId(id);
+              setSelectedIds([id]);
+            }}
+            onCreate={(chapterIndex, startBlank, title) =>
+              addBlock("sequencePuzzle", chapterIndex, undefined, { startBlank, title })
+            }
+            onChange={updateSelected}
+            onPreview={() => setPreviewBlock(true)}
+            onPlay={() => {
+              if (currentPuzzleId) void preview(currentPuzzleId);
+            }}
+          />
         )}
         {initialSection === "trials" && (
           <>

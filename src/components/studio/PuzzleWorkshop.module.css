@@ -1,0 +1,85 @@
+.workshop {
+  margin: clamp(0.75rem, 2vw, 2rem) auto;
+  padding-inline: clamp(0.75rem, 2vw, 2rem);
+  width: min(100%, 84rem);
+}
+
+.heading {
+  margin-block-end: 1rem;
+}
+
+.heading h2,
+.panel h3 {
+  margin: 0 0 0.4rem;
+}
+
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(14rem, 19rem) minmax(0, 1fr);
+  align-items: start;
+  gap: 1rem;
+}
+
+.catalog {
+  display: grid;
+  gap: 1rem;
+}
+
+.panel {
+  min-inline-size: 0;
+  padding: clamp(0.8rem, 2vw, 1.35rem);
+  border: 1px solid var(--studio-line, #a3875e);
+  border-radius: 0.6rem;
+  background: var(--studio-panel, transparent);
+  overflow-wrap: anywhere;
+}
+
+.compositionHeader,
+.actions,
+.panel :global(.puzzle-workshop-modes),
+.panel :global(.puzzle-workshop-options) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.compositionHeader {
+  justify-content: space-between;
+  margin-block-end: 0.8rem;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.panel button {
+  min-block-size: 44px;
+}
+
+.list button {
+  display: grid;
+  width: 100%;
+  text-align: start;
+}
+
+.panel button[aria-pressed="true"],
+.list button[aria-current="true"] {
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+
+.panel button:focus-visible,
+.panel a:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+@media (max-width: 54rem) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

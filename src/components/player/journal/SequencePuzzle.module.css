@@ -86,3 +86,42 @@
 .status {
   min-height: 1.4em;
 }
+
+.settings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 0.7rem;
+  margin-block: 0.6rem;
+}
+
+.settings label {
+  display: grid;
+  align-content: start;
+  gap: 0.25rem;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.settings select {
+  min-height: 44px;
+  max-inline-size: 100%;
+  padding: 0 0.45rem;
+  color: inherit;
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: 0.45rem;
+}
+
+.settings select:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.hints {
+  margin-block-start: 0.65rem;
+}
+
+.hints ol {
+  margin-block-end: 0;
+  padding-inline-start: 1.3rem;
+}

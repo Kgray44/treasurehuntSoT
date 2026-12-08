@@ -7,6 +7,7 @@ import {
   snapshotContainsInstalledCommunityReuse,
 } from "@/community/creator-installed-library";
 import { getBlockDefinition } from "@/chronicle/block-registry";
+import { puzzleMomentsSchema } from "@/chronicle/sequence-puzzle";
 import { journalPresentationSchema } from "@/chronicle/journal-contract";
 import type { JsonObject, StudioDraftInput } from "@/chronicle/types";
 import { parseJsonObject, parsePublishedSnapshot } from "@/chronicle/types";
@@ -677,6 +678,17 @@ export async function duplicateStudioTale(taleId: string, creatorId: string) {
   );
   const remapTarget = (value: unknown) =>
     typeof value === "string" && blockIds.has(value) ? blockIds.get(value) : value;
+  const remapPuzzleMoments = (configuration: JsonObject) => {
+    const moments = puzzleMomentsSchema.safeParse(configuration.moments);
+    return moments.success
+      ? {
+          moments: moments.data.map((moment) => ({
+            ...moment,
+            passageId: blockIds.get(moment.passageId) ?? moment.passageId,
+          })),
+        }
+      : {};
+  };
   await saveStudioDraft(
     created.id,
     {
@@ -694,6 +706,7 @@ export async function duplicateStudioTale(taleId: string, creatorId: string) {
           })),
           configuration: {
             ...block.configuration,
+            ...(block.blockType === "sequencePuzzle" ? remapPuzzleMoments(block.configuration) : {}),
             successTargetBlockId: remapTarget(block.configuration.successTargetBlockId),
             failureTargetBlockId: remapTarget(block.configuration.failureTargetBlockId),
             choices: Array.isArray(block.configuration.choices)
