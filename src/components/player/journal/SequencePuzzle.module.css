@@ -125,3 +125,14 @@
   margin-block-end: 0;
   padding-inline-start: 1.3rem;
 }
+
+:global(.chronicle-objective-tray) .puzzle .settings select {
+  color: #33281f;
+  color-scheme: light;
+  background-color: #fff6dc;
+}
+
+:global(.chronicle-objective-tray) .puzzle .hints li {
+  color: #33281f;
+  overflow-wrap: anywhere;
+}

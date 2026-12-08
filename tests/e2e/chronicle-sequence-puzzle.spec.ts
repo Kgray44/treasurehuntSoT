@@ -295,7 +295,10 @@ test("Puzzle Workshop preserves custom controls, story wiring and a private hint
     });
   expect((await hint(1)).ok()).toBe(false);
   await player.getByRole("button", { name: "Ask for a hint" }).tap();
-  await expect(player.getByRole("list", { name: "Revealed hints" })).toContainText("Read the keeper’s log.");
+  const revealed = player.getByRole("list", { name: "Revealed hints" });
+  await expect(revealed).toContainText("Read the keeper’s log.");
+  await expect(revealed.getByRole("listitem")).toHaveCSS("color", "rgb(51, 40, 31)");
+  await expect(control).toHaveCSS("color", "rgb(51, 40, 31)");
   expect((await hint(0)).ok()).toBe(true);
   const after = await (await player.request.get(endpoint)).json();
   expect(after.block.configuration.releasedHints).toEqual(["Read the keeper’s log."]);
@@ -310,7 +313,7 @@ test("Puzzle Workshop preserves custom controls, story wiring and a private hint
   await phone.close();
 
   const authorized = { "x-csrf-token": studio.csrfToken };
-  const scenarios = await page.request.get(`${studioPath}/scenarios`);
+  const scenarios = await page.request.get(`${studioPath}/scenarios`, { headers: authorized });
   expect(scenarios.ok(), await scenarios.text()).toBe(true);
   const { sourceChecksum } = await scenarios.json();
   const members = [];
@@ -368,7 +371,7 @@ test("Puzzle Workshop preserves custom controls, story wiring and a private hint
   });
   expect(proof.ok(), await proof.text()).toBe(true);
   expect((await proof.json()).result.proofStatus).toBe("COMPLETE");
-  const readiness = await page.request.get(`${studioPath}/readiness`);
+  const readiness = await page.request.get(`${studioPath}/readiness`, { headers: authorized });
   expect(readiness.ok(), await readiness.text()).toBe(true);
   const gate = await readiness.json();
   expect(gate.readiness.status).toBe("VERIFIED");
