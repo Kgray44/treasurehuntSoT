@@ -22,3 +22,5 @@ The candidate is based on protected main `62a6a8c6666160c2b59bbde22e7ce1d81fa861
 | Sealed Hold          | Exercise clean, quarantined and unavailable scanner states with the configured MySQL and private providers. Verify interruption recovery and retention against those providers.                                                                                                                                                                               |
 
 Physical checks require owner-controlled hardware, source selection, and performance witnesses. The controlled Windows fixture and synthetic browser camera have separate provenance and supply software proof only. The draft remains held for the governed exit gate.
+
+[Independent browser review and capture hashes](../../Testing/Product_Experience/evidence/watchglass-open-the-glass/review.json)
