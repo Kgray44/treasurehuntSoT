@@ -14,16 +14,8 @@
         "width": 12,
         "surface": "metal",
         "kind": "match",
-        "options": [
-          "☀ Sun",
-          "☾ Moon",
-          "✦ Star"
-        ],
-        "targets": [
-          "Day",
-          "Night",
-          "Beacon"
-        ]
+        "options": ["☀ Sun", "☾ Moon", "✦ Star"],
+        "targets": ["Day", "Night", "Beacon"]
       }
     ],
     "objectives": [
@@ -34,11 +26,7 @@
         "conditions": [
           {
             "componentId": "16947e97-7967-4083-af18-68720e2321a0",
-            "value": [
-              0,
-              1,
-              2
-            ]
+            "value": [0, 1, 2]
           }
         ]
       }
@@ -53,9 +41,7 @@
       {
         "id": "guided-solution",
         "label": "Recorded board setting",
-        "objectiveIds": [
-          "guided-objective"
-        ],
+        "objectiveIds": ["guided-objective"],
         "outcomeId": "solved"
       }
     ]

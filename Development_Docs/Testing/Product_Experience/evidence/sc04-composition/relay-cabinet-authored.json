@@ -13,12 +13,7 @@
         "width": 4,
         "surface": "metal",
         "kind": "dial",
-        "options": [
-          "I",
-          "II",
-          "III",
-          "IV"
-        ]
+        "options": ["I", "II", "III", "IV"]
       },
       {
         "id": "8e5ca0a4-e1e9-41fc-a4ba-e748f4138156",
@@ -76,26 +71,18 @@
       {
         "id": "guided-solution",
         "label": "Recorded board setting",
-        "objectiveIds": [
-          "guided-objective"
-        ],
+        "objectiveIds": ["guided-objective"],
         "outcomeId": "solved"
       },
       {
         "id": "87492bae-9aaf-466d-90c2-1c843865461c",
         "label": "Use the diagram",
-        "objectiveIds": [
-          "12a4f009-d5ce-4f6e-951e-630e583c2810"
-        ],
+        "objectiveIds": ["12a4f009-d5ce-4f6e-951e-630e583c2810"],
         "outcomeId": "65adae83-9d7e-483a-81f5-81fe85f682ca",
-        "evidencePassageIds": [
-          "eb3391a0-11aa-49cc-b285-1431c36d2691"
-        ]
+        "evidencePassageIds": ["eb3391a0-11aa-49cc-b285-1431c36d2691"]
       }
     ],
-    "hints": [
-      "The wiring diagram shows a bypass."
-    ],
+    "hints": ["The wiring diagram shows a bypass."],
     "moments": [
       {
         "role": "DISCOVER",

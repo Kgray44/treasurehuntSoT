@@ -14,12 +14,7 @@
         "width": 4,
         "surface": "metal",
         "kind": "dial",
-        "options": [
-          "Sun",
-          "Moon",
-          "Star",
-          "Tide"
-        ]
+        "options": ["Sun", "Moon", "Star", "Tide"]
       },
       {
         "id": "e9b766db-1565-4641-83fb-8356ca3b064b",
@@ -29,12 +24,7 @@
         "width": 4,
         "surface": "metal",
         "kind": "dial",
-        "options": [
-          "Sun",
-          "Moon",
-          "Star",
-          "Tide"
-        ]
+        "options": ["Sun", "Moon", "Star", "Tide"]
       },
       {
         "id": "39577d11-a383-4fa2-806f-b8cab5002e23",
@@ -44,12 +34,7 @@
         "width": 4,
         "surface": "metal",
         "kind": "dial",
-        "options": [
-          "Sun",
-          "Moon",
-          "Star",
-          "Tide"
-        ]
+        "options": ["Sun", "Moon", "Star", "Tide"]
       }
     ],
     "objectives": [
@@ -83,15 +68,11 @@
       {
         "id": "guided-solution",
         "label": "Recorded board setting",
-        "objectiveIds": [
-          "guided-objective"
-        ],
+        "objectiveIds": ["guided-objective"],
         "outcomeId": "solved"
       }
     ],
-    "hints": [
-      "Moon, Tide, Moon."
-    ],
+    "hints": ["Moon, Tide, Moon."],
     "moments": []
   },
   "routes": []

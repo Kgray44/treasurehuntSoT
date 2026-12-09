@@ -109,8 +109,8 @@
     },
     {
       "file": "combination-lock-authored.json",
-      "bytes": 2291,
-      "sha256": "d1e7245659ec4d0456f2339236e10b3ebbccf0661c8e9c228d72ff89d95c9905"
+      "bytes": 2110,
+      "sha256": "70f966e406d0f48f29e4f811bfd25c835e2c3368916e24256c9d99ecb41dfa28"
     },
     {
       "file": "creator-normal-motion.webm",
@@ -119,8 +119,8 @@
     },
     {
       "file": "matching-board-authored.json",
-      "bytes": 1305,
-      "sha256": "e0cb518b88a0a38cabbb5bf11d16494b5b9824cb1ab31df65ccc005f90c6f8df"
+      "bytes": 1150,
+      "sha256": "27f3e52b39d606c21520908d43f668712a38604d13c2b712998bab189517fe27"
     },
     {
       "file": "matching-touch-normal-motion.webm",
@@ -129,8 +129,8 @@
     },
     {
       "file": "mixed-station-authored.json",
-      "bytes": 2143,
-      "sha256": "c5d9fb7f408deba5dca5e4ed158d5789dc5a1357cbce98305c1dfb8aaeb272f6"
+      "bytes": 2062,
+      "sha256": "d1d80f392f4f0c34e2df3f56b476534ffe65717c448b5ed68164f9c83faff1b0"
     },
     {
       "file": "player-touch-reduced-motion.webm",
@@ -139,18 +139,18 @@
     },
     {
       "file": "porcelain-starter-copy-authored.json",
-      "bytes": 2059,
-      "sha256": "5f3d328f106b92401ea6c9e3278f45f162b24071760439377d97eba57cec2937"
+      "bytes": 1878,
+      "sha256": "631ee0bc465ada823b49988cd3164617c71c9ed48868acf203a51b4f2a31f91a"
     },
     {
       "file": "README.md",
-      "bytes": 5796,
-      "sha256": "ca25e885959f17d6139ad7fac24d3ee4f7440249897a4c4630481d166b951b06"
+      "bytes": 7672,
+      "sha256": "ea012ba34ddd5d5389b9df956528809d5417ae1471f4068fbb2056bb509f601c"
     },
     {
       "file": "relay-cabinet-authored.json",
-      "bytes": 2935,
-      "sha256": "c7125fe24f84fdcdf92ffb97bd8a049d7128cd6b2de8195be0a0ec91f28d6c9f"
+      "bytes": 2814,
+      "sha256": "2750e5339a58e96f5783ec10922550e76f0f128e124d6c5bd238f9f5bf3a2f8e"
     }
   ]
 }

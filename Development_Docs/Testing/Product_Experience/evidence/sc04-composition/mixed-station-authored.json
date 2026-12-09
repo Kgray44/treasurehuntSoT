@@ -14,12 +14,7 @@
         "width": 4,
         "surface": "metal",
         "kind": "dial",
-        "options": [
-          "I",
-          "II",
-          "III",
-          "IV"
-        ]
+        "options": ["I", "II", "III", "IV"]
       },
       {
         "id": "cae9bab5-5f22-4da4-a183-ebd28dc7e6ef",
@@ -74,15 +69,11 @@
       {
         "id": "guided-solution",
         "label": "Recorded board setting",
-        "objectiveIds": [
-          "guided-objective"
-        ],
+        "objectiveIds": ["guided-objective"],
         "outcomeId": "solved"
       }
     ],
-    "hints": [
-      "Power on, then set the output to full."
-    ]
+    "hints": ["Power on, then set the output to full."]
   },
   "routes": [
     {
