@@ -28,6 +28,7 @@ import {
   planProductExperience,
   pr776ContinuationReviewBindings,
   validatePR776HostedReviewContext,
+  validateRoomReloadJourney,
   validateRoomsSurfaceNavigation,
   repairDisposition,
   REVIEW_DIMENSIONS,
@@ -100,6 +101,12 @@ test("authentication reuse recognizes only canonical login and a bounded same-or
       { stepCount: 3, entryPoint: "/setup?context=owned" },
     );
   assert.equal(
+    roleSetupAuthenticationResume({ entryPoint: "/sign-in?returnTo=%2Fsetup", steps }, [
+      { action: "click", role: "button", name: "Sign out" },
+    ]),
+    null,
+  );
+  assert.equal(
     roleSetupAuthenticationResume({
       entryPoint: "/sign-in?returnTo=%2Fsetup",
       steps: [{ ...steps[0], name: "Unrecognized login" }, ...steps.slice(1)],
@@ -128,6 +135,18 @@ test("authentication reuse recognizes only canonical login and a bounded same-or
   ])
     assert.equal(roleSetupAuthenticationResume({ entryPoint, steps }), null);
   assert.equal(steps.length, 5);
+});
+
+test("Sextant may reopen the saved working Scene only with its edited title as a visible witness", () => {
+  const { contracts } = JSON.parse(readFileSync(new URL("../../testing/contracts.json", import.meta.url), "utf8"));
+  const contract = contracts.find(({ id }) => id === "sextant.phase4.native-context");
+  const journey = contract.experience.journeys.find(({ id }) => id === "creator-draft-to-published-clue");
+  const index = journey.steps.findIndex(({ action }) => action === "reload");
+  assert(index > 0);
+  assert.deepEqual(validateRoomReloadJourney(contract, journey), { index });
+  const wrongTitle = structuredClone(journey);
+  wrongTitle.steps[index + 1].text = "A message between worlds";
+  assert.throws(() => validateRoomReloadJourney(contract, wrongTitle), /JOURNEY_RELOAD_STEP_INVALID/);
 });
 
 const fixturePng = await sharp({ create: { width: 390, height: 844, channels: 4, background: "#123456" } })

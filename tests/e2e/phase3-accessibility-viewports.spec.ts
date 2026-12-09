@@ -10,6 +10,7 @@ import {
   capturePhase3DbTruth,
   expect,
   installCanonicalPhase3PlayerSession,
+  interceptCanonicalPhase3Reading,
   PHASE3_EVENT_CASES,
   phase3Test as test,
   readPreseededPhase3BaseFixture,
@@ -119,10 +120,11 @@ type InterruptionOrderEntry = Readonly<{
 
 async function installReadOnlyNetwork(
   page: Page,
-  slug: string,
+  fixture: Phase3CaseFixture,
   targetEventId: string | null,
   unsafeRequests: UnsafeRequest[],
 ) {
+  const slug = fixture.slug;
   page.on("request", (request) => {
     const method = request.method().toUpperCase();
     const pathname = new URL(request.url()).pathname;
@@ -160,6 +162,7 @@ async function installReadOnlyNetwork(
     }
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) });
   });
+  return interceptCanonicalPhase3Reading(page, fixture);
 }
 
 async function readExactPreseededEvent(page: Page, fixture: Phase3CaseFixture, baseURL: string) {
@@ -499,10 +502,12 @@ async function assertViewportAndAccessibility(page: Page) {
   expect(axe.violations.filter((violation) => ["serious", "critical"].includes(violation.impact ?? ""))).toEqual([]);
 }
 
-function unsafeMutation(request: UnsafeRequest, slug: string) {
+function unsafeMutation(request: UnsafeRequest, slug: string, canonicalReading: ReadonlySet<string>) {
   return (
     request.method !== "POST" ||
-    (request.pathname !== `/api/player/${slug}/presence` && request.pathname !== `/api/player/${slug}/viewed`)
+    (request.pathname !== `/api/player/${slug}/presence` &&
+      request.pathname !== `/api/player/${slug}/viewed` &&
+      !canonicalReading.has(request.pathname))
   );
 }
 
@@ -567,7 +572,7 @@ test.describe("Project Lanternwake Phase 3 accessibility and six required viewpo
         }
         await installCanonicalPhase3PlayerSession(page, preseeded, baseURL);
         const unsafeRequests: UnsafeRequest[] = [];
-        await installReadOnlyNetwork(page, slug, targetEventId, unsafeRequests);
+        const canonicalReading = await installReadOnlyNetwork(page, preseeded, targetEventId, unsafeRequests);
         await installLiveRegionProbe(page);
         await page.addInitScript(() => localStorage.setItem("forever-muted", "true"));
 
@@ -642,8 +647,8 @@ test.describe("Project Lanternwake Phase 3 accessibility and six required viewpo
         }
 
         expect(
-          unsafeRequests.filter((request) => unsafeMutation(request, slug)),
-          `${browserName} must remain mutation-free; presence calls are intercepted before the server.`,
+          unsafeRequests.filter((request) => unsafeMutation(request, slug, canonicalReading)),
+          `${browserName} must remain mutation-free; presence and reading-state calls are intercepted before the server.`,
         ).toEqual([]);
         const viewedPostCount = unsafeRequests.filter((request) => request.pathname.endsWith("/viewed")).length;
         // Canonical Journal readiness is local/read-only. It does not invoke

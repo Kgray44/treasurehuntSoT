@@ -423,9 +423,17 @@ export async function runBrowserAuthority({
     cancellation.signal.throwIfAborted();
     return Promise.race([Promise.resolve().then(operation), aborted]);
   };
+  // The Apple Devices spec drives only the real simulator WebView via XCTest.
+  // Other Playwright specs can launch browsers in separate process groups.
+  const macNativeProcessGroup =
+    environment.SOUNDING_LINE_SUITE_PROFILE === "generic" &&
+    environment.SEXTANT_NATIVE_APPLE_PRODUCT === "1" &&
+    !browserScriptArguments &&
+    fixtureArguments.length === 0 &&
+    browserArguments.join(" ") === "tests/e2e/sextant-native-apple-devices.spec.ts --project chromium";
   const start = (command, args, options) => {
     cancellation.signal.throwIfAborted();
-    const child = launch(command, args, { ...options, cleanupOptions });
+    const child = launch(command, args, { ...options, cleanupOptions, macNativeProcessGroup });
     observeProcess(child);
     return child;
   };

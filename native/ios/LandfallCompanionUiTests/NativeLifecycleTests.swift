@@ -38,6 +38,131 @@ final class NativeLifecycleTests: XCTestCase {
         print("NCL01_LENS_TARGET_SCROLL: label=\(target.label) targetExists=\(target.exists) targetHittable=\(target.isHittable) targetFrame=\(target.frame) webViewCount=\(app.webViews.count)")
         return false
     }
+
+    @MainActor private func tapProductElement(_ element:XCUIElement,_ web:XCUIElement,_ checkpoint:String) throws {
+        guard element.waitForExistence(timeout:30) else {
+            keepNoticeUi(XCUIApplication(),"Sextant missing product control")
+            keepNoticeUi(XCUIApplication(bundleIdentifier:"com.apple.springboard"),"Sextant missing control system screen")
+            let target=XCTAttachment(string:element.debugDescription);target.name="Missing product control query";target.lifetime = .keepAlways;add(target)
+            XCTFail("SEXTANT_\(checkpoint)_CONTROL_MISSING")
+            throw NSError(domain:"SextantProductUi",code:1)
+        }
+        for _ in 0..<12 {if element.isHittable {element.tap();return};web.swipeUp()}
+        XCTFail("SEXTANT_\(checkpoint)_CONTROL_NOT_HITTABLE")
+        throw NSError(domain:"SextantProductUi",code:2)
+    }
+    /** Normal first-party page in the real WKWebView; no injected JS bridge or sensor observations. */
+    @MainActor func testOwnedProductDevices() throws {
+        continueAfterFailure = false
+        let environment=ProcessInfo.processInfo.environment
+        guard let raw=environment["SEXTANT_PRODUCT_ORIGIN"],let origin=URL(string:raw),
+              origin.scheme=="http",origin.host=="127.0.0.1",origin.port != nil,
+              origin.user==nil,origin.password==nil,origin.path.isEmpty,origin.query==nil,origin.fragment==nil,
+              let login=environment["SEXTANT_PRODUCT_LOGIN"],login.hasSuffix("@example.test"),
+              let password=environment["SEXTANT_PRODUCT_PASSWORD"],password.count >= 16
+        else {throw XCTSkip("Owned first-party product runtime is not configured.")}
+        XCUIDevice.shared.orientation = .portrait
+        let app=XCUIApplication();app.launchArguments=["--landfall-lab-origin=\(raw)"];app.launch()
+        defer {XCUIDevice.shared.orientation = .portrait;app.terminate()}
+        let web=app.webViews.firstMatch
+        XCTAssertTrue(web.waitForExistence(timeout:30),"SEXTANT_PRODUCT_WEBVIEW_REQUIRED")
+        let openSignIn=web.links["Continue to account sign-in"].firstMatch
+        let signInHeading=web.descendants(matching:.any).matching(NSPredicate(format:"label ==[c] %@","One Voyagewright account")).firstMatch
+        try tapProductElement(openSignIn,web,"OPEN_SIGN_IN")
+        // A tap during the page transition can leave the entry link in place.
+        // Repeat only while that entry page still presents the same action.
+        if !signInHeading.waitForExistence(timeout:5),openSignIn.exists && openSignIn.isHittable {
+            openSignIn.tap()
+        }
+        let system=XCUIApplication(bundleIdentifier:"com.apple.springboard")
+        guard !system.alerts.firstMatch.exists else {
+            keepNoticeUi(system,"Unexpected permission before optional input")
+            XCTFail("SEXTANT_SIGN_IN_MUST_NOT_REQUEST_OPTIONAL_SENSING")
+            throw NSError(domain:"SextantProductUi",code:3)
+        }
+        // WebKit may surface the bound label or the input's HTML identifier.
+        let email=web.textFields.matching(NSPredicate(format:"label ==[c] %@ OR identifier == %@","Email or Player name","account-login")).firstMatch
+        try tapProductElement(email,web,"SIGN_IN_EMAIL");email.typeText(login)
+        let secret=web.secureTextFields.matching(NSPredicate(format:"label ==[c] %@ OR identifier == %@","Password","account-password")).firstMatch
+        try tapProductElement(secret,web,"SIGN_IN_PASSWORD");secret.typeText(password)
+        try tapProductElement(web.buttons["Sign in"].firstMatch,web,"SIGN_IN_SUBMIT")
+        let account=web.buttons["Synthetic Apple navigator"].firstMatch
+        try tapProductElement(account,web,"ACCOUNT_MENU")
+        try tapProductElement(web.links["Personal Harbor"].firstMatch,web,"PERSONAL_HARBOR")
+        let sections=web.descendants(matching:.any).matching(NSPredicate(format:"label == %@","Personal Harbor sections")).firstMatch
+        try tapProductElement(sections,web,"HARBOR_SECTIONS")
+        try tapProductElement(web.links["Sessions & Devices"].firstMatch,web,"SESSIONS_AND_DEVICES")
+        try tapProductElement(web.links["Connect your Voyage devices"].firstMatch,web,"VOYAGE_DEVICES")
+        let register=web.buttons["Use this device"].firstMatch
+        XCTAssertTrue(register.waitForExistence(timeout:30),"SEXTANT_DEVICE_REGISTRATION_REQUIRED")
+        XCTAssertFalse(register.isEnabled,"SEXTANT_DEVICE_REQUIRES_VOYAGE")
+        let pickerLabel=NSPredicate(format:"label IN %@ OR value == %@",
+            ["Chronicle","Choose a Chronicle"] as NSArray,"Choose a Chronicle")
+        let pickers=[web.popUpButtons.matching(pickerLabel).firstMatch,
+            web.buttons.matching(pickerLabel).firstMatch,
+            web.otherElements.matching(pickerLabel).firstMatch]
+        let pickerAvailable=NSPredicate {_,_ in pickers.contains(where: { $0.exists })}
+        guard XCTWaiter.wait(for:[XCTNSPredicateExpectation(predicate:pickerAvailable,object:web)],timeout:15) == .completed,
+              let voyagePicker=pickers.first(where: { $0.exists })
+        else {XCTFail("SEXTANT_CHRONICLE_PICKER_REQUIRED");throw NSError(domain:"SextantProductUi",code:4)}
+        try tapProductElement(voyagePicker,web,"VOYAGE_PICKER")
+        let voyageTitle="Synthetic Landfall closure Voyage"
+        let wheel=app.pickerWheels.firstMatch
+        if wheel.exists {
+            wheel.adjust(toPickerWheelValue:voyageTitle)
+            try tapProductElement(app.buttons["Done"].firstMatch,web,"VOYAGE_PICKER_DONE")
+        } else {
+            let option=app.descendants(matching:.any).matching(NSPredicate(format:"label == %@",voyageTitle)).firstMatch
+            try tapProductElement(option,web,"VOYAGE_PICKER_OPTION")
+        }
+        XCTAssertTrue(register.isEnabled,"SEXTANT_SELECTED_VOYAGE_REQUIRED")
+        try tapProductElement(register,web,"DEVICE_REGISTRATION")
+        let registered=web.descendants(matching:.any).matching(NSPredicate(format:"label ENDSWITH %@"," · This screen")).firstMatch
+        XCTAssertTrue(registered.waitForExistence(timeout:15),"SEXTANT_THIS_SCREEN_BINDING_REQUIRED")
+        let heading=web.staticTexts["Optional device input"].firstMatch
+        XCTAssertTrue(heading.waitForExistence(timeout:30),"SEXTANT_NORMAL_DEVICES_PANEL_REQUIRED")
+        let fallback=web.buttons["Continue with screen controls"].firstMatch
+        try tapProductElement(fallback,web,"SCREEN_FALLBACK")
+        let ready=web.staticTexts["Screen controls are ready. Device input is optional."].firstMatch
+        XCTAssertTrue(ready.waitForExistence(timeout:10),"SEXTANT_SCREEN_FALLBACK_REQUIRED")
+        let enable=web.buttons["Resume device input"].firstMatch
+        XCTAssertTrue(enable.exists && !enable.isEnabled,"SEXTANT_SIMULATOR_MOTION_MUST_NOT_BE_FABRICATED")
+        let unavailable=web.staticTexts["Unavailable on this device"].firstMatch
+        XCTAssertTrue(unavailable.waitForExistence(timeout:10),"SEXTANT_NATIVE_CAPABILITY_REFUSAL_REQUIRED")
+        for orientation in [UIDeviceOrientation.portrait,.landscapeLeft] {
+            XCUIDevice.shared.orientation=orientation
+            let landscape=orientation == .landscapeLeft
+            let geometry=NSPredicate {_,_ in let frame=app.windows.firstMatch.frame;return frame.width>0 && (landscape ? frame.width>frame.height : frame.height>frame.width)}
+            XCTAssertEqual(XCTWaiter.wait(for:[XCTNSPredicateExpectation(predicate:geometry,object:app)],timeout:15),.completed)
+            try tapProductElement(fallback,web,"SCREEN_FALLBACK")
+            let readable=NSPredicate {_,_ in ready.exists && ready.isHittable}
+            XCTAssertEqual(XCTWaiter.wait(for:[XCTNSPredicateExpectation(predicate:readable,object:ready)],timeout:10),.completed,
+                "SEXTANT_LARGE_TEXT_FALLBACK_UNREADABLE")
+            XCTAssertGreaterThanOrEqual(fallback.frame.height,44,"SEXTANT_TOUCH_TARGET_TOO_SMALL")
+            // App-region screenshots can use portrait coordinates after the
+            // window has rotated. Capture the complete simulator display.
+            let attachment=XCTAttachment(screenshot:XCUIScreen.main.screenshot())
+            attachment.name=landscape ? "Sextant product Devices landscape large text" : "Sextant product Devices portrait large text"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+        XCUIDevice.shared.press(.home)
+        var background=observedBackground(app)
+        if !background {XCUIApplication(bundleIdentifier:"com.apple.springboard").activate();background=observedBackground(app)}
+        XCTAssertTrue(background,"SEXTANT_PRODUCT_BACKGROUND_UNOBSERVED")
+        app.activate()
+        XCTAssertTrue(app.wait(for:.runningForeground,timeout:15),"SEXTANT_PRODUCT_RETURN_UNOBSERVED")
+        try tapProductElement(fallback,web,"SCREEN_FALLBACK")
+        let returned=NSPredicate {_,_ in app.state == .runningForeground && ready.exists && ready.isHittable}
+        XCTAssertEqual(XCTWaiter.wait(for:[XCTNSPredicateExpectation(predicate:returned,object:ready)],timeout:10),.completed,
+            "SEXTANT_PRODUCT_RETURN_FALLBACK_REQUIRED")
+        let returnedScreen=XCTAttachment(screenshot:XCUIScreen.main.screenshot())
+        returnedScreen.name="Sextant product Devices foreground return"
+        returnedScreen.lifetime = .keepAlways
+        add(returnedScreen)
+        let boundary:[String:Any]=["version":1,"nativeBridge":"ACTUAL_IOS_WKWEBVIEW","normalProductRoute":"/account/devices","ordinarySignIn":true,"voyageDeviceRegistration":true,"screenFallback":true,"largeTextAndRotation":true,"backgroundAndReturn":true,"foregroundState":app.state.rawValue,"motionHardwareProven":false,"physicalHapticOutput":false,"injectedBridge":false]
+        let proof=XCTAttachment(data:try JSONSerialization.data(withJSONObject:boundary),uniformTypeIdentifier:"public.json");proof.name="Sextant native product proof boundary";proof.lifetime = .keepAlways;add(proof)
+    }
     @MainActor private func keepNoticeUi(_ springboard:XCUIApplication,_ name:String) {
         let screenshot=XCTAttachment(screenshot:springboard.screenshot());screenshot.name=name;screenshot.lifetime = .keepAlways;add(screenshot)
         let hierarchy=XCTAttachment(string:springboard.debugDescription);hierarchy.name=name+" hierarchy";hierarchy.lifetime = .keepAlways;add(hierarchy)
@@ -61,8 +186,18 @@ final class NativeLifecycleTests: XCTestCase {
         app.launch()
         let shell = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Landfall companion is not configured")).firstMatch
         XCTAssertTrue(shell.waitForExistence(timeout: 10), "LANDFALL_INITIAL_SHELL_UNAVAILABLE")
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10), "LANDFALL_INITIAL_FOREGROUND_UNOBSERVED")
         XCUIDevice.shared.press(.home)
-        XCTAssertTrue(observedBackground(app), "LANDFALL_HOME_BACKGROUND_UNOBSERVED")
+        // Some hosted simulator images do not deliver the first synthetic Home
+        // press. Activate the actual SpringBoard once, then still require a real
+        // background state; termination or a guessed state never counts.
+        var background=observedBackground(app)
+        if !background {
+            let springboard=XCUIApplication(bundleIdentifier:"com.apple.springboard")
+            keepNoticeUi(springboard,"First Home press did not background companion")
+            springboard.activate();background=observedBackground(app)
+        }
+        XCTAssertTrue(background, "LANDFALL_HOME_BACKGROUND_UNOBSERVED")
         app.activate()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10), "LANDFALL_FOREGROUND_RETURN_UNOBSERVED")
         XCTAssertTrue(shell.waitForExistence(timeout: 10), "LANDFALL_RETURNED_SHELL_UNAVAILABLE")
@@ -312,7 +447,11 @@ final class NativeLifecycleTests: XCTestCase {
             }
             guard let state=action["state"] as? String else {throw NSError(domain:"LandfallLab",code:3)}
             var result = "PASS"
-            if state == "FOREGROUND" { app.activate(); if !app.wait(for: .runningForeground, timeout: 10) { result="FAIL" } }
+            if state == "FOREGROUND" {
+                app.activate(); if !app.wait(for: .runningForeground, timeout: 10) { result="FAIL" }
+                keepNoticeUi(app,"Canonical foreground return companion")
+                keepNoticeUi(XCUIApplication(bundleIdentifier:"com.apple.springboard"),"Canonical foreground return system screen")
+            }
             else if state == "BACKGROUND" { XCUIDevice.shared.press(.home); if !observedBackground(app) { result="FAIL" } }
             else if state == "TERMINATED" { app.terminate(); if !app.wait(for: .notRunning, timeout: 10) { result="FAIL" } }
             else if state == "RELAUNCH" { if !app.wait(for: .runningForeground, timeout: 10) { result="FAIL" } }

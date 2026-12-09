@@ -130,7 +130,6 @@
   white-space: nowrap;
 }
 .chronicle-status-header {
-  top: var(--chronicle-shell-offset, 0px);
   grid-template-columns: minmax(0, 1fr) auto minmax(12rem, auto);
   color: var(--text-primary);
   background: var(--surface-overlay);
@@ -256,12 +255,15 @@
   }
 }
 @media (max-width: 900px) {
+  .chronicle-editor :global(.editor-section-nav) {
+    isolation: isolate;
+  }
   .chronicle-editor :global(.editor-section-nav) a,
   .chronicle-details :is(input, select, textarea, button, [tabindex]) {
     scroll-margin-block-start: calc(var(--chronicle-shell-offset, 0px) + 1rem);
   }
   .chronicle-status-header {
-    position: static;
+    position: relative;
     grid-template-columns: minmax(0, 1fr);
     gap: 0.65rem;
   }

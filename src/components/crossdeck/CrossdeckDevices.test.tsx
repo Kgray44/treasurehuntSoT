@@ -229,6 +229,10 @@ it("connects directly from the open Chronicle and restores the reader's focus wh
   expect(context).toHaveAttribute("data-experience-voyage", "voyage");
   expect(context).toHaveAttribute("data-experience-version", "released-edition");
   expect(within(dialog).getByRole("heading", { name: "Bring your phone aboard" })).toBeVisible();
+  expect(within(dialog).getByRole("link", { name: "Device preferences & security" })).toHaveAttribute(
+    "href",
+    "/account/devices?voyage=voyage",
+  );
   expect(await within(dialog).findByAltText("Scan with your phone to join this Chronicle")).toBeVisible();
   expect(router.push).not.toHaveBeenCalled();
   expect(

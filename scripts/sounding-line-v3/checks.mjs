@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { randomBytes } from "node:crypto";
+import { createHash, generateKeyPairSync, randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync } from "node:fs";
 import { posix, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
@@ -72,7 +72,43 @@ export function snapshotReader(tree) {
   };
 }
 
+function hydrateDiffBlobs(entries) {
+  const objectIds = new Set();
+  for (const { previousMode, previousObject, mode, object } of entries) {
+    if (previousMode.startsWith("100") || previousMode === "120000") objectIds.add(previousObject);
+    if (mode.startsWith("100") || mode === "120000") objectIds.add(object);
+  }
+  if (!objectIds.size) return;
+  const missing = git(["cat-file", "--batch-check"], {
+    input: [...objectIds].join("\n") + "\n",
+    env: { ...process.env, GIT_NO_LAZY_FETCH: "1" },
+  })
+    .split("\n")
+    .filter((line) => line.endsWith(" missing"))
+    .map((line) => line.split(" ", 1)[0]);
+  if (!missing.length) return;
+  console.log(`Hydrating ${missing.length} diff blobs from the exact candidate and base.`);
+  for (let index = 0; index < missing.length; index += 256) {
+    git(
+      [
+        "-c",
+        "fetch.negotiationAlgorithm=noop",
+        "fetch",
+        "--no-tags",
+        "--no-write-fetch-head",
+        "--recurse-submodules=no",
+        "--filter=blob:none",
+        "--stdin",
+        "origin",
+      ],
+      { input: missing.slice(index, index + 256).join("\n") + "\n" },
+    );
+  }
+}
+
 function checkDiff({ base, tree, entries, read }) {
+  // Hosted sparse checkouts would otherwise request omitted evidence blobs one at a time.
+  if (process.env.GITHUB_ACTIONS === "true") hydrateDiffBlobs(entries);
   for (const { file, status, mode } of entries) {
     if (status === "D") continue;
     if (forbidden.test(file)) throw new Error("Protected-content path in the diff.");
@@ -161,7 +197,7 @@ export function browserProfileBatches(profile, files, fullBrowser) {
   ].filter((batch) => batch.length);
 }
 
-async function runBrowserProfile(profileId, browserArgs, tree, fullBrowser, shard) {
+async function runBrowserProfile(profileId, browserArgs, tree, fullBrowser, shard, base) {
   const { browserSuiteProfiles, isolatedBrowserFixtureCredentials, sealedHoldBrowserFixtureEnvironment } = await import(
     "../sounding-line/browser-suite-profiles.mjs"
   );
@@ -196,6 +232,14 @@ async function runBrowserProfile(profileId, browserArgs, tree, fullBrowser, shar
         }
       : {}),
   };
+  if (profileId === "generic" && browserArgs.includes("tests/e2e/sextant-landfall-journeys.spec.ts")) {
+    const { privateKey } = generateKeyPairSync("ed25519");
+    Object.assign(env, {
+      LANDFALL_LAB_SYNTHETIC_PACKAGES: "1",
+      LANDFALL_PACKAGE_KEY_ID: "synthetic-device-lab-package",
+      LANDFALL_PACKAGE_SIGNING_KEY: privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
+    });
+  }
   if (profile.bootstrap)
     await command(node("scripts/sounding-line/sqlite-bootstrap.mjs", "--database-url", env.DATABASE_URL), env);
   if (profile.seed) await command(node("node_modules/tsx/dist/cli.mjs", "prisma/seed.ts"), env);
@@ -203,20 +247,49 @@ async function runBrowserProfile(profileId, browserArgs, tree, fullBrowser, shar
     const engine = preparer.runtime === "tsx" ? ["node_modules/tsx/dist/cli.mjs"] : [];
     await command(node(...engine, preparer.script, ...(preparer.arguments ?? [])), env);
   }
-  await command(
-    node(
-      "scripts/sounding-line/browser-authority.mjs",
-      ...profile.fixtureArguments.flatMap((file) => ["--fixture", file]),
-      ...(profile.fixtureProject ? ["--fixture-project", profile.fixtureProject] : []),
-      "--",
-      ...browserArgs,
-      ...(profile.browserArguments ?? []),
-      ...(shard && shard !== "1/1" ? ["--shard=" + shard] : []),
-      "--project",
-      profile.browserProject ?? "chromium",
-    ),
-    env,
+  const browserCommand = node(
+    "scripts/sounding-line/browser-authority.mjs",
+    ...profile.fixtureArguments.flatMap((file) => ["--fixture", file]),
+    ...(profile.fixtureProject ? ["--fixture-project", profile.fixtureProject] : []),
+    "--",
+    ...browserArgs,
+    ...(profile.browserArguments ?? []),
+    ...(shard && shard !== "1/1" ? ["--shard=" + shard] : []),
+    "--project",
+    profile.browserProject ?? "chromium",
   );
+  if (!browserArgs.includes("tests/e2e/sextant-private-content-journeys.spec.ts")) {
+    await command(browserCommand, env);
+    return;
+  }
+
+  if (
+    [
+      "PRIVATE_CONTENT_ROOT",
+      "PRIVATE_CONTENT_STAGING_ROOT",
+      "PRIVATE_CONTENT_PROVIDER_ROOT",
+      "PRIVATE_CONTENT_LOCAL_MASTER_KEY",
+      "SEXTANT_PRIVATE_CONTENT_TEST_ROOT",
+    ].some((name) => process.env[name])
+  )
+    throw new Error("SEXTANT_PRIVATE_CONTENT_EXISTING_CONFIGURATION_REFUSED");
+  const { createSyntheticPrivateStorage } = await import("../landfall/device-lab/private-content-storage.ts");
+  const { createBrowserDiagnosticSession } = await import("../sounding-line/browser-diagnostics.mjs");
+  const diagnostics = createBrowserDiagnosticSession(process.cwd(), {
+    baseSha: base,
+    candidateSha: tree,
+    planDigest: createHash("sha256").update(JSON.stringify({ profileId, browserArgs, shard })).digest("hex"),
+  });
+  const storage = await createSyntheticPrivateStorage(tree, env.DATABASE_URL);
+  let succeeded = false;
+  try {
+    await command(browserCommand, { ...env, ...storage.environment, ...diagnostics.beginScope() });
+    succeeded = true;
+  } finally {
+    const observed = await diagnostics.read();
+    const result = await storage.close({ succeeded, runtime: observed?.runtime });
+    if (succeeded && !result.removed) throw new Error("SEXTANT_PRIVATE_STORAGE_CLEANUP_UNPROVED");
+  }
 }
 
 export function needsDependencies(kind) {
@@ -393,7 +466,7 @@ export async function runJob(job, context) {
       for (const { profile, specs } of profiles) {
         for (const browserArgs of browserProfileBatches(profile, specs, fullBrowser)) {
           try {
-            await runBrowserProfile(profile, browserArgs, tree, fullBrowser, job.shard);
+            await runBrowserProfile(profile, browserArgs, tree, fullBrowser, job.shard, base);
           } catch (error) {
             if (!fullBrowser) throw error;
             if (!profileFailures.includes(profile)) profileFailures.push(profile);
