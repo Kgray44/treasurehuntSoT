@@ -33,5 +33,20 @@
     "Verify successful protected save after a failed upload."
   ],
   "evidenceProvenance": "Synthetic accounts and camera stream, actual rendered application, synthetic scanner. No physical qualification.",
-  "productSourceRevision": "53ce20092640b43aeafa7a5d49eabd3dcaef0583"
+  "productSourceRevision": "53ce20092640b43aeafa7a5d49eabd3dcaef0583",
+  "framingFollowup": {
+    "productSourceRevision": "13b395233d02b156e417f7e5350f46fc2968191a",
+    "reviewer": "independent Product Experience Engineering context /root/experience_review",
+    "scope": "Narrow Creator camera with a small synthetic subject",
+    "verdict": "PASS",
+    "capture": {
+      "name": "creator-camera-framing.png",
+      "sha256": "2cb048e340dd6b7cfe37c041091bfd0855336a4dbe84916856e84c687cdd4d5d"
+    },
+    "observations": [
+      "The framing guidance is readable above the live preview with both exit controls visible and an explicit active camera status.",
+      "The conditional guidance makes no identification or waypoint verification claim. The browser test uses Enter to start and cancel and confirms source release."
+    ],
+    "limitation": "The local development badge covers part of a return note outside the guidance and actions."
+  }
 }

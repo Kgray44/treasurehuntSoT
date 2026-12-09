@@ -6,6 +6,7 @@ Initial validation used protected main `62a6a8c6666160c2b59bbde22e7ce1d81fa861a8
 
 - Local results include TypeScript validation, 149 focused Vitest checks, three pairing and native-provider checks, and five Playwright journeys. The Creator clip journey exercises a failed upload, then receives HTTP 201 through task-owned Sealed Hold storage and its synthetic scanner. The Windows browser journey selects the controlled window through the local paired process. Independent review passed after two repairs.
 - Sounding Line measured a failure of the 100 ms cumulative long-task budget when navigating from the Journal to the Chronicle Library. The Player capture component now loads independently when enabled. The 28 focused Player Library and Watchglass tests and the synthetic Player camera journey passed after this change.
+- Capture quality gives conditional framing guidance when a small, textured subject stands out in the center of an evenly lit frame. It reports ambiguous occupancy as unknown. The 29 focused tests and the three synthetic Creator and Player journeys passed after this change. Independent review accepted the narrow Creator state. Real scenes and thresholds remain part of physical qualification.
 
 - Run `node --test scripts/watchglass/pairing.test.mjs` for origin and session binding, command authentication, signed replies, replay, expiry and revocation.
 - Run `npm exec -- vitest run src/watchglass src/sextant/phase3.test.ts` for capture contracts, bounds, provenance, frame quality, and shared camera permission lifecycle.
