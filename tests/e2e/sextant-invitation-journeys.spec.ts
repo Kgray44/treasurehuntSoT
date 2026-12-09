@@ -218,8 +218,13 @@ for (const viewport of [
           page.locator("main.invitation-page").getByRole("alert"),
           ".invitation-page",
         );
+        const acceptanceClock = { activatedAt: NaN };
+        await page.exposeFunction("recordSextantInvitationActivation", (timestamp: number) => {
+          acceptanceClock.activatedAt = timestamp;
+        });
         const accept = async (name: string) => {
           await page.getByLabel("Invitation PIN", { exact: true }).fill("4826");
+          acceptanceClock.activatedAt = NaN;
           const began = performance.now();
           const stages: Array<{ stage: string; elapsedMs: number; status?: number }> = [];
           const requests: Array<Record<string, unknown>> = [];
@@ -260,19 +265,41 @@ for (const viewport of [
             (r) => new URL(r.url()).pathname === "/api/invitations/accept" && r.request().method() === "POST",
           );
           try {
-            await measure(
-              "Actual invitation acceptance to waiting room",
-              () => page.getByRole("button", { name: "Accept and Join Voyage", exact: true }).click(),
-              async () => {
-                await expect(page).toHaveURL(new RegExp(`/player/playthroughs/${invitedId}$`));
-                record("DESTINATION_URL");
-                await expect(main).toHaveClass(/muster-scene/u);
-                await expect(heading(fixture.title)).toBeVisible();
-                record("HEADING_READY");
-                await settledCrew();
-                record("CREW_SETTLED");
-              },
-            );
+            const acceptButton = page.getByRole("button", { name: "Accept and Join Voyage", exact: true });
+            // Start at the browser's trusted click. Playwright may scroll or wait
+            // for the target to settle before it dispatches that input.
+            await page.evaluate(() => {
+              const recordActivation = (event: MouseEvent) => {
+                const target = event.target;
+                if (
+                  !event.isTrusted ||
+                  !(target instanceof Element) ||
+                  !target.closest(".invitation-actions button.brass-button")
+                )
+                  return;
+                document.removeEventListener("click", recordActivation, true);
+                const clock = window as unknown as {
+                  recordSextantInvitationActivation: (timestamp: number) => Promise<void>;
+                };
+                void clock.recordSextantInvitationActivation(performance.timeOrigin + event.timeStamp);
+              };
+              document.addEventListener("click", recordActivation, true);
+            });
+            await acceptButton.click();
+            await expect(page).toHaveURL(new RegExp(`/player/playthroughs/${invitedId}$`));
+            record("DESTINATION_URL");
+            await expect(main).toHaveClass(/muster-scene/u);
+            await expect(heading(fixture.title)).toBeVisible();
+            record("HEADING_READY");
+            await settledCrew();
+            const settledAt = await page.evaluate(() => performance.timeOrigin + performance.now());
+            record("CREW_SETTLED");
+            expect(Number.isFinite(acceptanceClock.activatedAt), "Trusted invitation acceptance click").toBe(true);
+            const elapsedMs = settledAt - acceptanceClock.activatedAt;
+            const task = "Actual invitation acceptance to waiting room";
+            feedback.push({ task, elapsedMs });
+            expect(elapsedMs, task).toBeGreaterThanOrEqual(0);
+            expect(elapsedMs, task).toBeLessThanOrEqual(3000);
           } finally {
             page.off("response", observe);
             page.off("requestfinished", finished);
