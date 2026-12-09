@@ -61,21 +61,29 @@ final class NativeLifecycleTests: XCTestCase {
               let login=environment["SEXTANT_PRODUCT_LOGIN"],login.hasSuffix("@example.test"),
               let password=environment["SEXTANT_PRODUCT_PASSWORD"],password.count >= 16
         else {throw XCTSkip("Owned first-party product runtime is not configured.")}
+        XCUIDevice.shared.orientation = .portrait
         let app=XCUIApplication();app.launchArguments=["--landfall-lab-origin=\(raw)"];app.launch()
         defer {XCUIDevice.shared.orientation = .portrait;app.terminate()}
         let web=app.webViews.firstMatch
         XCTAssertTrue(web.waitForExistence(timeout:30),"SEXTANT_PRODUCT_WEBVIEW_REQUIRED")
-        try tapProductElement(web.links["Continue to account sign-in"].firstMatch,web,"OPEN_SIGN_IN")
+        let openSignIn=web.links["Continue to account sign-in"].firstMatch
+        let signInHeading=web.descendants(matching:.any).matching(NSPredicate(format:"label ==[c] %@","One Voyagewright account")).firstMatch
+        try tapProductElement(openSignIn,web,"OPEN_SIGN_IN")
+        // A tap during the page transition can leave the entry link in place.
+        // Repeat only while that entry page still presents the same action.
+        if !signInHeading.waitForExistence(timeout:5),openSignIn.exists && openSignIn.isHittable {
+            openSignIn.tap()
+        }
         let system=XCUIApplication(bundleIdentifier:"com.apple.springboard")
         guard !system.alerts.firstMatch.exists else {
             keepNoticeUi(system,"Unexpected permission before optional input")
             XCTFail("SEXTANT_SIGN_IN_MUST_NOT_REQUEST_OPTIONAL_SENSING")
             throw NSError(domain:"SextantProductUi",code:3)
         }
-        // WebKit exposes the rendered uppercase labels in the native AX tree.
-        let email=web.textFields.matching(NSPredicate(format:"label ==[c] %@","Email or Player name")).firstMatch
+        // WebKit may surface the bound label or the input's HTML identifier.
+        let email=web.textFields.matching(NSPredicate(format:"label ==[c] %@ OR identifier == %@","Email or Player name","account-login")).firstMatch
         try tapProductElement(email,web,"SIGN_IN_EMAIL");email.typeText(login)
-        let secret=web.secureTextFields.matching(NSPredicate(format:"label ==[c] %@","Password")).firstMatch
+        let secret=web.secureTextFields.matching(NSPredicate(format:"label ==[c] %@ OR identifier == %@","Password","account-password")).firstMatch
         try tapProductElement(secret,web,"SIGN_IN_PASSWORD");secret.typeText(password)
         try tapProductElement(web.buttons["Sign in"].firstMatch,web,"SIGN_IN_SUBMIT")
         let account=web.buttons["Synthetic Apple navigator"].firstMatch
