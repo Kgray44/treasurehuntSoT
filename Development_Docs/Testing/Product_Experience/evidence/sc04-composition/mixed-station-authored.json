@@ -1,0 +1,97 @@
+{
+  "title": "Signal station",
+  "configuration": {
+    "version": 2,
+    "participation": "VOYAGE_PLAYER",
+    "prompt": "Bring the signal station online.",
+    "appearance": "signal",
+    "components": [
+      {
+        "id": "ffb8c89f-f082-40e3-982e-edeae47db6a1",
+        "label": "Tuner",
+        "x": 0,
+        "y": 0,
+        "width": 4,
+        "surface": "metal",
+        "kind": "dial",
+        "options": [
+          "I",
+          "II",
+          "III",
+          "IV"
+        ]
+      },
+      {
+        "id": "cae9bab5-5f22-4da4-a183-ebd28dc7e6ef",
+        "label": "Power",
+        "x": 4,
+        "y": 0,
+        "width": 4,
+        "surface": "metal",
+        "kind": "switch"
+      },
+      {
+        "id": "418daaf3-7d2c-4a38-8b20-3454d4856210",
+        "label": "Output lever",
+        "x": 8,
+        "y": 0,
+        "width": 4,
+        "surface": "metal",
+        "kind": "slider",
+        "min": 0,
+        "max": 100,
+        "step": 10
+      }
+    ],
+    "objectives": [
+      {
+        "id": "guided-objective",
+        "label": "Correct board setting",
+        "match": "all",
+        "conditions": [
+          {
+            "componentId": "ffb8c89f-f082-40e3-982e-edeae47db6a1",
+            "value": 1
+          },
+          {
+            "componentId": "cae9bab5-5f22-4da4-a183-ebd28dc7e6ef",
+            "value": true
+          },
+          {
+            "componentId": "418daaf3-7d2c-4a38-8b20-3454d4856210",
+            "value": 100
+          }
+        ]
+      }
+    ],
+    "outcomes": [
+      {
+        "id": "solved",
+        "label": "Solved"
+      }
+    ],
+    "strategies": [
+      {
+        "id": "guided-solution",
+        "label": "Recorded board setting",
+        "objectiveIds": [
+          "guided-objective"
+        ],
+        "outcomeId": "solved"
+      }
+    ],
+    "hints": [
+      "Power on, then set the output to full."
+    ]
+  },
+  "routes": [
+    {
+      "targetBlockId": "4bc81814-d134-4863-8b90-41514c99f685",
+      "connectionType": "PUZZLE:solved",
+      "label": "Solved",
+      "conditionExpression": null,
+      "orderIndex": 0,
+      "passageTitle": "The station answers"
+    }
+  ]
+}

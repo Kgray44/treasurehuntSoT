@@ -1,0 +1,106 @@
+{
+  "title": "The observatory lock",
+  "configuration": {
+    "version": 2,
+    "participation": "VOYAGE_PLAYER",
+    "prompt": "Align the observatory’s three wheels.",
+    "appearance": "brass",
+    "components": [
+      {
+        "id": "9225245b-4d11-4301-b4f6-28fe43b96a0d",
+        "label": "Left wheel",
+        "x": 0,
+        "y": 1,
+        "width": 4,
+        "surface": "metal",
+        "kind": "dial",
+        "options": [
+          "Sun",
+          "Moon",
+          "Star",
+          "Tide"
+        ]
+      },
+      {
+        "id": "e9b766db-1565-4641-83fb-8356ca3b064b",
+        "label": "Center wheel",
+        "x": 4,
+        "y": 0,
+        "width": 4,
+        "surface": "metal",
+        "kind": "dial",
+        "options": [
+          "Sun",
+          "Moon",
+          "Star",
+          "Tide"
+        ]
+      },
+      {
+        "id": "39577d11-a383-4fa2-806f-b8cab5002e23",
+        "label": "Right wheel",
+        "x": 8,
+        "y": 0,
+        "width": 4,
+        "surface": "metal",
+        "kind": "dial",
+        "options": [
+          "Sun",
+          "Moon",
+          "Star",
+          "Tide"
+        ]
+      }
+    ],
+    "objectives": [
+      {
+        "id": "guided-objective",
+        "label": "Correct board setting",
+        "match": "all",
+        "conditions": [
+          {
+            "componentId": "9225245b-4d11-4301-b4f6-28fe43b96a0d",
+            "value": 1
+          },
+          {
+            "componentId": "e9b766db-1565-4641-83fb-8356ca3b064b",
+            "value": 3
+          },
+          {
+            "componentId": "39577d11-a383-4fa2-806f-b8cab5002e23",
+            "value": 1
+          }
+        ]
+      }
+    ],
+    "outcomes": [
+      {
+        "id": "solved",
+        "label": "Solved"
+      }
+    ],
+    "strategies": [
+      {
+        "id": "guided-solution",
+        "label": "Recorded board setting",
+        "objectiveIds": [
+          "guided-objective"
+        ],
+        "outcomeId": "solved"
+      }
+    ],
+    "hints": [
+      "Moon, Tide, Moon."
+    ]
+  },
+  "routes": [
+    {
+      "targetBlockId": "2a103071-f81d-4db5-bbd4-fdba60f25e4c",
+      "connectionType": "PUZZLE:solved",
+      "label": "Solved",
+      "conditionExpression": null,
+      "orderIndex": 0,
+      "passageTitle": "The observatory opens"
+    }
+  ]
+}

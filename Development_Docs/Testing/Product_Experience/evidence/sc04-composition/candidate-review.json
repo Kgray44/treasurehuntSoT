@@ -1,0 +1,156 @@
+{
+  "version": 1,
+  "contractId": "chronicle.sc04.sequence-puzzle",
+  "baseSha": "e3bdcf738fba292cb7fb159ff500c02736fb41ea",
+  "candidateSha": "56df426738408005ff78253ea56746df2fa95af1",
+  "applicationBuildSource": "56df426738408005ff78253ea56746df2fa95af1",
+  "productExperienceSourceDigest": "85229e829b10872b9c65028a5ea3c129c1b291c80581269ad82e30604b9900eb",
+  "scope": "Actual SC-04 product journeys on isolated production build",
+  "ownerAcceptance": "NOT_CLAIMED",
+  "independentReview": {
+    "builderContext": "root",
+    "reviewerContext": "experience_review",
+    "independence": "SEPARATE_CONTEXT",
+    "sourceInspectionOrder": "EXPERIENCE_BEFORE_SOURCE",
+    "result": "No material layout blocker in final targeted recaptures",
+    "repaired": [
+      "Density and borders",
+      "Phone Studio first-view mechanisms",
+      "Journal dock overlap and hint contrast",
+      "Matching placement drag",
+      "Playtest discoverability",
+      "Named bypass evidence",
+      "Duplicate starter visibility",
+      "Mobile Finish Voyage action"
+    ],
+    "limitation": "Individual Chromium browser contexts and AI review. Physical devices, assistive technology, human novice usability and owner acceptance remain unverified.",
+    "remainingObservation": "The Journal can show Active Voyage while its final page reads Chronicle complete until the Player finishes. The primary action is visible and completion is asserted."
+  },
+  "chromiumBrowserJourneys": {
+    "legacy": 2,
+    "composed": 4,
+    "status": "PASS"
+  },
+  "assets": [
+    {
+      "file": "01-empty-workshop.png",
+      "bytes": 513297,
+      "sha256": "9d4e88a718189aaf80a4481834657de91b60aa232d57934f80541e930b4bbb2e"
+    },
+    {
+      "file": "02-wheel-inspector.png",
+      "bytes": 513042,
+      "sha256": "e859d697b3def3a62ae90fdebae20797af968b23838774b0671d1078c4a7feb3"
+    },
+    {
+      "file": "03-embedded-phone-retry.png",
+      "bytes": 339040,
+      "sha256": "04b4b07f4a25320f2d71ba90377e5a54d1a22c51904ad9081be66b3a499657a4"
+    },
+    {
+      "file": "04-library-copy.png",
+      "bytes": 275678,
+      "sha256": "c82952c89237861f1d889ba21af0379469d0db45b6ac82b2670afd4d246e5a03"
+    },
+    {
+      "file": "05-challenge-flow.png",
+      "bytes": 264522,
+      "sha256": "af08ae7d3482f4fb7c2a2a3f4d3cf4a5eaaf6000b2cf71756f7c6c9ad2cda8a3"
+    },
+    {
+      "file": "06-engineering.png",
+      "bytes": 279628,
+      "sha256": "ab000f01c5491246c0b87e44c8e2cd57e5b71dda66dce1adbdab810a4d8d8158"
+    },
+    {
+      "file": "07-mobile-authoring.png",
+      "bytes": 887816,
+      "sha256": "199225ca9772260437e51f905762fc2a978653a55d92cf944d60ecc43c3fd632"
+    },
+    {
+      "file": "08-mobile-player.png",
+      "bytes": 1227723,
+      "sha256": "9492ec7bfdf0fc7ca66475ef92f4e534920bc840286d837f8a57bc8703ac966d"
+    },
+    {
+      "file": "09-mobile-player-resolved.png",
+      "bytes": 902510,
+      "sha256": "8d8784d03c8ab6f4a8f4a32f67b505870c45b59b64fe3c56f2c60df7a9cff975"
+    },
+    {
+      "file": "10-matching-board.png",
+      "bytes": 406012,
+      "sha256": "ff8203c70d9e3a2b183595b88d35a515dc961e3510023fc53806b8de60dc21ad"
+    },
+    {
+      "file": "11-matching-phone.png",
+      "bytes": 868611,
+      "sha256": "304c0d0ecff42808d4d63e5dc7785f0988386d205e7183d3ea8109471338e378"
+    },
+    {
+      "file": "12-branching-flow.png",
+      "bytes": 290517,
+      "sha256": "4d1db63a303e2921acd390c9583c2b47261eb841d2407b50c3a6a89d496f66c8"
+    },
+    {
+      "file": "13-published-alternate.png",
+      "bytes": 540062,
+      "sha256": "0de931a89593907b997051da9e0d73c6365a8a16b9b84fe0d8a26d6531b56a93"
+    },
+    {
+      "file": "baseline-player-phone.png",
+      "bytes": 694232,
+      "sha256": "97327baa1745a01e27ae5e58543a4fb960701ad98cc923aee437142346b660dd"
+    },
+    {
+      "file": "baseline-workshop.png",
+      "bytes": 306399,
+      "sha256": "e32b4603dd960dae5f86dcfc958e3ee2166f30ef93c0512ac8d7356c9757bfde"
+    },
+    {
+      "file": "combination-lock-authored.json",
+      "bytes": 2291,
+      "sha256": "d1e7245659ec4d0456f2339236e10b3ebbccf0661c8e9c228d72ff89d95c9905"
+    },
+    {
+      "file": "creator-normal-motion.webm",
+      "bytes": 2392224,
+      "sha256": "3a39fc33b04266c368683482f4b369ffe972dae931fcc1ba1ca2b3292e9bc949"
+    },
+    {
+      "file": "matching-board-authored.json",
+      "bytes": 1305,
+      "sha256": "e0cb518b88a0a38cabbb5bf11d16494b5b9824cb1ab31df65ccc005f90c6f8df"
+    },
+    {
+      "file": "matching-touch-normal-motion.webm",
+      "bytes": 228462,
+      "sha256": "a03da745cac83af6118ef5f2b4c4dcbf7a0d13003b51c4d00e0480fc5eb2b075"
+    },
+    {
+      "file": "mixed-station-authored.json",
+      "bytes": 2143,
+      "sha256": "c5d9fb7f408deba5dca5e4ed158d5789dc5a1357cbce98305c1dfb8aaeb272f6"
+    },
+    {
+      "file": "player-touch-reduced-motion.webm",
+      "bytes": 304900,
+      "sha256": "2b33a2bab9c13b66047fffd9513bd8ea611fa89975962027a2115050d47ecc67"
+    },
+    {
+      "file": "porcelain-starter-copy-authored.json",
+      "bytes": 2059,
+      "sha256": "5f3d328f106b92401ea6c9e3278f45f162b24071760439377d97eba57cec2937"
+    },
+    {
+      "file": "README.md",
+      "bytes": 5796,
+      "sha256": "ca25e885959f17d6139ad7fac24d3ee4f7440249897a4c4630481d166b951b06"
+    },
+    {
+      "file": "relay-cabinet-authored.json",
+      "bytes": 2935,
+      "sha256": "c7125fe24f84fdcdf92ffb97bd8a049d7128cd6b2de8195be0a0ec91f28d6c9f"
+    }
+  ]
+}
