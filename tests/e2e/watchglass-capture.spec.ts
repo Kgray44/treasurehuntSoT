@@ -21,8 +21,8 @@ async function enterStudio(page: Page) {
   await expect(page.getByRole("heading", { name: "Record visual evidence" })).toBeVisible({ timeout: 60000 });
 }
 
-async function installSyntheticCamera(page: Page, deny = false) {
-  await page.addInitScript((denied) => {
+async function installSyntheticCamera(page: Page, view: "ordinary" | "denied" | "small-subject" = "ordinary") {
+  await page.addInitScript((fixtureView) => {
     let requested = 0;
     let source: MediaStream | undefined;
     Object.defineProperty(window, "watchglassCameraProbe", {
@@ -35,13 +35,23 @@ async function installSyntheticCamera(page: Page, deny = false) {
       configurable: true,
       async value() {
         requested++;
-        if (denied) throw new DOMException("Fixture permission denied", "NotAllowedError");
+        if (fixtureView === "denied") throw new DOMException("Fixture permission denied", "NotAllowedError");
         const canvas = document.createElement("canvas");
         canvas.width = 480;
         canvas.height = 270;
         const context = canvas.getContext("2d")!;
         let position = 0;
         const paint = () => {
+          if (fixtureView === "small-subject") {
+            context.fillStyle = "#696969";
+            context.fillRect(0, 0, canvas.width, canvas.height);
+            const left = 208 + (position++ % 5);
+            context.fillStyle = "#a5a5a5";
+            context.fillRect(left, 113, 32, 44);
+            context.fillStyle = "#cdcdcd";
+            context.fillRect(left + 32, 113, 32, 44);
+            return;
+          }
           for (let x = 0; x < canvas.width; x += 12) {
             context.fillStyle = x % 24 ? "#567a9c" : "#c8a76b";
             context.fillRect(x, 0, 12, canvas.height);
@@ -59,7 +69,7 @@ async function installSyntheticCamera(page: Page, deny = false) {
         return source;
       },
     });
-  }, deny);
+  }, view);
 }
 
 test.describe("Watchglass Open the Glass", () => {
@@ -107,8 +117,20 @@ test.describe("Watchglass Open the Glass", () => {
     expect(await db.taleSessionEvent.count()).toBe(eventsBefore);
   });
 
+  test("small-subject guidance remains visible with a keyboard exit", async ({ page }, info) => {
+    await page.setViewportSize({ width: 393, height: 852 });
+    await installSyntheticCamera(page, "small-subject");
+    await enterStudio(page);
+    await page.getByRole("button", { name: "Preview camera" }).press("Enter");
+    await page.getByRole("button", { name: "Start capture" }).press("Enter");
+    await expect(page.getByText("If the subject looks small, move closer or adjust the framing.")).toBeVisible();
+    await page.screenshot({ path: info.outputPath("creator-camera-framing.png") });
+    await page.getByRole("button", { name: "Cancel capture" }).press("Enter");
+    await expect(page.getByText("Capture cancelled. The source was released.")).toBeVisible();
+  });
+
   test("permission denied leaves a keyboard-operable retry and the Library intact", async ({ page }, info) => {
-    await installSyntheticCamera(page, true);
+    await installSyntheticCamera(page, "denied");
     await enterStudio(page);
     await page.getByRole("button", { name: "Preview camera" }).click();
     await expect(page.getByText("Camera permission was denied.", { exact: false })).toBeVisible();

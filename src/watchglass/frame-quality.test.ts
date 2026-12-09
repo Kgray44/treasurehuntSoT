@@ -49,4 +49,22 @@ describe("Watchglass frame quality", () => {
     expect(second.guidance).toBe("hold-steady");
     expect(first.guidance).toBe("clear");
   });
+
+  it("guides framing for a small isolated subject and abstains on ambiguous scenes", () => {
+    const subject = (halfWidth: number, secondSubject = false) =>
+      rgba((x, y) =>
+        (Math.abs(x - 16) < halfWidth && Math.abs(y - 16) < halfWidth) ||
+        (secondSubject && x >= 4 && x < 9 && y >= 4 && y < 9)
+          ? (x + y) % 2
+            ? 165
+            : 205
+          : 105,
+      );
+    expect(assessFrameQuality(subject(3), width, height)).toMatchObject({
+      targetOccupancy: "small",
+      guidance: "adjust-framing",
+    });
+    expect(assessFrameQuality(subject(9), width, height).targetOccupancy).toBe("adequate");
+    expect(assessFrameQuality(subject(3, true), width, height).targetOccupancy).toBe("unknown");
+  });
 });

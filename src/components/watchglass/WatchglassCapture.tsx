@@ -6,6 +6,7 @@ import { connectWindowsCompanion, type WindowChoice } from "@/watchglass/windows
 import { decodeWindowFrame, WatchglassObservation } from "@/watchglass/capture-observation";
 import { recordCapture, trimClip, type LocalClip } from "@/watchglass/capture-recording";
 import { recordingContextSchema, type CaptureReceiptInput } from "@/watchglass/capture-contracts";
+import type { FrameGuidance } from "@/watchglass/frame-quality";
 import styles from "./WatchglassCapture.module.css";
 
 type Mode = "camera" | "window";
@@ -23,12 +24,13 @@ type Resource = {
   recording?: ReturnType<typeof recordCapture>;
 };
 
-const guidance: Record<string, string> = {
+const guidance: Record<FrameGuidance | "frozen", string> = {
   clear: "The frame is clear.",
   "too-dark": "Add light or point toward a brighter area.",
   "too-bright": "Move away from direct light.",
   "reduce-glare": "Change your angle to reduce glare.",
   "check-obstruction": "Check that the camera or window has an unobstructed view.",
+  "adjust-framing": "If the subject looks small, move closer or adjust the framing.",
   focus: "Hold still and give the image time to focus.",
   "hold-steady": "Hold the view steady for a moment.",
   frozen: "The image has stopped changing. Move the camera or check the selected window.",
