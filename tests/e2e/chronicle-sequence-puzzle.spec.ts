@@ -189,6 +189,8 @@ test("Puzzle Workshop preserves custom controls, story wiring and a private hint
       url.searchParams.has("chapter"),
   );
   await expect(page.getByLabel("Interaction chapter").locator("option:checked")).toHaveText("Chapter 2");
+  await page.getByText("Earlier puzzle format", { exact: true }).click();
+  await page.getByRole("radio", { name: "Legacy sequence" }).check();
   await page.getByLabel("Puzzle title").fill("Open the tide gate");
   await page.getByRole("button", { name: "Create puzzle" }).click();
   await page.getByLabel("Player objective").fill("Set the two tide controls using the keeper’s log.");

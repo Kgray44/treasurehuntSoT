@@ -3,7 +3,7 @@ import { spatialMomentSchema } from "@/parallax/contracts";
 import { validateSpatialAuthoring, spatialStudioHref } from "@/parallax/studio-validation";
 import type { z } from "zod";
 import type { JsonObject } from "@/chronicle/types";
-import { hasSequencePuzzleRoutes } from "@/chronicle/sequence-puzzle";
+import { hasPuzzleRoutes, puzzleDefinitionSchema } from "@/chronicle/sequence-puzzle";
 import { canonicalJson, canonicalizeValue } from "@/drydock/canonical";
 import type {
   CanonicalDrydockBlock,
@@ -40,17 +40,17 @@ const issueFromZod = (
 function connectionIssues(block: CanonicalDrydockBlock): DrydockIssue[] {
   const contract = getDrydockBlockContract(block.blockType)!;
   const issues: DrydockIssue[] = [];
-  const recognized = block.connections.filter((connection) =>
-    contract.connectionPolicy.allowedTypes.includes(connection.connectionType as never),
-  );
-  if (
-    recognized.length < contract.connectionPolicy.minimum ||
-    recognized.length > contract.connectionPolicy.maximum ||
-    (block.blockType === "sequencePuzzle" && !hasSequencePuzzleRoutes(recognized)) ||
-    block.connections.some(
-      (connection) => !contract.connectionPolicy.allowedTypes.includes(connection.connectionType as never),
-    )
-  )
+  const puzzle = block.blockType === "sequencePuzzle" ? puzzleDefinitionSchema.safeParse(block.configuration) : null;
+  const valid = puzzle
+    ? puzzle.success &&
+      hasPuzzleRoutes(puzzle.data, block.connections) &&
+      (puzzle.data.version === 1 || block.connections.every((edge) => edge.targetBlockId !== block.id))
+    : block.connections.length >= contract.connectionPolicy.minimum &&
+      block.connections.length <= contract.connectionPolicy.maximum &&
+      block.connections.every((connection) =>
+        contract.connectionPolicy.allowedTypes.includes(connection.connectionType as never),
+      );
+  if (!valid)
     issues.push(
       createDrydockIssue({
         code: "DRYDOCK_CONNECTION_POLICY_INVALID",
@@ -60,7 +60,9 @@ function connectionIssues(block: CanonicalDrydockBlock): DrydockIssue[] {
         location: { blockId: block.id, blockType: block.blockType, fieldPath: "connections" },
         message:
           block.blockType === "sequencePuzzle"
-            ? "Connect the solved, alternate and fallback outcomes to three different Passages."
+            ? puzzle?.success && puzzle.data.version === 2
+              ? "Connect each named outcome to exactly one Passage."
+              : "Connect the solved, alternate and fallback outcomes to three different Passages."
             : "Passage connections do not match the versioned connection policy.",
         remediation: "Use only the allowed canonical BlockConnection types and count.",
       }),

@@ -11,6 +11,8 @@ import {
   sequencePuzzleSchema,
   sequencePuzzleView,
 } from "@/chronicle/sequence-puzzle";
+import { compositionDraftSchema } from "@/chronicle/puzzle-composition";
+import { CompositionPlaytest } from "@/components/studio/CompositionPlaytest";
 import { SequencePuzzle } from "@/components/player/journal/SequencePuzzle";
 import { readStayStoryMotion, resolveStoryMotion } from "@/animation/presentation/story-motion";
 
@@ -37,6 +39,14 @@ export function PublishedBlockView({ block, assets }: { block: PlayerBlock; asse
   const asset = (id: unknown) => assets.find((item) => item.id === id)?.url;
   const config = block.configuration;
   if (block.blockType === "sequencePuzzle") {
+    const composition = compositionDraftSchema.safeParse(config);
+    if (composition.success)
+      return (
+        <article className={`runtime-block ${motionClass(block.presentation)}`}>
+          <h3>{block.title}</h3>
+          <CompositionPlaytest key={block.id} definition={composition.data} />
+        </article>
+      );
     const puzzle = sequencePuzzleSchema.safeParse(config);
     if (!puzzle.success) return <p role="status">Complete the puzzle setup to try it here.</p>;
     return (

@@ -1,23 +1,22 @@
 import { z } from "zod";
 import type { PublishedBlock } from "@/chronicle/types";
+import { puzzleMomentsSchema } from "@/chronicle/puzzle-moments";
+import {
+  compositionConnectionType,
+  compositionIntentSchema,
+  compositionView,
+  hasCompositionRoutes,
+  puzzleCompositionSchema,
+  resolveComposition,
+} from "@/chronicle/puzzle-composition";
+export { puzzleMomentsSchema, puzzleMomentRoles } from "@/chronicle/puzzle-moments";
+import { puzzleMomentRoles } from "@/chronicle/puzzle-moments";
 
 export const sequencePuzzleOutcomeTypes = ["SUCCESS", "CHOICE", "FAILURE"] as const;
 const tileId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/u);
 const tile = z.object({ id: tileId, label: z.string().trim().min(1).max(60) }).strict();
 const sequence = z.array(tileId).min(2).max(8);
 const outcome = z.enum(["SUCCESS", "CHOICE"]);
-
-export const puzzleMomentRoles = ["INTRODUCE", "DISCOVER", "HINT", "RESOLVE", "REWARD", "OUTCOME"] as const;
-export const puzzleMomentsSchema = z
-  .array(
-    z
-      .object({
-        role: z.enum(puzzleMomentRoles),
-        passageId: z.string().min(1).max(128),
-      })
-      .strict(),
-  )
-  .max(24);
 
 function settingsMechanism(label: z.ZodString) {
   return z
@@ -164,6 +163,9 @@ export const sequencePuzzleSchema = z
     }
   });
 
+export const puzzleDefinitionSchema = z.discriminatedUnion("version", [sequencePuzzleSchema, puzzleCompositionSchema]);
+export type PuzzleDefinition = z.infer<typeof puzzleDefinitionSchema>;
+
 export type SequencePuzzleDefinition = z.infer<typeof sequencePuzzleSchema>;
 export type PuzzleMomentRole = (typeof puzzleMomentRoles)[number];
 export type SequencePuzzleOutcome = (typeof sequencePuzzleOutcomeTypes)[number];
@@ -173,6 +175,7 @@ export const sequencePuzzleIntentSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("fallback") }).strict(),
 ]);
 export type SequencePuzzleIntent = z.infer<typeof sequencePuzzleIntentSchema>;
+export const puzzleIntentSchema = z.union([sequencePuzzleIntentSchema, compositionIntentSchema]);
 
 export function resolveSequencePuzzle(
   definition: SequencePuzzleDefinition,
@@ -228,12 +231,33 @@ export function hasSequencePuzzleRoutes(edges: readonly { connectionType: string
   );
 }
 
+export function hasPuzzleRoutes(definition: PuzzleDefinition, edges: Parameters<typeof hasCompositionRoutes>[1]) {
+  return definition.version === 2 ? hasCompositionRoutes(definition, edges) : hasSequencePuzzleRoutes(edges);
+}
+
+export function puzzleView(definition: PuzzleDefinition, releasedHintCount?: number) {
+  return definition.version === 2
+    ? compositionView(definition, releasedHintCount)
+    : sequencePuzzleView(definition, releasedHintCount);
+}
+
 /** Undefined means the puzzle can't run. Null means a playable puzzle rejected the submitted order. */
-export function sequencePuzzleTarget(block: PublishedBlock, intent: unknown): string | null | undefined {
-  if (block.blockType !== "sequencePuzzle" || !hasSequencePuzzleRoutes(block.connections)) return undefined;
-  const parsed = sequencePuzzleSchema.safeParse(block.configuration);
-  if (!parsed.success) return undefined;
-  const outcome = resolveSequencePuzzle(parsed.data, intent);
+export function sequencePuzzleTarget(
+  block: PublishedBlock,
+  intent: unknown,
+  visited?: ReadonlySet<string>,
+): string | null | undefined {
+  if (block.blockType !== "sequencePuzzle") return undefined;
+  const parsed = puzzleDefinitionSchema.safeParse(block.configuration);
+  if (!parsed.success || !hasPuzzleRoutes(parsed.data, block.connections)) return undefined;
+  const definition = parsed.data;
+  if (definition.version === 2) {
+    if (block.connections.some(({ targetBlockId }) => targetBlockId === block.id)) return undefined;
+    const outcome = resolveComposition(definition, intent, visited);
+    if (!outcome) return null;
+    return block.connections.find((edge) => edge.connectionType === compositionConnectionType(outcome))?.targetBlockId;
+  }
+  const outcome = resolveSequencePuzzle(definition, intent);
   if (!outcome) return null;
   return block.connections.find((edge) => edge.connectionType === outcome)?.targetBlockId;
 }

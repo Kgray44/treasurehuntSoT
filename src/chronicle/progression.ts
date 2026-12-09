@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { canonicalAccountForLegacyActor } from "@/wayfarer/accounts";
 import { publishTaleSessionEvent } from "@/lib/events";
 import { providerForBlock } from "@/chronicle/block-registry";
-import { sequencePuzzleIntentSchema, sequencePuzzleSchema, sequencePuzzleTarget } from "@/chronicle/sequence-puzzle";
+import { puzzleIntentSchema, puzzleDefinitionSchema, sequencePuzzleTarget } from "@/chronicle/sequence-puzzle";
 import { snapshotFromStudio, parsePublishedSnapshot } from "@/chronicle/publishing";
 import { enabledSnapshotBlocks, planCanonicalCompletion } from "@/chronicle/runtime-semantics";
 import { getStudioTale } from "@/chronicle/studio-service";
@@ -1088,7 +1088,7 @@ export async function interactWithTaleSession(
   if (input.action === "puzzleHint") {
     if (block.blockType !== "sequencePuzzle" || input.puzzleBlockId !== block.id)
       throw new Error("This Passage does not accept a puzzle hint request.");
-    const parsed = sequencePuzzleSchema.safeParse(block.configuration);
+    const parsed = puzzleDefinitionSchema.safeParse(block.configuration);
     const index = input.hintIndex;
     if (
       !parsed.success ||
@@ -1141,9 +1141,31 @@ export async function interactWithTaleSession(
   if (block.blockType === "sequencePuzzle") {
     if (input.action !== "puzzle" || input.puzzleBlockId !== block.id)
       throw new Error("This Passage requires its own puzzle response.");
-    if (!sequencePuzzleIntentSchema.safeParse(input.puzzleIntent).success)
+    if (!puzzleIntentSchema.safeParse(input.puzzleIntent).success)
       throw new Error("The puzzle response is incomplete.");
-    const target = sequencePuzzleTarget(block, input.puzzleIntent);
+    const definition = puzzleDefinitionSchema.safeParse(block.configuration);
+    if (!definition.success) throw new Error("This puzzle is unavailable. Contact your Captain.");
+    const evidenceIds =
+      definition.data.version === 2
+        ? [...new Set(definition.data.strategies.flatMap(({ evidencePassageIds }) => evidencePassageIds ?? []))]
+        : [];
+    const visits = evidenceIds.length
+      ? await db.taleSessionEvent.findMany({
+          where: {
+            sessionId,
+            eventType: "blockEntered",
+            blockId: { in: evidenceIds },
+            sequence: { lte: session.currentSequence },
+          },
+          select: { blockId: true },
+          distinct: ["blockId"],
+        })
+      : [];
+    const target = sequencePuzzleTarget(
+      block,
+      input.puzzleIntent,
+      new Set(visits.flatMap(({ blockId }) => (blockId ? [blockId] : []))),
+    );
     if (target === undefined) throw new Error("This puzzle is unavailable. Contact your Captain.");
     if (!target)
       return { accepted: false, state: await getTaleSessionState(sessionId, token, false, authorizedPlayer) };
@@ -1190,7 +1212,13 @@ export async function interactWithTaleSession(
     const current = await tx.taleSession.findUniqueOrThrow({ where: { id: sessionId }, include: { version: true } });
     if (current.status !== "ACTIVE" || current.captainAuthorityState === "VACANT")
       throw new Error("This shared Voyage is in Succession Hold while Captaincy is vacant.");
-    if (current.currentBlockId !== block.id) throw new Error("The story has already advanced.");
+    if (
+      current.currentBlockId !== block.id ||
+      (block.blockType === "sequencePuzzle" &&
+        block.configuration.version === 2 &&
+        current.currentSequence !== session.currentSequence)
+    )
+      throw new Error("The story has already advanced.");
     if (block.blockType === "locationObservation") {
       const arrivals = await tx.taleSessionEvent.findMany({
         where: { sessionId, blockId: block.id, eventType: "landfallWaypointConfirmed" },

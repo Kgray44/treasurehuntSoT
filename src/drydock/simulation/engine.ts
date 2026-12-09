@@ -231,7 +231,7 @@ function executeCompletion(runtime: MutableSimulation, scenario: DrydockScenario
   let selectedTargetId = input.kind === "CHOICE" ? input.targetBlockId : undefined;
   if (input.kind === "PUZZLE") {
     const block = blockAtCursor(runtime);
-    const target = block ? sequencePuzzleTarget(block, input.intent) : undefined;
+    const target = block ? sequencePuzzleTarget(block, input.intent, runtime.coveredBlocks) : undefined;
     if (target === undefined) {
       runtime.status = "FAILED";
       appendTrace(runtime, scenario, input.kind, ["error:puzzle-unavailable"], []);
