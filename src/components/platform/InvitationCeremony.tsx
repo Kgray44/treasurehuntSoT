@@ -770,7 +770,7 @@ export function InvitationCeremony({ onRouteHandoff, onRouteRecovery }: Invitati
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
             >
-              {stage === "accepted" ? "Invitation accepted. The seal is open." : announcement}
+              {stage === "accepted" ? "Invitation accepted. The seal is open." : !visibleError && announcement}
             </motion.p>
           </AnimatePresence>
           <div className="invitation-actions">

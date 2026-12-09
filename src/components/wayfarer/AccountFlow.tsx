@@ -525,8 +525,16 @@ export function AccountFlow({ mode, query, initialCsrf = "", maskedEmail }: Prop
           {(mode === "reset" || mode === "email-change") && (
             <input name="token" type="hidden" value={queryToken} disabled={!clientReady} />
           )}
-          {mode === "merge" && <p>Confirming preserves your guest voyage history in this account.</p>}
-          <button className="brass-button" disabled={!clientReady || busy || emailChangeConfirmed}>
+          {mode === "merge" && (
+            <p id="account-merge-consequence" className="account-merge-consequence">
+              Confirming preserves your guest voyage history in this account.
+            </p>
+          )}
+          <button
+            className="brass-button"
+            aria-describedby={mode === "merge" ? "account-merge-consequence" : undefined}
+            disabled={!clientReady || busy || emailChangeConfirmed}
+          >
             {busy ? "Working…" : primaryActionLabel(mode)}
           </button>
         </form>

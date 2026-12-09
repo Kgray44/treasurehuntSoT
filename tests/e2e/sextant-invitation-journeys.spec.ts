@@ -86,6 +86,17 @@ for (const viewport of [
         };
         const capture = async (name: string, target: Locator, scope: string) => {
           if (scope === ".muster-scene") await settledCrew();
+          if (scope === ".invitation-page") {
+            const sheet = main.locator(".invitation-sheet");
+            const ink = "rgb(43, 42, 34)";
+            await expect(sheet.getByRole("heading", { level: 1 })).toHaveCSS("color", ink);
+            await expect(sheet.locator("label").first()).toHaveCSS("color", ink);
+            await expect(sheet.locator("dt").first()).toHaveCSS("color", "rgb(95, 66, 20)");
+            await expect(main.locator(".invitation-cinematic-boundary")).toHaveCSS("opacity", "0");
+            if (await sheet.getByRole("alert").count()) {
+              await expect(sheet.locator(".invitation-live-state")).toHaveText("");
+            }
+          }
           expect((await new AxeBuilder({ page }).include(scope).analyze()).violations).toEqual([]);
           await target.scrollIntoViewIfNeeded();
           await expect(target).toBeInViewport({ ratio: 1 });
@@ -454,6 +465,11 @@ for (const viewport of [
         await openRecovery(fixture.mergeName);
         await page.getByRole("link", { name: "Use an existing account", exact: true }).click();
         await expect(heading("Use an existing account")).toBeVisible();
+        const mergeConsequence = "Confirming preserves your guest voyage history in this account.";
+        await expect(page.getByText(mergeConsequence, { exact: true })).toHaveCSS("color", "rgb(58, 60, 51)");
+        await expect(page.getByRole("button", { name: "Use this account", exact: true })).toHaveAccessibleDescription(
+          mergeConsequence,
+        );
         await capture("invitation-merge-form", heading("Use an existing account"), ".account-flow-page");
         await page.getByLabel("Email or Player name", { exact: true }).fill(fixture.crewEmail!);
         await page.getByLabel("Password", { exact: true }).fill("Synthetic-Sextant-Crew-2026!");
