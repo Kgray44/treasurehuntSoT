@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { spatialMomentSchema } from "@/parallax/contracts";
 import type { JsonObject, PublishedBlock } from "@/chronicle/types";
-import { hasSequencePuzzleRoutes, sequencePuzzleSchema, sequencePuzzleView } from "@/chronicle/sequence-puzzle";
+import { hasPuzzleRoutes, puzzleDefinitionSchema, puzzleView } from "@/chronicle/sequence-puzzle";
 
 export const journalContentKinds = [
   "story",
@@ -170,10 +170,10 @@ export function projectPlayerBlock(
 ) {
   const kind = journalKindForBlock(block.blockType);
   if (!kind) return null;
-  const puzzle = block.blockType === "sequencePuzzle" ? sequencePuzzleSchema.safeParse(block.configuration) : null;
+  const puzzle = block.blockType === "sequencePuzzle" ? puzzleDefinitionSchema.safeParse(block.configuration) : null;
   const configuration: JsonObject = puzzle
-    ? puzzle.success && hasSequencePuzzleRoutes(block.connections)
-      ? sequencePuzzleView(puzzle.data, options.releasedHintCount)
+    ? puzzle.success && hasPuzzleRoutes(puzzle.data, block.connections)
+      ? puzzleView(puzzle.data, options.releasedHintCount)
       : {}
     : sanitizePlayerObject(block.configuration);
   if (block.blockType === "locationObservation" && !options.locationContextReached) delete configuration.prompt;

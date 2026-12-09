@@ -11,7 +11,7 @@
       "experience": {
         "persona": "A Chronicle Creator composing a custom 2D challenge and checking it from the Player perspective.",
         "objective": "Compose a puzzle in an owned Chronicle, set its mechanism, clues and outcome destinations, and try the same accessible 2D controls a Player receives.",
-        "visibleOutcome": "A Creator can save and reopen the same puzzle in Workshop, recover from a wrong attempt, and see solved, alternate and fallback paths in Preview Voyage.",
+        "visibleOutcome": "A Creator composes a playable board from mechanism primitives, records a solution by operating the board, rehearses named outcomes, and reopens the saved puzzle. The Player gets the same controls and can recover from a wrong attempt within the current Passage.",
         "integrationOwner": "Chronicle Creator SC-04",
         "systems": ["one-voyage"],
         "sourcePaths": [
@@ -21,7 +21,16 @@
           "src/components/studio/StudioNoEditableDraftState.tsx",
           "src/components/studio/PuzzleWorkshop.tsx",
           "src/components/studio/PuzzleWorkshop.module.css",
+          "src/components/studio/CompositionEditor.tsx",
+          "src/components/studio/CompositionPlaytest.tsx",
+          "src/components/studio/PuzzleFlow.tsx",
+          "src/components/studio/puzzle-workshop-model.ts",
+          "src/components/studio/StudioStatusHeader.tsx",
+          "src/components/studio/ChronicleAuthoring.module.css",
           "src/components/studio/inspector/SequencePuzzleEditor.tsx",
+          "src/components/studio/inspector/ContractAwareInspector.tsx",
+          "src/components/player/journal/ComposedPuzzle.tsx",
+          "src/components/player/journal/ComposedPuzzle.module.css",
           "src/components/player/journal/SequencePuzzle.tsx",
           "src/components/player/journal/SequencePuzzle.module.css",
           "src/components/player/journal/ChronicleJournalSession.tsx",
@@ -29,10 +38,16 @@
         ],
         "projectionPaths": [
           "src/chronicle/sequence-puzzle.ts",
+          "src/chronicle/puzzle-composition.ts",
+          "src/chronicle/puzzle-moments.ts",
           "src/chronicle/journal-contract.ts",
           "src/chronicle/progression.ts",
           "src/chronicle/studio-service.ts",
-          "src/drydock/graph.ts"
+          "src/drydock/graph.ts",
+          "src/drydock/contracts/parser.ts",
+          "src/drydock/simulation/engine.ts",
+          "src/drydock/simulation/schema.ts",
+          "src/studio/reusable-library-service.ts"
         ],
         "entryPoint": "/studio/library",
         "states": [
@@ -44,14 +59,16 @@
           "LIBRARY_RETURNED",
           "WORKSHOP_EMPTY",
           "WORKSHOP_REOPENED",
-          "WORKSHOP_ENGINEERING"
+          "WORKSHOP_ENGINEERING",
+          "WORKSHOP_BOARD_CONTROL",
+          "WORKSHOP_REHEARSED"
         ],
         "devices": ["DESKTOP", "MOBILE"],
         "roles": ["CREATOR"],
-        "accessibility": "Native controls expose tile names, placed order and completion feedback. Every action is available to keyboard and touch. Removing a tile permits retry without resetting the Voyage.",
+        "accessibility": "Mechanisms expose names and state. Pointer-operated wheels and pieces also have keyboard and touch controls, and board placement has numeric and keyboard alternatives. Retry and released hints are available in the same Passage. Reduced motion retains the same mechanism states and solution rules.",
         "fallback": "A deliberately chosen fallback advances to its own authored Passage. Camera and motion effects are optional to participation.",
         "navigation": "Open the Chronicle editor from Creator Library, add a puzzle from the Passage library, preview it in context, and return through the Studio link.",
-        "designTarget": "Keep the puzzle list and chapter context beside the active composition on desktop and above it at phone width. Group mechanism, hints, outcome destinations and story moments around the active puzzle. Give Players named controls, retry feedback, and optional hints and fallback within the current objective.",
+        "designTarget": "Make the instrument board the dominant workspace. Use quieter tools, material finishes, purposeful motion and a compact Studio toolbar. Collapse the palette and inspector on phones. Keep named mechanisms, progression and retry feedback readable with normal or reduced motion.",
         "references": [
           {
             "family": "Gateway / public entry",
@@ -64,12 +81,15 @@
         ],
         "homeportScreenIds": ["screen-page-studio-library", "screen-page-studio-tales-new"],
         "homeportJourneyIds": ["B"],
-        "browserTests": ["tests/e2e/chronicle-sequence-puzzle.spec.ts"],
+        "browserTests": [
+          "tests/e2e/chronicle-sequence-puzzle.spec.ts",
+          "tests/e2e/chronicle-puzzle-composition.spec.ts"
+        ],
         "fixtureProfile": "generic",
         "recordingRequired": true,
         "limitations": [
           "Workshop uses canonical Passage connections for available story paths. The pending shared named Branch Editor and Scene bindings require accepted owning contracts.",
-          "Authored on-request hints and independent 2D controls use the existing Voyage Player policy. Crew variants and reusable library publication are later increments."
+          "On-request hints and 2D mechanisms use the existing Voyage Player policy. The private Puzzle Library versions a starter independently of its Chronicle copy. Crew variants and Community distribution are later increments."
         ],
         "roleSetup": {
           "CREATOR": {
@@ -106,7 +126,11 @@
             "roles": ["CREATOR"],
             "outcome": "The Creator opens Puzzle Workshop through the Chronicle navigation, saves a puzzle, and reopens its low-level route mapping.",
             "steps": [
-              { "action": "click", "role": "link", "name": "Create Chronicle" },
+              {
+                "action": "click",
+                "role": "link",
+                "name": "Create Chronicle"
+              },
               {
                 "action": "assert",
                 "role": "heading",
@@ -122,7 +146,11 @@
                 "role": "button",
                 "name": "Create Manually Begin with a blank canvas. Shape your Chapters and Passages as inspiration strikes. Begin creating →"
               },
-              { "action": "click", "role": "link", "name": "Puzzle Workshop" },
+              {
+                "action": "click",
+                "role": "link",
+                "name": "Puzzle Workshop"
+              },
               {
                 "action": "assert",
                 "role": "heading",
@@ -130,8 +158,17 @@
                 "text": "Puzzle Workshop",
                 "state": "WORKSHOP_EMPTY"
               },
-              { "action": "fill", "role": "textbox", "name": "Puzzle title", "value": "The harbor signal" },
-              { "action": "click", "role": "button", "name": "Create puzzle" },
+              {
+                "action": "fill",
+                "role": "textbox",
+                "name": "Puzzle title",
+                "value": "The harbor signal"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Create puzzle"
+              },
               {
                 "action": "fill",
                 "role": "textbox",
@@ -145,9 +182,21 @@
                 "text": "Saved at",
                 "state": "PUZZLE_CONFIGURED"
               },
-              { "action": "click", "role": "link", "name": "Passages" },
-              { "action": "click", "role": "link", "name": "Puzzle Workshop" },
-              { "action": "click", "role": "button", "name": "The harbor signal Chapter One" },
+              {
+                "action": "click",
+                "role": "link",
+                "name": "Passages"
+              },
+              {
+                "action": "click",
+                "role": "link",
+                "name": "Puzzle Workshop"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "The harbor signal Chapter One"
+              },
               {
                 "action": "assert",
                 "role": "heading",
@@ -155,7 +204,11 @@
                 "text": "The harbor signal",
                 "state": "WORKSHOP_REOPENED"
               },
-              { "action": "click", "role": "button", "name": "Engineering" },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Engineering"
+              },
               {
                 "action": "assert",
                 "role": "group",
@@ -163,7 +216,162 @@
                 "text": "canonical Passage connection",
                 "state": "WORKSHOP_ENGINEERING"
               },
-              { "action": "click", "role": "link", "name": "← Studio" },
+              {
+                "action": "click",
+                "role": "link",
+                "name": "← Studio"
+              },
+              {
+                "action": "assert",
+                "role": "heading",
+                "name": "Voyagewright Studio",
+                "text": "Voyagewright Studio",
+                "state": "LIBRARY_RETURNED",
+                "path": "/studio/library",
+                "returnPath": true
+              }
+            ]
+          },
+          {
+            "id": "creator-composes-and-rehearses-puzzle",
+            "roles": ["CREATOR"],
+            "outcome": "The Creator adds a real rotary mechanism, records its board setting and rehearses the saved puzzle before inspecting its route.",
+            "steps": [
+              {
+                "action": "click",
+                "role": "link",
+                "name": "Create Chronicle"
+              },
+              {
+                "action": "assert",
+                "role": "heading",
+                "name": "Create a Chronicle",
+                "text": "Create a Chronicle",
+                "state": "CREATION_ENTRY",
+                "path": "/studio/tales/new",
+                "kind": "outcome",
+                "meaning": "The Creator reaches the Chronicle creation choices through the visible Library action."
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Create Manually Begin with a blank canvas. Shape your Chapters and Passages as inspiration strikes. Begin creating →"
+              },
+              {
+                "action": "click",
+                "role": "link",
+                "name": "Puzzle Workshop"
+              },
+              {
+                "action": "assert",
+                "role": "heading",
+                "name": "Puzzle Workshop",
+                "text": "Puzzle Workshop",
+                "state": "WORKSHOP_EMPTY"
+              },
+              {
+                "action": "fill",
+                "role": "textbox",
+                "name": "Puzzle title",
+                "value": "The harbor signal"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Create puzzle"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Add a rotary wheel"
+              },
+              {
+                "action": "assert",
+                "role": "button",
+                "name": "Next Rotary wheel symbol",
+                "text": "›",
+                "state": "WORKSHOP_BOARD_CONTROL"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Use current setting as the solution"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Edit selection",
+                "devices": ["MOBILE"]
+              },
+              {
+                "action": "fill",
+                "role": "textbox",
+                "name": "Player objective",
+                "value": "Arrange the harbor signals."
+              },
+              {
+                "action": "assert",
+                "role": "status",
+                "name": "Chronicle save status",
+                "text": "Saved at",
+                "state": "PUZZLE_CONFIGURED"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Playtest"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Try solution"
+              },
+              {
+                "action": "assert",
+                "role": "status",
+                "name": "Puzzle preview outcome",
+                "text": "Solved",
+                "state": "WORKSHOP_REHEARSED"
+              },
+              {
+                "action": "click",
+                "role": "link",
+                "name": "Passages"
+              },
+              {
+                "action": "click",
+                "role": "link",
+                "name": "Puzzle Workshop"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "The harbor signal Chapter One"
+              },
+              {
+                "action": "assert",
+                "role": "heading",
+                "name": "The harbor signal",
+                "text": "The harbor signal",
+                "state": "WORKSHOP_REOPENED"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Engineering"
+              },
+              {
+                "action": "assert",
+                "role": "group",
+                "name": "Deterministic route graph",
+                "text": "canonical Passage connection",
+                "state": "WORKSHOP_ENGINEERING"
+              },
+              {
+                "action": "click",
+                "role": "link",
+                "name": "← Studio"
+              },
               {
                 "action": "assert",
                 "role": "heading",

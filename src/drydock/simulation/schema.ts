@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { sequencePuzzleIntentSchema } from "@/chronicle/sequence-puzzle";
+import { puzzleIntentSchema } from "@/chronicle/sequence-puzzle";
 import { drydockFaultDefinition } from "@/drydock/simulation/faults";
 import { DRYDOCK_SCENARIO_SCHEMA_VERSION, type DrydockScenario } from "@/drydock/simulation/model";
 
@@ -15,7 +15,7 @@ const providerOutcome = z.enum(["MATCH", "NO_MATCH", "UNCERTAIN", "UNAVAILABLE",
 const inputSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("CONTINUE") }).strict(),
   z.object({ kind: z.literal("CHOICE"), targetBlockId: id }).strict(),
-  z.object({ kind: z.literal("PUZZLE"), intent: sequencePuzzleIntentSchema }).strict(),
+  z.object({ kind: z.literal("PUZZLE"), intent: puzzleIntentSchema }).strict(),
   z.object({ kind: z.literal("TEXT_ANSWER"), outcome: z.enum(["MATCH", "NO_MATCH", "EXHAUSTED"]) }).strict(),
   z.object({ kind: z.literal("CAPTAIN"), outcome: z.enum(["APPROVE", "REJECT", "OVERRIDE"]) }).strict(),
   z.object({ kind: z.literal("PROVIDER"), outcome: providerOutcome }).strict(),
