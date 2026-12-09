@@ -281,6 +281,12 @@
                 "name": "Create puzzle"
               },
               {
+                "action": "fill",
+                "role": "textbox",
+                "name": "Player objective",
+                "value": "Arrange the harbor signals."
+              },
+              {
                 "action": "click",
                 "role": "button",
                 "name": "Add a rotary wheel"
@@ -296,18 +302,6 @@
                 "action": "click",
                 "role": "button",
                 "name": "Use current setting as the solution"
-              },
-              {
-                "action": "click",
-                "role": "button",
-                "name": "Edit selection",
-                "devices": ["MOBILE"]
-              },
-              {
-                "action": "fill",
-                "role": "textbox",
-                "name": "Player objective",
-                "value": "Arrange the harbor signals."
               },
               {
                 "action": "assert",
