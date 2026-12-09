@@ -131,7 +131,12 @@ final class NativeLifecycleTests: XCTestCase {
             XCTAssertEqual(XCTWaiter.wait(for:[XCTNSPredicateExpectation(predicate:readable,object:ready)],timeout:10),.completed,
                 "SEXTANT_LARGE_TEXT_FALLBACK_UNREADABLE")
             XCTAssertGreaterThanOrEqual(fallback.frame.height,44,"SEXTANT_TOUCH_TARGET_TOO_SMALL")
-            let attachment=XCTAttachment(screenshot:app.screenshot());attachment.name=landscape ? "Sextant product Devices landscape large text" : "Sextant product Devices portrait large text";attachment.lifetime = .keepAlways;add(attachment)
+            // App-region screenshots can use portrait coordinates after the
+            // window has rotated. Capture the complete simulator display.
+            let attachment=XCTAttachment(screenshot:XCUIScreen.main.screenshot())
+            attachment.name=landscape ? "Sextant product Devices landscape large text" : "Sextant product Devices portrait large text"
+            attachment.lifetime = .keepAlways
+            add(attachment)
         }
         XCUIDevice.shared.press(.home)
         var background=observedBackground(app)
@@ -140,8 +145,14 @@ final class NativeLifecycleTests: XCTestCase {
         app.activate()
         XCTAssertTrue(app.wait(for:.runningForeground,timeout:15),"SEXTANT_PRODUCT_RETURN_UNOBSERVED")
         try tapProductElement(fallback,web,"SCREEN_FALLBACK")
-        XCTAssertTrue(ready.waitForExistence(timeout:10),"SEXTANT_PRODUCT_RETURN_FALLBACK_REQUIRED")
-        let boundary:[String:Any]=["version":1,"nativeBridge":"ACTUAL_IOS_WKWEBVIEW","normalProductRoute":"/account/devices","ordinarySignIn":true,"voyageDeviceRegistration":true,"screenFallback":true,"largeTextAndRotation":true,"backgroundAndReturn":true,"motionHardwareProven":false,"physicalHapticOutput":false,"injectedBridge":false]
+        let returned=NSPredicate {_,_ in app.state == .runningForeground && ready.exists && ready.isHittable}
+        XCTAssertEqual(XCTWaiter.wait(for:[XCTNSPredicateExpectation(predicate:returned,object:ready)],timeout:10),.completed,
+            "SEXTANT_PRODUCT_RETURN_FALLBACK_REQUIRED")
+        let returnedScreen=XCTAttachment(screenshot:XCUIScreen.main.screenshot())
+        returnedScreen.name="Sextant product Devices foreground return"
+        returnedScreen.lifetime = .keepAlways
+        add(returnedScreen)
+        let boundary:[String:Any]=["version":1,"nativeBridge":"ACTUAL_IOS_WKWEBVIEW","normalProductRoute":"/account/devices","ordinarySignIn":true,"voyageDeviceRegistration":true,"screenFallback":true,"largeTextAndRotation":true,"backgroundAndReturn":true,"foregroundState":app.state.rawValue,"motionHardwareProven":false,"physicalHapticOutput":false,"injectedBridge":false]
         let proof=XCTAttachment(data:try JSONSerialization.data(withJSONObject:boundary),uniformTypeIdentifier:"public.json");proof.name="Sextant native product proof boundary";proof.lifetime = .keepAlways;add(proof)
     }
     @MainActor private func keepNoticeUi(_ springboard:XCUIApplication,_ name:String) {
