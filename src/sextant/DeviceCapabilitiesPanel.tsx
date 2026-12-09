@@ -39,10 +39,12 @@ export function DeviceCapabilitiesPanel() {
   const id = useId(),
     consumerId = `device-controls-${id}`;
   const mounted = useRef(false),
-    preview = useRef<AbortController | null>(null);
+    preview = useRef<AbortController | null>(null),
+    fallbackStatus = useRef<HTMLParagraphElement>(null);
   const [runtime, setRuntime] = useState<WebSextantRuntime | null>(null),
     [states, setStates] = useState<Record<string, CapabilityState>>({}),
     [message, setMessage] = useState(""),
+    [fallbackActivations, setFallbackActivations] = useState(0),
     [enabled, setEnabled] = useState(true),
     [reduced, setReduced] = useState(false),
     [systemReduced, setSystemReduced] = useState(false);
@@ -82,8 +84,12 @@ export function DeviceCapabilitiesPanel() {
       current.haptics.cancelConsumer(consumerId);
     };
   }, [consumerId]);
+  useEffect(() => {
+    if (fallbackActivations > 0) fallbackStatus.current?.scrollIntoView?.({ block: "nearest", behavior: "instant" });
+  }, [fallbackActivations]);
   async function previewMotion() {
     if (!runtime) return;
+    setFallbackActivations(0);
     preview.current?.abort();
     const scope = new AbortController();
     preview.current = scope;
@@ -148,9 +154,15 @@ export function DeviceCapabilitiesPanel() {
           }}
           fallbackLabel="Continue with screen controls"
           onReady={() => void previewMotion()}
-          onAlternative={() => setMessage("Screen controls are ready. Device input is optional.")}
+          onAlternative={() => {
+            setMessage("");
+            setFallbackActivations((count) => count + 1);
+          }}
         />
       )}
+      <p ref={fallbackStatus} role="status" aria-live="polite">
+        {fallbackActivations > 0 ? "Screen controls are ready. Device input is optional." : ""}
+      </p>
       <div className={styles.feedback}>
         <label>
           <input

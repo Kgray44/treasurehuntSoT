@@ -10,6 +10,7 @@ test.afterAll(() => db.$disconnect());
 for (const viewport of [
   { width: 1280, height: 900 },
   { width: 390, height: 844 },
+  { width: 844, height: 390 },
 ]) {
   test(`optional input on ordinary Devices ${viewport.width}px: discovery, refusal, fallback and accessibility`, async ({
     browser,
@@ -85,7 +86,9 @@ for (const viewport of [
       expect(await operations()).not.toContain("SEXTANT_START");
       await panel.getByRole("button", { name: "Continue with screen controls" }).focus();
       await page.keyboard.press("Enter");
-      await expect(panel.getByText("Screen controls are ready. Device input is optional.")).toBeVisible();
+      await expect(panel.getByText("Screen controls are ready. Device input is optional.")).toBeInViewport({
+        ratio: 1,
+      });
       await expect(panel.getByRole("checkbox", { name: "Reduce sensory feedback" })).toBeDisabled();
       await expect(panel.getByRole("button", { name: "Try a short vibration" })).toBeDisabled();
       expect(

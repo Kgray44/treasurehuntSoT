@@ -127,7 +127,9 @@ final class NativeLifecycleTests: XCTestCase {
             let geometry=NSPredicate {_,_ in let frame=app.windows.firstMatch.frame;return frame.width>0 && (landscape ? frame.width>frame.height : frame.height>frame.width)}
             XCTAssertEqual(XCTWaiter.wait(for:[XCTNSPredicateExpectation(predicate:geometry,object:app)],timeout:15),.completed)
             try tapProductElement(fallback,web,"SCREEN_FALLBACK")
-            XCTAssertTrue(ready.exists && ready.isHittable,"SEXTANT_LARGE_TEXT_FALLBACK_UNREADABLE")
+            let readable=NSPredicate {_,_ in ready.exists && ready.isHittable}
+            XCTAssertEqual(XCTWaiter.wait(for:[XCTNSPredicateExpectation(predicate:readable,object:ready)],timeout:10),.completed,
+                "SEXTANT_LARGE_TEXT_FALLBACK_UNREADABLE")
             XCTAssertGreaterThanOrEqual(fallback.frame.height,44,"SEXTANT_TOUCH_TARGET_TOO_SMALL")
             let attachment=XCTAttachment(screenshot:app.screenshot());attachment.name=landscape ? "Sextant product Devices landscape large text" : "Sextant product Devices portrait large text";attachment.lifetime = .keepAlways;add(attachment)
         }
