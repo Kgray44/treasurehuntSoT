@@ -48,6 +48,7 @@ test("actual iOS Devices: ordinary sign-in, native refusal, large text, rotation
   )
     throw new Error("SEXTANT_OWNED_APPLE_BUILD_REQUIRED");
   const source = await deviceLabSourceIdentity([
+    "scripts/landfall/device-lab/configured-browser.ts",
     "scripts/sounding-line/browser-authority.mjs",
     "scripts/sounding-line/owned-process-macos.py",
     "scripts/sounding-line/owned-process.mjs",
@@ -68,6 +69,7 @@ test("actual iOS Devices: ordinary sign-in, native refusal, large text, rotation
   let stage = "CREATE_SIMULATOR";
   let exactVoyageAndAccountBound = false;
   let summary: { result: string; passedTests: number; failedTests: number; skippedTests: number } | null = null;
+  let nativeFailureCodes: string[] = [];
   try {
     device = (
       await labTool("xcrun", ["simctl", "create", `sextant-product-${randomUUID()}`, app.deviceType, app.runtime])
@@ -103,6 +105,7 @@ test("actual iOS Devices: ordinary sign-in, native refusal, large text, rotation
     );
     const bundle = path.join(evidence, "ProductDevices.xcresult");
     stage = "XCTEST_PRODUCT_UI";
+    let xctestFailed = false;
     try {
       await labTool(
         "xcodebuild",
@@ -128,11 +131,16 @@ test("actual iOS Devices: ordinary sign-in, native refusal, large text, rotation
         ],
         600000,
       );
+    } catch {
+      // execFile errors include the synthetic login and password arguments.
+      // The result bundle is the diagnostic source for the failed XCTest.
+      xctestFailed = true;
     } finally {
       // Keep actual failures/screenshots too. No raw private account is used.
       const raw = await labTool("xcrun", ["xcresulttool", "get", "test-results", "summary", "--path", bundle]);
       await writeFile(path.join(evidence, "test-summary.json"), raw);
       summary = JSON.parse(raw);
+      nativeFailureCodes = [...new Set(raw.match(/\bSEXTANT_[A-Z][A-Z0-9_]{2,80}\b/gu) ?? [])].slice(0, 16);
       await labTool("xcrun", [
         "xcresulttool",
         "export",
@@ -143,6 +151,8 @@ test("actual iOS Devices: ordinary sign-in, native refusal, large text, rotation
         path.join(evidence, "attachments"),
       ]);
     }
+    if (xctestFailed)
+      throw new Error(`SEXTANT_PRODUCT_XCTEST_FAILED:${nativeFailureCodes.join(",") || "UNCLASSIFIED"}`);
     expect(summary).toMatchObject({ result: "Passed", passedTests: 1, failedTests: 0, skippedTests: 0 });
     stage = "VERIFY_EXACT_VOYAGE_DEVICE_BINDING";
     const registered = await db.crossdeckSurfaceSession.findMany({
@@ -225,6 +235,7 @@ test("actual iOS Devices: ordinary sign-in, native refusal, large text, rotation
       nativeBridge: "ACTUAL_IOS_WKWEBVIEW",
       injectedBridge: false,
       nativeTestSummary,
+      nativeFailureCodes,
       exactVoyageAndAccountBound,
       canonicalProgressionDelta,
       cleanup,

@@ -182,7 +182,7 @@ jobs:
           let result;
           const remaining = [];
           try {
-            result = spawnSync(process.execPath, ["scripts/sounding-line/run-browser-suite.mjs", "--profile", "generic", "--candidate", candidate, "--database-url", `file:${database}`, "--", "tests/e2e/sextant-native-apple-devices.spec.ts"], { stdio: "inherit", env: process.env });
+            result = spawnSync(process.execPath, ["--import", "tsx", "scripts/landfall/device-lab/configured-browser.ts", candidate, `file:${database}`, "sextant-ios-devices"], { stdio: "inherit", env: process.env });
           } finally {
             for (const suffix of ["", "-journal", "-wal", "-shm"]) {
               try {
@@ -205,12 +205,16 @@ jobs:
             artifacts/landfall-device-lab
             artifacts/sounding-line/browser-runtime.json
             artifacts/sounding-line/browser-suite-profile.json
+            artifacts/sounding-line/browser-diagnostics/**/browser-runtime.json
+            artifacts/sounding-line/browser-diagnostics/**/browser-suite-profile.json
           retention-days: 14
       - uses: actions/upload-artifact@v4
         if: success()
         with:
           name: sextant-ios-devices-passing-results-__CANDIDATE_SHA__
-          path: test-results
+          path: |
+            test-results
+            artifacts/sounding-line/private-browser-failures/**/results
           retention-days: 14
       - uses: actions/upload-artifact@v4
         if: ${{ always() && steps.apple-devices-execution.outputs.private_browser_failure_publish == steps.apple-devices-private-source.outputs.nonce && steps.apple-devices-execution.outputs.private_browser_failure_paths != '' }}
