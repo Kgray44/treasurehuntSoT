@@ -270,7 +270,7 @@ export function WatchglassCapture({ creator, csrf }: { creator?: boolean; csrf?:
           return;
         }
         try {
-          let feedback: string;
+          let feedback: keyof typeof guidance;
           if (active.companion) {
             const data = await active.companion.frame();
             const picture = await decodeWindowFrame(data.jpeg);
