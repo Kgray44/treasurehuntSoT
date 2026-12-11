@@ -35,3 +35,44 @@
     margin: 0;
   }
 }
+
+.deliveryRecovery {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem 0.7rem;
+  margin-block: 0.75rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-medium);
+  color: var(--text-primary);
+  font-size: 0.9rem;
+}
+
+.deliveryRecovery p {
+  flex: 1 1 11rem;
+  margin: 0;
+}
+
+.deliveryRecovery button {
+  min-height: 2.75rem;
+  margin: 0;
+  padding: 0.35rem 0.65rem;
+  border: 1px solid var(--accent-primary);
+  border-radius: var(--radius-medium);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+}
+
+.gestureRecovery {
+  margin: 0.5rem 0;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.receiptAttribution {
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}

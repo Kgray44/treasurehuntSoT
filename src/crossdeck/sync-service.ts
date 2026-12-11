@@ -50,6 +50,12 @@ function commitHandoff(state: DeckState, h: Handoff, p: Presentation, now: Date)
 }
 
 /** Durable compare-and-swap serialization across processes. No in-memory authority or story mutation. */
+const competingGestureSource = () =>
+  new CrossdeckError(
+    409,
+    "The Chart stayed put. Two screens tried to pick it up. Pick it up again on one screen or use Send.",
+  );
+
 export function createCrossdeckSyncService(
   db: PrismaClient,
   clock = () => new Date(),
@@ -99,9 +105,35 @@ export function createCrossdeckSyncService(
   }
   async function reconcile(tx: Store, actor: Actor, voyageId: string, state: DeckState, now: Date) {
     let changed = false;
-    if (state.gesture && Date.parse(state.gesture.expiresAt) <= now.getTime()) {
-      delete state.gesture;
-      changed = true;
+    const gesture = state.gesture;
+    if (gesture) {
+      // Arms persisted before pickup authorization was recorded must be started again.
+      let ended =
+        !gesture.allowedReceiverSurfaceIds ||
+        gesture.object.version.startsWith("draft:") ||
+        Date.parse(gesture.expiresAt) <= now.getTime();
+      if (!ended) {
+        try {
+          const source = await eligible(tx, actor, gesture.sourceId, voyageId, now, gesture.visibility);
+          const policy = await resolve(tx, actor, voyageId, gesture.object, gesture.context);
+          ended =
+            source.accountSessionId !== gesture.sourceAccountSessionId ||
+            source.role === "SHARED_CREW_DISPLAY" ||
+            policy.visibility !== gesture.visibility;
+          if (!ended) {
+            // A lost claim invalidates the whole decision. It cannot turn an ambiguous release into a winner.
+            for (const receiverId of gesture.receivers)
+              await eligible(tx, actor, receiverId, voyageId, now, gesture.visibility);
+          }
+        } catch (error) {
+          if (!(error instanceof CrossdeckError)) throw error;
+          ended = true;
+        }
+      }
+      if (ended) {
+        delete state.gesture;
+        changed = true;
+      }
     }
     for (const h of state.handoffs) {
       if (!["OFFERED", "COMMITTED"].includes(h.state)) continue;
@@ -165,14 +197,21 @@ export function createCrossdeckSyncService(
     const allowed = (v: string) => !shared || v === "CREW";
     const gesture = state.gesture;
     return {
-      ...(gesture && active(own, now) && allowed(gesture.visibility)
+      ...(gesture &&
+      (gesture.sourceId === id || gesture.allowedReceiverSurfaceIds?.includes(id)) &&
+      active(own, now) &&
+      allowed(gesture.visibility)
         ? {
             gesture: {
               id: gesture.id,
               sourceId: gesture.sourceId,
               expiresAt: gesture.expiresAt,
               ...(gesture.sourceId === id
-                ? { decisionAt: gesture.decisionAt, receiverCount: gesture.receivers.length }
+                ? {
+                    decisionAt: gesture.decisionAt,
+                    receiverCount: gesture.receivers.length,
+                    claimingReceiverIds: gesture.receivers,
+                  }
                 : {}),
             },
           }
@@ -211,37 +250,79 @@ export function createCrossdeckSyncService(
     },
     async command(actor: Actor, input: SyncCommand) {
       const now = clock();
-      const committedRevision = await transact(async (tx) => {
+      const result = await transact(async (tx) => {
         const { own, row, state } = await load(tx, actor, input.voyageId, input.surfaceId, now);
         if (!active(own, now)) conflict("Return to this device before sending or receiving.");
+        const priorGestureId = state.gesture?.id;
         await reconcile(tx, actor, input.voyageId, state, now);
         const digest = createHash("sha256").update(JSON.stringify(input)).digest("hex");
         const prior = state.messages.find((m) => m.id === input.messageId);
         if (prior) {
           if (prior.digest !== digest || prior.surfaceId !== input.surfaceId)
             conflict("That request was already used.");
+          if (prior.rejection === "COMPETING_GESTURE_SOURCE") return { rejection: competingGestureSource() };
           return null;
         }
         if (input.sequence !== (state.sequences[input.surfaceId] ?? 0) + 1)
           conflict("This device needs to reconnect before trying again.");
         const payload = input.payload;
+        // Preserve the observed retirement even when the command that discovered it must be rejected.
+        if (
+          (payload.action === "gesture-send" || payload.action === "gesture-receive") &&
+          payload.gestureId === priorGestureId &&
+          !state.gesture
+        ) {
+          await persist(tx, row, state);
+          return {
+            revision: row.revision + 1,
+            rejection: new CrossdeckError(
+              409,
+              payload.action === "gesture-send"
+                ? "The Chart gesture ended."
+                : "There is no Chart waiting for this device.",
+            ),
+          };
+        }
         let command = payload;
         let gestureId: string | undefined;
+        let gestureTiming: Handoff["gestureTiming"];
+        let rejection: DeckState["messages"][number]["rejection"];
+        const chosenReceiver = payload.action === "gesture-send" ? payload.targetId : undefined;
         if (payload.action === "gesture-send") {
           const gesture = state.gesture;
           if (!gesture || gesture.id !== payload.gestureId || gesture.sourceId !== input.surfaceId)
             throw new CrossdeckError(409, "The Chart gesture ended.");
-          if (!gesture.decisionAt || Date.parse(gesture.decisionAt) > now.getTime() || gesture.receivers.length !== 1)
-            throw new CrossdeckError(409, "Show your open hand to one connected device.");
+          if (!gesture.decisionAt || Date.parse(gesture.decisionAt) > now.getTime())
+            conflict("Wait for the receiving screens to finish.");
+          if (
+            chosenReceiver
+              ? gesture.receivers.length < 2 || !gesture.receivers.includes(chosenReceiver)
+              : gesture.receivers.length !== 1
+          )
+            conflict(
+              chosenReceiver
+                ? "Choose a screen that saw this release."
+                : "Show your open hand to one connected device.",
+            );
           command = {
             action: "send",
             object: gesture.object,
             context: gesture.context,
-            targetId: gesture.receivers[0],
+            targetId: chosenReceiver ?? gesture.receivers[0],
             mode: "SEND_VIEW",
             privateConfirmed: false,
           };
           gestureId = gesture.id;
+          const receiverClaimedAt = gesture.receiverClaimedAtBySurface?.[command.targetId];
+          if (gesture.intentOpenedAt && receiverClaimedAt) {
+            const releaseObservedAt = gesture.releaseObservedAtBySurface?.[command.targetId];
+            gestureTiming = {
+              intentOpenedAt: gesture.intentOpenedAt,
+              receiverClaimedAt,
+              ...(gesture.sourceGrabObservedAt && { sourceGrabObservedAt: gesture.sourceGrabObservedAt }),
+              ...(releaseObservedAt && { releaseObservedAt }),
+            };
+          }
         }
         let handoffId: string | undefined;
         if (command.action === "send") {
@@ -293,46 +374,77 @@ export function createCrossdeckSyncService(
             ...policy,
             state: "OFFERED",
             requestedAt: now.toISOString(),
+            ...(gestureTiming && { gestureTiming }),
             expiresAt: new Date(now.getTime() + HANDOFF_TTL_MS).toISOString(),
           };
           state.handoffs.push(handoff);
-          if (!gestureId && state.gesture?.sourceId === input.surfaceId) delete state.gesture;
-          if (gestureId) {
-            // The destination already accepted through its own authorized gesture command.
+          if (state.gesture?.sourceId === input.surfaceId) delete state.gesture;
+          if (gestureId && !chosenReceiver) {
+            // A sole claimant already accepted through its own authorized gesture command.
             commitHandoff(state, handoff, p, now);
-            delete state.gesture;
           }
         } else if (payload.action === "gesture-arm") {
-          if (own.role === "SHARED_CREW_DISPLAY" || payload.object.family !== "MAP")
+          if (
+            own.role === "SHARED_CREW_DISPLAY" ||
+            payload.object.family !== "MAP" ||
+            payload.object.version.startsWith("draft:")
+          )
             throw new CrossdeckError(403, "Open a released Chart on your personal screen.");
-          if (state.gesture) {
-            // Competing sources must not select a winner by transaction order.
-            if (state.gesture.sourceId !== input.surfaceId) delete state.gesture;
-          } else {
-            const policy = await resolve(tx, actor, input.voyageId, payload.object, payload.context);
-            const presentation = state.objects[objectKey(payload.object)];
-            if (presentation?.object.version === payload.object.version && presentation.custody !== input.surfaceId)
-              conflict("Recover this Chart on this device before sending.");
-            if (policy.visibility === "PRIVATE") throw new CrossdeckError(403, "This Chart cannot be sent by gesture.");
+          const policy = await resolve(tx, actor, input.voyageId, payload.object, payload.context);
+          const presentation = state.objects[objectKey(payload.object)];
+          if (presentation?.object.version === payload.object.version && presentation.custody !== input.surfaceId)
+            conflict("Recover this Chart on this device before sending.");
+          if (policy.visibility === "PRIVATE") throw new CrossdeckError(403, "This Chart cannot be sent by gesture.");
+          if (state.gesture && state.gesture.sourceId !== input.surfaceId) {
+            // A valid competing pickup retires both attempts. Receipt replays cannot arm another gesture.
+            delete state.gesture;
+            rejection = "COMPETING_GESTURE_SOURCE";
+          } else if (!state.gesture) {
+            const candidates = await tx.crossdeckSurfaceSession.findMany({
+              where: { membershipId: row.membershipId, surfaceId: { not: input.surfaceId }, lifecycle: "ACTIVE" },
+              select: { surfaceId: true },
+            });
+            const allowedReceiverSurfaceIds: string[] = [];
+            for (const { surfaceId } of candidates) {
+              try {
+                await eligible(tx, actor, surfaceId, input.voyageId, now, policy.visibility);
+                allowedReceiverSurfaceIds.push(surfaceId);
+              } catch (error) {
+                if (!(error instanceof CrossdeckError)) throw error;
+              }
+            }
             state.gesture = {
               id: randomUUID(),
               sourceId: input.surfaceId,
+              sourceAccountSessionId: own.accountSessionId,
+              allowedReceiverSurfaceIds,
               object: payload.object,
               context: payload.context,
               visibility: policy.visibility,
               expiresAt: new Date(now.getTime() + GESTURE_TTL_MS).toISOString(),
               receivers: [],
+              intentOpenedAt: now.toISOString(),
+              sourceGrabObservedAt: payload.cameraObservedAt,
             };
           }
         } else if (payload.action === "gesture-receive") {
           const gesture = state.gesture;
-          if (!gesture || gesture.id !== payload.gestureId || gesture.sourceId === input.surfaceId)
+          if (
+            !gesture ||
+            gesture.id !== payload.gestureId ||
+            !gesture.allowedReceiverSurfaceIds?.includes(input.surfaceId)
+          )
             throw new CrossdeckError(409, "There is no Chart waiting for this device.");
           if (gesture.decisionAt && Date.parse(gesture.decisionAt) <= now.getTime())
             throw new CrossdeckError(409, "That release window has ended.");
           const policy = await resolve(tx, actor, input.voyageId, gesture.object, gesture.context);
           await eligible(tx, actor, input.surfaceId, input.voyageId, now, policy.visibility);
-          if (!gesture.receivers.includes(input.surfaceId)) gesture.receivers.push(input.surfaceId);
+          if (!gesture.receivers.includes(input.surfaceId)) {
+            gesture.receivers.push(input.surfaceId);
+            (gesture.receiverClaimedAtBySurface ??= {})[input.surfaceId] = now.toISOString();
+            if (payload.cameraObservedAt)
+              (gesture.releaseObservedAtBySurface ??= {})[input.surfaceId] = payload.cameraObservedAt;
+          }
           gesture.decisionAt ??= new Date(now.getTime() + GESTURE_DECISION_MS).toISOString();
         } else if (payload.action === "gesture-cancel") {
           if (state.gesture?.id === payload.gestureId && state.gesture.sourceId === input.surfaceId)
@@ -417,19 +529,24 @@ export function createCrossdeckSyncService(
           sequence: input.sequence,
           digest,
           handoffId,
+          ...(rejection && { rejection }),
         });
         state.messages = state.messages.slice(-128);
         await persist(tx, row, state);
-        return row.revision + 1;
+        const revision = row.revision + 1;
+        return rejection ? { revision, rejection: competingGestureSource() } : revision;
       });
       // Database commit is complete even if the subsequent authorized snapshot fails.
-      if (committedRevision !== null) {
+      const rejection = typeof result === "object" && result !== null ? result : undefined;
+      const committedRevision = typeof result === "number" ? result : rejection?.revision;
+      if (committedRevision !== undefined) {
         try {
           notify({ accountId: actor.accountId, voyageId: input.voyageId, revision: committedRevision });
         } catch {
           /* Snapshot recovery remains authoritative. */
         }
       }
+      if (rejection) throw rejection.rejection;
       return this.read(actor, input.voyageId, input.surfaceId);
     },
   };

@@ -6,7 +6,13 @@ import { useEffect, useId, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { CHALLENGE_MS, type SurfaceRole } from "@/crossdeck/contracts";
 import { browserProjection, createCrossdeckId } from "@/crossdeck/client";
-import { companionHref, experienceProfiles, roleNames, type ExperienceAvailability } from "@/crossdeck/experiences";
+import {
+  companionHref,
+  deviceMatchCode,
+  experienceProfiles,
+  roleNames,
+  type ExperienceAvailability,
+} from "@/crossdeck/experiences";
 import { signInHref } from "@/homeport/return-to";
 import { useCrossdeckSession } from "./useCrossdeckSession";
 import { VoyageContext, type VoyageContextData } from "./VoyageContext";
@@ -430,6 +436,7 @@ export function CrossdeckDevices({
         <Link href="/player">Back to your Chronicles</Link>
       </section>
     );
+  const screenCodes = new Map(surfaces.map((surface) => [surface.surfaceId, deviceMatchCode(surface, surfaces).code]));
   return (
     <section className={styles.panel} aria-label="Connected devices">
       <p className={styles.eyebrow}>Personal Harbor</p>
@@ -507,6 +514,9 @@ export function CrossdeckDevices({
                           : "Offline"}
                     </p>
                     <small>{surface.voyageTitle}</small>
+                    {screenCodes.get(surface.surfaceId) && (
+                      <small>Screen code {screenCodes.get(surface.surfaceId)}</small>
+                    )}
                   </div>
                 </div>
                 <div className={styles.deviceActions}>

@@ -35,6 +35,37 @@ it("preserves a device name entered before browser sizing supplies the default",
   expect(result.current.label).toBe("Desktop");
 });
 
+it("clears the denied surface and ignores an older authorized participation response", async () => {
+  let completeRefresh: ((response: Response) => void) | undefined;
+  let hold = false;
+  const requests = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    if (init?.method === "POST") return Response.json({});
+    if (hold) return new Promise((resolve) => (completeRefresh = resolve));
+    return metadata();
+  });
+  vi.stubGlobal("fetch", requests);
+  const { result } = renderHook(() => useCrossdeckSession("voyage"));
+  await waitFor(() => expect(result.current.here?.surfaceId).toBe("phone"));
+  await waitFor(() => expect(requests.mock.calls.filter(([, init]) => !init?.method)).toHaveLength(2));
+  hold = true;
+  let delayed: Promise<void>;
+  await act(async () => {
+    delayed = result.current.refresh();
+    result.current.endParticipation("another-screen");
+  });
+  expect(result.current.here?.surfaceId).toBe("phone");
+  await act(async () => {
+    result.current.endParticipation("phone");
+    completeRefresh!(metadata());
+    await delayed;
+  });
+  expect(result.current.here).toBeUndefined();
+  expect(sessionStorage.getItem(storageKey("voyage"))).toBeNull();
+  hold = false;
+  await act(async () => result.current.refresh());
+  expect(result.current.here).toBeUndefined();
+});
+
 it("keeps delayed pre-command metadata from replacing the committed purpose and blocks mid-command refresh", async () => {
   let lateGet: ((response: Response) => void) | undefined;
   let finishCommand: ((response: Response) => void) | undefined;

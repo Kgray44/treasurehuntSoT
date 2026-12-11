@@ -1,4 +1,6 @@
-import type { HandObservation } from "@/reach/observation";
+import type { HandObservation } from "./observation";
+
+const CONFIRMATION_WINDOW_MS = 3_000;
 
 type Hand = HandObservation["hands"][number];
 type Point = Hand["landmarks"][number];
@@ -28,13 +30,15 @@ export class ChartTransferGesture {
   private state: GestureEvent = "ACQUIRING";
   private track = "";
   private last = -Infinity;
+  private deadline = Infinity;
   private dwell: { posture: TransferPosture; at: number; samples: number } | null = null;
 
   constructor(private readonly allowClosedAcquisition = false) {}
 
-  observe(observation: HandObservation): GestureEvent | null {
+  observe(observation: HandObservation, canRelease = true): GestureEvent | null {
     if (this.state === "RELEASED" || this.state === "INTERRUPTED") return null;
     const at = observation.monotonicCaptureTime;
+    if (at >= this.deadline) return (this.state = "INTERRUPTED");
     const hand = observation.hands.length === 1 ? observation.hands[0] : undefined;
     const track =
       hand && !hand.occluded && hand.continuity !== "AMBIGUOUS" && observation.quality === "USABLE"
@@ -47,17 +51,28 @@ export class ChartTransferGesture {
     this.track = track;
     this.last = at;
     if (!hand || !track) return this.state;
+    if (this.state === "HELD" && canRelease && this.deadline === Infinity) {
+      this.deadline = at + CONFIRMATION_WINDOW_MS;
+      this.dwell = null;
+    }
     const current = posture(hand, observation.frameWidth / observation.frameHeight);
     if (this.dwell?.posture !== current) this.dwell = { posture: current, at, samples: 0 };
     this.dwell.samples++;
     const stable = (ms: number) => this.dwell!.samples >= 3 && at - this.dwell!.at >= ms;
     if (this.state === "ACQUIRING") {
-      if (current === "OPEN" && stable(200)) this.state = "READY";
-      if (this.allowClosedAcquisition && current === "FIST" && stable(200)) this.state = "HELD";
+      if (current === "OPEN" && stable(200)) {
+        this.state = "READY";
+        this.deadline = at + CONFIRMATION_WINDOW_MS;
+      }
+      if (this.allowClosedAcquisition && current === "FIST" && stable(200)) {
+        this.state = "HELD";
+        this.deadline = canRelease ? at + CONFIRMATION_WINDOW_MS : Infinity;
+      }
     } else if (this.state === "HELD") {
-      if (current === "OPEN" && stable(130)) this.state = "RELEASED";
+      if (current === "OPEN" && stable(130)) this.state = canRelease ? "RELEASED" : "INTERRUPTED";
     } else {
       this.state = current !== "FIST" ? "READY" : stable(130) ? "HELD" : "GRASP_ARMED";
+      if (this.state === "HELD") this.deadline = canRelease ? at + CONFIRMATION_WINDOW_MS : Infinity;
     }
     return this.state;
   }

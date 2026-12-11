@@ -190,6 +190,20 @@ export function useCrossdeckSession(initialVoyage = "") {
     },
     [refresh, voyage],
   );
+  const endParticipation = useCallback(
+    (surfaceId: string) => {
+      if (own.current !== surfaceId) return;
+      refreshRevision.current++;
+      own.current = null;
+      setOwnId(null);
+      setSurfaces((items) => items.filter((item) => item.surfaceId !== surfaceId));
+      if (voyage && sessionStorage.getItem(storageKey(voyage)) === surfaceId)
+        sessionStorage.removeItem(storageKey(voyage));
+      setMessage("This device’s access ended. Connect it again to continue.");
+    },
+    [voyage],
+  );
+
   return {
     voyage,
     setVoyage,
@@ -203,6 +217,7 @@ export function useCrossdeckSession(initialVoyage = "") {
     message,
     setMessage,
     refresh,
+    endParticipation,
     act,
     label,
     setLabel,
