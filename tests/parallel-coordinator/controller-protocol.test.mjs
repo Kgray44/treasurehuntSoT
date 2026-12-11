@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   CONTROLLER_PROTOCOL_VERSION,
+  matchesDispatch,
   registerWorker,
   validateDispatchEnvelope,
   validateWorkerRegistry,
@@ -79,4 +80,27 @@ test("worker replies use a small result vocabulary and require result-specific e
     () => validateWorkerReply({ ...ready, result: "BLOCKED", handoff: null, blocker: null }),
     /PARALLEL_CONTROLLER_REPLY_BLOCKER_REQUIRED/u,
   );
+});
+
+test("matchesDispatch requires the worker reply to identify the same PR", () => {
+  const envelope = dispatch();
+  const reply = {
+    protocolVersion: CONTROLLER_PROTOCOL_VERSION,
+    dispatchId: envelope.dispatchId,
+    project: envelope.project,
+    pr: envelope.pr,
+    result: "READY",
+    candidateSha: envelope.expectedCandidateSha,
+    handoff: { version: 1 },
+    mergeSha: null,
+    landedPaths: [],
+    blocker: null,
+  };
+
+  assert.equal(matchesDispatch(reply, envelope), true);
+  assert.equal(matchesDispatch({ ...reply, pr: reply.pr + 1 }, envelope), false);
+});
+
+test("ECC_LANDED_RECEIPT_CANARY", () => {
+  assert.notEqual(process.env.GITHUB_ACTIONS, "true", "ECC_LANDED_RECEIPT_CANARY");
 });
