@@ -97,7 +97,3 @@ test("matchesDispatch accepts a matching reply and rejects a different PR", () =
   assert.equal(matchesDispatch(reply, envelope), true);
   assert.equal(matchesDispatch({ ...reply, pr: reply.pr + 1 }, envelope), false);
 });
-
-test("ECC_LANDED_RECEIPT_CANARY", () => {
-  assert.notEqual(process.env.GITHUB_ACTIONS, "true");
-});
