@@ -748,7 +748,8 @@
       "affectedPaths": [
         "tests/e2e/chronicle-studio.spec.ts",
         "tests/e2e/chronicle-creation.spec.ts",
-        "tests/e2e/chronicle-sequence-puzzle.spec.ts"
+        "tests/e2e/chronicle-sequence-puzzle.spec.ts",
+        "tests/e2e/chronicle-puzzle-composition.spec.ts"
       ],
       "releaseGates": ["subsystem", "mainline", "release-candidate"],
       "currentImplementationState": "owned-browser-family",

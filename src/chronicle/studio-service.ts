@@ -8,6 +8,7 @@ import {
 } from "@/community/creator-installed-library";
 import { getBlockDefinition } from "@/chronicle/block-registry";
 import { puzzleMomentsSchema } from "@/chronicle/sequence-puzzle";
+import { compositionDraftSchema } from "@/chronicle/puzzle-composition";
 import { journalPresentationSchema } from "@/chronicle/journal-contract";
 import type { JsonObject, StudioDraftInput } from "@/chronicle/types";
 import { parseJsonObject, parsePublishedSnapshot } from "@/chronicle/types";
@@ -658,9 +659,18 @@ function remapPuzzleMoments(
   passageIds: ReadonlyMap<string, string>,
 ): JsonObject {
   if (block.blockType !== "sequencePuzzle") return {};
+  const composition = compositionDraftSchema.safeParse(block.configuration);
   const moments = puzzleMomentsSchema.safeParse(block.configuration.moments);
   if (!moments.success) return {};
   return {
+    ...(composition.success
+      ? {
+          strategies: composition.data.strategies.map((rule) => ({
+            ...rule,
+            evidencePassageIds: rule.evidencePassageIds?.map((id) => passageIds.get(id) ?? id),
+          })),
+        }
+      : {}),
     moments: moments.data.map((moment) => ({
       ...moment,
       passageId: passageIds.get(moment.passageId) ?? moment.passageId,

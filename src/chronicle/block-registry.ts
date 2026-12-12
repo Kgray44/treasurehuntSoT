@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { InspectorField, JsonObject, VerificationProviderType } from "@/chronicle/types";
-import { sequencePuzzleSchema } from "@/chronicle/sequence-puzzle";
+import { puzzleDefinitionSchema } from "@/chronicle/sequence-puzzle";
 
 const completionOptions = [
   { value: "playerConfirmation", label: "Continue button" },
@@ -709,7 +709,7 @@ export const blockRegistry = {
       },
       fields: [],
     }),
-    validationSchema: sequencePuzzleSchema,
+    validationSchema: puzzleDefinitionSchema,
   },
   choice: define({
     type: "choice",

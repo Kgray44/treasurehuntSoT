@@ -1,6 +1,8 @@
 "use client";
 import { createBrowserUuid } from "@/lib/browser-uuid";
 import { sequencePuzzleViewSchema } from "@/chronicle/sequence-puzzle";
+import { compositionViewSchema } from "@/chronicle/puzzle-composition";
+import { ComposedPuzzle } from "@/components/player/journal/ComposedPuzzle";
 import { SequencePuzzle } from "./SequencePuzzle";
 
 import Link from "next/link";
@@ -1152,6 +1154,13 @@ function ChronicleJournalSessionIdentity({
   const waitRemaining = Math.max(0, Date.parse(state.pendingVerification?.expiresAt ?? "") - now);
   const currentObjective = objectiveOf(currentBlock);
   const historical = state.journal.mode === "historical";
+  const composedPuzzle =
+    !historical && currentBlock?.blockType === "sequencePuzzle" && currentBlock.configuration.version === 2;
+  const composedVoyage =
+    composedPuzzle ||
+    contextBlocks.some((block) => block.blockType === "sequencePuzzle" && block.configuration.version === 2);
+  const finaleFromComposition = composedVoyage && currentBlock?.blockType === "taleComplete";
+  const showComposedObjective = !historical && (composedPuzzle || finaleFromComposition);
   // Runtime pages are imperative clones. Lens controls/modal stay on the live React surface.
   const spatialBlocks =
     connection === "revoked"
@@ -1201,6 +1210,7 @@ function ChronicleJournalSessionIdentity({
           data-experience-version={state.session.versionId}
           className={`voyage-shell chronicle-journal-shell ${styles.journalShell} mode-${state.journal.mode}${resetOpeningPresentation ? " journal-resetting" : ""}`}
           data-journal-phase={openingPhase}
+          data-composed-voyage={composedVoyage || undefined}
           data-journal-opening-outcome={openingOutcome}
           data-journal-ready-reason={readyReceipt?.reason}
           data-live-event={liveNotice ? "revealed" : "idle"}
@@ -1367,6 +1377,31 @@ function ChronicleJournalSessionIdentity({
               </label>
             </div>
           </header>
+
+          {showComposedObjective && currentBlock && journalReady && !openingActive && (
+            <aside
+              className={styles.composedPage}
+              data-ending={finaleFromComposition || undefined}
+              aria-label="Current objective"
+            >
+              <div>
+                {finaleFromComposition && <p className={styles.finaleCaption}>Final Passage</p>}
+                <h2>{currentBlock.title}</h2>
+              </div>
+              <JournalActions
+                state={state}
+                currentBlock={currentBlock}
+                choices={choices}
+                answer={answer}
+                setAnswer={setAnswer}
+                waitRemaining={waitRemaining}
+                busy={busy}
+                finaleFromComposition={finaleFromComposition}
+                act={act}
+              />
+              {error && <p role="alert">{error}</p>}
+            </aside>
+          )}
 
           <section
             className="physical-section journal-workspace chronicle-journal-workspace"
@@ -1604,7 +1639,7 @@ function ChronicleJournalSessionIdentity({
               ))}
             </nav>
 
-            {!historical ? (
+            {!historical && !showComposedObjective ? (
               <aside
                 className={`chronicle-objective-tray persistent-objective ${styles.objectiveTray}${currentBlock?.blockType === "sequencePuzzle" ? ` ${styles.puzzleObjectiveTray}` : ""}`}
                 data-opening-actor="objective"
@@ -1637,7 +1672,7 @@ function ChronicleJournalSessionIdentity({
             ) : null}
           </div>
 
-          {error && (
+          {error && !showComposedObjective && (
             <p className="journal-degradation-note" role="alert">
               {error}
             </p>
@@ -1675,6 +1710,7 @@ function JournalActions({
   setAnswer,
   waitRemaining,
   busy,
+  finaleFromComposition = false,
   act,
 }: {
   state: SessionState;
@@ -1684,6 +1720,7 @@ function JournalActions({
   setAnswer: (value: string) => void;
   waitRemaining: number;
   busy: boolean;
+  finaleFromComposition?: boolean;
   act: (
     action: "continue" | "confirm" | "answer" | "choice" | "timer" | "puzzle" | "puzzleHint",
     extra?: JsonObject,
@@ -1697,6 +1734,17 @@ function JournalActions({
       </div>
     );
   if (currentBlock?.blockType === "sequencePuzzle") {
+    const composition = compositionViewSchema.safeParse(currentBlock.configuration);
+    if (composition.success)
+      return (
+        <ComposedPuzzle
+          key={currentBlock.id}
+          puzzle={composition.data}
+          busy={busy}
+          onAttempt={(puzzleIntent) => act("puzzle", { puzzleBlockId: currentBlock.id, puzzleIntent })}
+          onHint={(hintIndex) => void act("puzzleHint", { puzzleBlockId: currentBlock.id, hintIndex })}
+        />
+      );
     const puzzle = sequencePuzzleViewSchema.safeParse(currentBlock.configuration);
     if (!puzzle.success) return <p role="status">This puzzle is unavailable. Contact your Captain.</p>;
     return (
@@ -1775,7 +1823,7 @@ function JournalActions({
         : String(
             currentBlock?.configuration.buttonLabel ??
               currentBlock?.configuration.primaryLabel ??
-              platformCopy.continueVoyage.value,
+              (finaleFromComposition ? "Finish Voyage" : platformCopy.continueVoyage.value),
           )}
     </button>
   );
