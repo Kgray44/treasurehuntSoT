@@ -6,6 +6,12 @@ import { canonicalAccountForLegacyActor } from "@/wayfarer/accounts";
 import { publishTaleSessionEvent } from "@/lib/events";
 import { providerForBlock } from "@/chronicle/block-registry";
 import { puzzleIntentSchema, puzzleDefinitionSchema, sequencePuzzleTarget } from "@/chronicle/sequence-puzzle";
+import { selectPuzzleVariant } from "@/chronicle/puzzle-composition";
+import {
+  recordedPuzzleVariant,
+  recordedPuzzleVariants,
+  puzzleVariantContextFor,
+} from "@/chronicle/puzzle-variant-source";
 import { snapshotFromStudio, parsePublishedSnapshot } from "@/chronicle/publishing";
 import { enabledSnapshotBlocks, planCanonicalCompletion } from "@/chronicle/runtime-semantics";
 import { getStudioTale } from "@/chronicle/studio-service";
@@ -126,6 +132,15 @@ const snapshotOf = (session: { previewSnapshot: string | null; version: { conten
   return parsePublishedSnapshot(value);
 };
 
+async function lastEnteredPuzzleVariant(tx: Prisma.TransactionClient, sessionId: string, blockId: string) {
+  const entry = await tx.taleSessionEvent.findFirst({
+    where: { sessionId, blockId, eventType: "blockEntered", payload: { contains: '"puzzleVariantId":' } },
+    orderBy: { sequence: "desc" },
+    select: { payload: true },
+  });
+  return recordedPuzzleVariant(entry?.payload);
+}
+
 async function appendEvent(
   tx: Prisma.TransactionClient,
   session: { id: string; publishedVersionId: string | null; draftRevisionId: string | null },
@@ -216,13 +231,32 @@ async function enterBlock(
         revealedBy: sourceId ?? sourceType,
       },
     });
+  const puzzle =
+    block.blockType === "sequencePuzzle" && block.configuration.variationSet
+      ? puzzleDefinitionSchema.safeParse(block.configuration)
+      : null;
+  const variantId =
+    puzzle && puzzle.success && puzzle.data.version === 2
+      ? selectPuzzleVariant(
+          puzzle.data,
+          puzzleVariantContextFor(snapshot, session.id)(
+            block,
+            await lastEnteredPuzzleVariant(tx, session.id, block.id),
+          ),
+        )
+      : null;
+  if (puzzle && !variantId) throw new Error("This puzzle board is unavailable. Contact your Captain.");
   const event = await appendEvent(tx, session, {
     eventType: "blockEntered",
     sourceType,
     sourceId,
     blockId: block.id,
     idempotencyKey: `${correlationId}:enter:${block.id}`,
-    payload: { chapterId: chapter?.id, blockType: block.blockType },
+    payload: {
+      chapterId: chapter?.id,
+      blockType: block.blockType,
+      ...(variantId ? { puzzleVariantId: variantId } : {}),
+    },
     correlationId,
   });
   if (snapshot.landfall) {
@@ -891,7 +925,7 @@ export async function getTaleSessionState(
     db.taleSessionEvent.findMany({
       where: { sessionId, eventType: { in: ["blockEntered", "blockCompleted", "hintReleased"] } },
       orderBy: { sequence: "asc" },
-      select: { blockId: true, eventType: true, createdAt: true },
+      select: { blockId: true, eventType: true, createdAt: true, payload: true },
     }),
     db.taleSessionEvent.findMany({
       where: { sessionId },
@@ -932,10 +966,13 @@ export async function getTaleSessionState(
       .filter(([key, value]) => key.startsWith("choice:") && typeof value === "string")
       .map(([key, value]) => [key.slice("choice:".length), String(value)]),
   );
+  const puzzleVariantFor = puzzleVariantContextFor(snapshot, session.id);
+  const selectedVariants = recordedPuzzleVariants(journalEvents);
   const playerBlock = block
     ? projectPlayerBlock(block, {
         releasedHintCount: releasedHintCounts.get(block.id),
         locationContextReached: observationContextReached(block, landfallEvents),
+        puzzleVariant: puzzleVariantFor(block, selectedVariants.get(block.id)),
       })
     : null;
   const presentationHistory = buildCanonicalPlayerPresentationHistory(presentationEvents);
@@ -959,6 +996,7 @@ export async function getTaleSessionState(
             const projected = projectPlayerBlock(candidate, {
               releasedHintCount: releasedHintCounts.get(candidate.id),
               locationContextReached: observationContextReached(candidate, landfallEvents),
+              puzzleVariant: puzzleVariantFor(candidate, selectedVariants.get(candidate.id)),
             });
             if (!projected) return null;
             const complete = completedAt.get(candidate.id) ?? null;
@@ -1075,6 +1113,7 @@ export async function interactWithTaleSession(
     hintIndex?: number;
   },
   authorizedPlayer = false,
+  authorizedPlayerProfileId?: string,
 ) {
   const session = await db.taleSession.findUniqueOrThrow({ where: { id: sessionId }, include: { version: true } });
   if (!authorizedPlayer && (!token || digest(token) !== session.accessTokenHash))
@@ -1085,6 +1124,8 @@ export async function interactWithTaleSession(
   const snapshot = snapshotOf(session);
   const block = blockById(snapshot, session.currentBlockId);
   if (!block) throw new Error("The current Passage is unavailable.");
+  const puzzleSourceId =
+    block.blockType === "sequencePuzzle" && authorizedPlayer ? (authorizedPlayerProfileId ?? null) : null;
   if (input.action === "puzzleHint") {
     if (block.blockType !== "sequencePuzzle" || input.puzzleBlockId !== block.id)
       throw new Error("This Passage does not accept a puzzle hint request.");
@@ -1120,6 +1161,7 @@ export async function interactWithTaleSession(
       return appendEvent(tx, session, {
         eventType: "hintReleased",
         sourceType: "player",
+        sourceId: puzzleSourceId,
         blockId: block.id,
         idempotencyKey: `puzzle-hint:${sessionId}:${block.id}:${index}`,
         payload: { assistance: "authoredHint", index },
@@ -1161,10 +1203,15 @@ export async function interactWithTaleSession(
           distinct: ["blockId"],
         })
       : [];
+    const recordedVariantId =
+      definition.data.version === 2 && definition.data.variationSet
+        ? await lastEnteredPuzzleVariant(db, sessionId, block.id)
+        : undefined;
     const target = sequencePuzzleTarget(
       block,
       input.puzzleIntent,
       new Set(visits.flatMap(({ blockId }) => (blockId ? [blockId] : []))),
+      puzzleVariantContextFor(snapshot, session.id)(block, recordedVariantId),
     );
     if (target === undefined) throw new Error("This puzzle is unavailable. Contact your Captain.");
     if (!target)
@@ -1219,6 +1266,19 @@ export async function interactWithTaleSession(
         current.currentSequence !== session.currentSequence)
     )
       throw new Error("The story has already advanced.");
+    if (block.blockType === "sequencePuzzle" && block.configuration.version === 2) {
+      const locked = await tx.taleSession.updateMany({
+        where: {
+          id: sessionId,
+          currentBlockId: block.id,
+          currentSequence: current.currentSequence,
+          status: "ACTIVE",
+          captainAuthorityState: current.captainAuthorityState,
+        },
+        data: { lastHeartbeatAt: new Date() },
+      });
+      if (!locked.count) throw new Error("The puzzle changed. Reopen the current Passage before trying again.");
+    }
     if (block.blockType === "locationObservation") {
       const arrivals = await tx.taleSessionEvent.findMany({
         where: { sessionId, blockId: block.id, eventType: "landfallWaypointConfirmed" },
@@ -1263,7 +1323,7 @@ export async function interactWithTaleSession(
         verificationRequestId: request.id,
         correlationId: input.idempotencyKey,
       });
-    return completeBlock(tx, current, snapshot, block, "player", null, input.idempotencyKey, selectedTarget);
+    return completeBlock(tx, current, snapshot, block, "player", puzzleSourceId, input.idempotencyKey, selectedTarget);
   });
   emit(sessionId, event);
   return { accepted: true, state: await getTaleSessionState(sessionId, token, false, authorizedPlayer) };
@@ -1837,6 +1897,46 @@ export async function captainSessionAction(
         idempotencyKey: input.idempotencyKey,
         payload: { reason: input.reason ?? null },
       });
+    }
+    if (input.action === "releaseHint") {
+      const activeBlock = blockById(snapshotOf(current), current.currentBlockId);
+      if (
+        blockById(snapshot, session.currentBlockId)?.blockType === "sequencePuzzle" &&
+        activeBlock?.id !== session.currentBlockId
+      )
+        throw new CaptainCommandConflictError();
+      if (activeBlock?.blockType === "sequencePuzzle") {
+        if (!hasCaptainAuthority(current, actor) || current.captainAuthorityState === "VACANT")
+          throw new Error("This Voyage has no active Captain authority for the puzzle.");
+        const definition = puzzleDefinitionSchema.safeParse(activeBlock.configuration);
+        if (!definition.success) throw new Error("This puzzle is unavailable.");
+        const locked = await tx.taleSession.updateMany({
+          where: {
+            id: sessionId,
+            currentBlockId: activeBlock.id,
+            currentSequence: input.expectedSequence ?? session.currentSequence,
+            status: "ACTIVE",
+            captainId: current.captainId,
+            captainAccountId: current.captainAccountId,
+            captainAuthorityState: current.captainAuthorityState,
+          },
+          data: { lastHeartbeatAt: new Date() },
+        });
+        if (!locked.count) throw new CaptainCommandConflictError();
+        const index = await tx.taleSessionEvent.count({
+          where: { sessionId, blockId: activeBlock.id, eventType: "hintReleased" },
+        });
+        if (index >= (definition.data.hints?.length ?? 0))
+          throw new Error("This puzzle has no further authored hints.");
+        return appendEvent(tx, current, {
+          eventType: "hintReleased",
+          sourceType: "captain",
+          sourceId: actorId,
+          blockId: activeBlock.id,
+          idempotencyKey: input.idempotencyKey,
+          payload: { privateReason: input.reason ?? null, assistance: "captainHint", index },
+        });
+      }
     }
     if (input.action === "presentation" || input.action === "releaseHint")
       return appendEvent(tx, current, {

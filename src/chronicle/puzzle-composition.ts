@@ -68,6 +68,21 @@ const condition = input.extend({
   optional: z.boolean().optional(),
 });
 const named = z.object({ id: puzzleId, label }).strict();
+const puzzleAlternative = named.extend({
+  appearance,
+  keypads: z
+    .array(z.strictObject({ componentId: puzzleId, rotation: z.number().int().min(1).max(11) }))
+    .max(compositionLimit),
+});
+const variationSetSchema = z.strictObject({
+  version: z.literal(1),
+  selection: z.discriminatedUnion("mode", [
+    z.strictObject({ mode: z.literal("fixed"), id: puzzleId }),
+    z.strictObject({ mode: z.literal("edition") }),
+    z.strictObject({ mode: z.literal("voyage") }),
+  ]),
+  alternatives: z.array(puzzleAlternative).min(1).max(3),
+});
 const objective = named.extend({ match: z.enum(["all", "any"]), conditions: z.array(condition).max(compositionLimit) });
 const strategy = named.extend({
   objectiveIds: z.array(puzzleId).max(16),
@@ -90,10 +105,13 @@ export const compositionDraftSchema = z
     fallback: z.object({ outcomeId: puzzleId, label }).strict().optional(),
     hints: z.array(z.string().max(500)).max(5).optional(),
     moments: puzzleMomentsSchema.optional(),
+    variationSet: variationSetSchema.optional(),
   })
   .strict();
 
 export type PuzzleComposition = z.infer<typeof compositionDraftSchema>;
+export type PuzzleAlternative = z.infer<typeof puzzleAlternative>;
+export const originalPuzzleVariant = "original";
 
 export function isInteractive(part: PuzzleComponent): part is InteractiveComponent {
   return part.kind !== "note" && part.kind !== "frame";
@@ -238,7 +256,95 @@ export const puzzleCompositionSchema = compositionDraftSchema.superRefine((defin
   if (new Set(moments.map(({ passageId, role }) => JSON.stringify([passageId, role]))).size !== moments.length) {
     reject(["moments"], "Each puzzle moment needs a distinct role and Passage.");
   }
+  const variations = definition.variationSet;
+  if (variations) {
+    const ids = new Set([originalPuzzleVariant]);
+    const boards = new Set([JSON.stringify([definition.appearance, []])]);
+    for (const [index, alternative] of variations.alternatives.entries()) {
+      const path = ["variationSet", "alternatives", index];
+      if (ids.has(alternative.id)) reject([...path, "id"], "Each board needs a distinct identity.");
+      ids.add(alternative.id);
+      const keypads = new Map<string, number>();
+      for (const [keypadIndex, { componentId, rotation }] of alternative.keypads.entries()) {
+        const part = parts.get(componentId);
+        if (
+          part?.kind !== "keypad" ||
+          rotation >= part.options.length ||
+          new Set(part.options).size !== part.options.length ||
+          keypads.has(componentId)
+        ) {
+          reject(
+            [...path, "keypads", keypadIndex],
+            "Choose one arrangement for an existing keypad with distinct symbols.",
+          );
+        }
+        keypads.set(componentId, rotation);
+      }
+      const board = JSON.stringify([alternative.appearance, [...keypads].sort()]);
+      if (boards.has(board)) reject(path, "Change this board's appearance or keypad arrangement.");
+      boards.add(board);
+    }
+    if (variations.selection.mode === "fixed" && !ids.has(variations.selection.id)) {
+      reject(["variationSet", "selection"], "Choose an existing board for fixed selection.");
+    }
+  }
 });
+
+export type PuzzleVariantContext = Readonly<{
+  editionSeed: string;
+  voyageSeed: string;
+  blockId: string;
+  recordedVariantId?: string;
+}>;
+
+/** This selection algorithm is pinned by variation-set version 1. */
+export function selectPuzzleVariant(definition: PuzzleComposition, context?: PuzzleVariantContext): string | null {
+  const set = definition.variationSet;
+  if (!set) return originalPuzzleVariant;
+  const recorded = context?.recordedVariantId;
+  if (recorded !== undefined) {
+    return recorded === originalPuzzleVariant || set.alternatives.some(({ id }) => id === recorded) ? recorded : null;
+  }
+  if (set.selection.mode === "fixed") return set.selection.id;
+  if (!context) return null;
+  const seed = JSON.stringify([
+    "puzzle-variation-v1",
+    set.selection.mode,
+    context.editionSeed,
+    context.blockId,
+    set.selection.mode === "voyage" ? context.voyageSeed : null,
+  ]);
+  let hash = 0x811c9dc5;
+  for (const byte of new TextEncoder().encode(seed)) hash = Math.imul(hash ^ byte, 0x01000193);
+  const index = (hash >>> 0) % (set.alternatives.length + 1);
+  return index === 0 ? originalPuzzleVariant : set.alternatives[index - 1].id;
+}
+
+/** A rotation is a bijection on keypad indices, including indices in every answer. */
+export function materializePuzzleVariant(definition: PuzzleComposition, id: string): PuzzleComposition | null {
+  if (id === originalPuzzleVariant) return definition;
+  const alternative = definition.variationSet?.alternatives.find((candidate) => candidate.id === id);
+  if (!alternative) return null;
+  const rotations = new Map(alternative.keypads.map(({ componentId, rotation }) => [componentId, rotation]));
+  const keypads = new Map<string, { size: number; rotation: number }>();
+  const components = definition.components.map((part) => {
+    const rotation = rotations.get(part.id);
+    if (part.kind !== "keypad" || rotation === undefined || rotation >= part.options.length) return part;
+    keypads.set(part.id, { size: part.options.length, rotation });
+    return { ...part, options: [...part.options.slice(rotation), ...part.options.slice(0, rotation)] };
+  });
+  if (keypads.size !== rotations.size) return null;
+  const objectives = definition.objectives.map((goal) => ({
+    ...goal,
+    conditions: goal.conditions.map((criterion) => {
+      const keypad = keypads.get(criterion.componentId);
+      if (!keypad || !Array.isArray(criterion.value)) return criterion;
+      const { size, rotation } = keypad;
+      return { ...criterion, value: criterion.value.map((index) => (index + size - rotation) % size) };
+    }),
+  }));
+  return { ...definition, appearance: alternative.appearance, components, objectives };
+}
 
 export const compositionIntentSchema = z
   .object({

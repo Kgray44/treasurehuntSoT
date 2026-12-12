@@ -92,6 +92,74 @@ async function saved(page: Page) {
   });
 }
 
+test("a Creator rehearses a sibling and the Player keeps the selected board after reconnect", async ({
+  page,
+}, info) => {
+  await openWorkshop(page);
+  await createPuzzle(page, "Harbor signal code");
+  await page
+    .getByRole("complementary", { name: "Mechanism palette" })
+    .getByRole("button", { name: "Keypad", exact: true })
+    .click();
+  await page.getByRole("textbox", { name: "Player objective" }).fill("Send the harbor signal with 2.");
+  await page
+    .getByRole("group", { name: "Keypad", exact: true })
+    .getByRole("button", { name: "2", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Use current setting as the solution" }).click();
+  await addHint(page, "The second numeral is the harbor signal.");
+  await page.getByRole("link", { name: "Passages", exact: true }).click();
+  await addFinale(page, "Harbor answers");
+  await saved(page);
+  await page.getByRole("link", { name: "Puzzle Workshop", exact: true }).click();
+  await openPuzzle(page, "Harbor signal code");
+  await chooseDestination(page, "Solved destination", "Harbor answers");
+
+  await page.getByRole("button", { name: "Variations", exact: true }).click();
+  await page.getByRole("button", { name: "Add Alternative", exact: true }).click();
+  const sibling = page.getByRole("article", { name: "Alternative 1" });
+  await sibling.getByLabel("Keypad key order").selectOption("1");
+  await page.getByLabel("Choose a board").selectOption("fixed");
+  await page.getByLabel("Fixed board").selectOption({ label: "Alternative 1" });
+  await screenshot(page, info, "variation-siblings");
+  await page.getByRole("button", { name: "Playtest", exact: true }).click();
+  await page.getByLabel("Rehearse board").selectOption({ label: "Alternative 1" });
+  const keys = (tab: Page) => tab.getByRole("group", { name: "Keypad", exact: true });
+  await expect(keys(page).getByRole("button").first()).toHaveText("2");
+  await keys(page).getByRole("button", { name: "2", exact: true }).click();
+  await page.getByRole("button", { name: "Try solution", exact: true }).click();
+  await expect(page.getByRole("status", { name: "Puzzle preview outcome" })).toContainText("Harbor answers");
+  await screenshot(page, info, "variation-rehearsal");
+  await saved(page);
+
+  const opening = page.context().waitForEvent("page");
+  await page.getByRole("button", { name: "Play from this puzzle", exact: true }).click();
+  const player = await opening;
+  await player.waitForURL("**/session/**");
+  const endpoint = `/api/play/sessions/${new URL(player.url()).pathname.split("/").at(-1)}`;
+  async function expectPlayerBoard() {
+    const open = player.getByRole("button", { name: "Open the journal" });
+    await expect(open.or(keys(player)).first()).toBeVisible();
+    if (await open.isVisible()) await open.click();
+    await expect(keys(player).getByRole("button").first()).toHaveText("2");
+    const response = await player.request.get(endpoint);
+    expect(response.ok()).toBe(true);
+    const configuration = (await response.json()).block.configuration;
+    expect(configuration).toMatchObject({ releasedHints: [] });
+    expect(configuration).not.toHaveProperty("variationSet");
+    expect(configuration).not.toHaveProperty("objectives");
+  }
+  await expectPlayerBoard();
+  await player.reload();
+  await expectPlayerBoard();
+  await screenshot(player, info, "variation-player-reconnected");
+  await keys(player).getByRole("button", { name: "2", exact: true }).click();
+  await player.getByRole("button", { name: "Try solution", exact: true }).click();
+  await expect
+    .poll(async () => (await (await player.request.get(endpoint)).json()).block?.title)
+    .toBe("Harbor answers");
+});
+
 test("a first-time Creator builds a combination lock and saves an isolated copy from the private Library", async ({
   page,
 }, info) => {

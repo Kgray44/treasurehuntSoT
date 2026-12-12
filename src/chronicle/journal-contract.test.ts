@@ -40,7 +40,8 @@ describe("Chronicle journal contract", () => {
       sanitizePlayerObject({
         body: "Safe story",
         acceptedAnswers: ["secret"],
-        nested: { captainInstruction: "Jump ahead", publicLabel: "Safe label" },
+        variationSet: { alternatives: [{ label: "Unselected board" }] },
+        nested: { captainInstruction: "Jump ahead", privateReason: "Captain audit", publicLabel: "Safe label" },
         choices: [{ label: "North", hiddenConsequence: "Private ending", targetBlockId: "north" }],
       }),
     ).toEqual({

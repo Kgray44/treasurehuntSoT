@@ -1,7 +1,9 @@
 import type { PublishedTaleSnapshot } from "@/chronicle/types";
+import { originalPuzzleVariant, selectPuzzleVariant } from "@/chronicle/puzzle-composition";
+import { puzzleDefinitionSchema } from "@/chronicle/sequence-puzzle";
 import { enabledSnapshotBlocks } from "@/chronicle/runtime-semantics";
 import { DRYDOCK_FAULT_CATALOG } from "@/drydock/simulation/faults";
-import type { DrydockSimulationResult } from "@/drydock/simulation/engine";
+import type { DrydockPuzzleOutcome, DrydockSimulationResult } from "@/drydock/simulation/engine";
 import { drydockSimulationSourceChecksum } from "@/drydock/simulation/source";
 
 export type DrydockCoverageReport = Readonly<{
@@ -16,6 +18,7 @@ export type DrydockCoverageReport = Readonly<{
   expectedEndingBlockIds: readonly string[];
   coveredEndingBlockIds: readonly string[];
   uncoveredEndingBlockIds: readonly string[];
+  puzzleOutcomes?: Readonly<{ expected: readonly DrydockPuzzleOutcome[]; uncovered: readonly DrydockPuzzleOutcome[] }>;
   coveredStateDigests: readonly string[];
   coveredProviderOutcomes: readonly string[];
   coveredEnvironmentModes: readonly string[];
@@ -28,7 +31,7 @@ export type DrydockCoverageReport = Readonly<{
 
 export type DrydockScenarioSuggestion = Readonly<{
   id: string;
-  kind: "UNCOVERED_BLOCK" | "UNCOVERED_EDGE" | "UNCOVERED_ENDING" | "UNCOVERED_FAULT";
+  kind: "UNCOVERED_BLOCK" | "UNCOVERED_EDGE" | "UNCOVERED_ENDING" | "UNCOVERED_FAULT" | "UNCOVERED_PUZZLE_OUTCOME";
   sourceChecksum: string;
   target: string;
   safeHint: string;
@@ -76,6 +79,32 @@ export function createDrydockCoverageReport(
   const uncoveredBlockIds = expectedBlockIds.filter((id) => !coveredBlockIds.includes(id));
   const uncoveredEdgeIds = expectedEdgeIds.filter((id) => !coveredEdgeIds.includes(id));
   const uncoveredEndingBlockIds = expectedEndingBlockIds.filter((id) => !coveredEndingBlockIds.includes(id));
+  const expectedPuzzleOutcomes = enabledSnapshotBlocks(snapshot).flatMap((block): DrydockPuzzleOutcome[] => {
+    if (block.blockType !== "sequencePuzzle" || !block.configuration.variationSet) return [];
+    const parsed = puzzleDefinitionSchema.safeParse(block.configuration);
+    if (!parsed.success || parsed.data.version !== 2 || !parsed.data.variationSet) return [];
+    const set = parsed.data.variationSet;
+    const selected = selectPuzzleVariant(parsed.data, {
+      blockId: block.id,
+      editionSeed: sourceChecksum,
+      voyageSeed: "",
+    });
+    const variants =
+      set.selection.mode === "voyage"
+        ? [originalPuzzleVariant, ...set.alternatives.map(({ id }) => id)]
+        : selected
+          ? [selected]
+          : [];
+    return variants.flatMap<DrydockPuzzleOutcome>((variant) =>
+      block.connections.map(({ connectionType }) => [block.id, variant, connectionType]),
+    );
+  });
+  const coveredPuzzleOutcomes = new Set(
+    results.flatMap((result) => (result.coverage.puzzleOutcomes ?? []).map((outcome) => JSON.stringify(outcome))),
+  );
+  const uncoveredPuzzleOutcomes = expectedPuzzleOutcomes.filter(
+    (outcome) => !coveredPuzzleOutcomes.has(JSON.stringify(outcome)),
+  );
   return {
     sourceChecksum,
     executedScenarioIds: results.map((result) => result.scenarioId).sort(),
@@ -88,6 +117,9 @@ export function createDrydockCoverageReport(
     expectedEndingBlockIds,
     coveredEndingBlockIds,
     uncoveredEndingBlockIds,
+    ...(expectedPuzzleOutcomes.length > 0
+      ? { puzzleOutcomes: { expected: expectedPuzzleOutcomes, uncovered: uncoveredPuzzleOutcomes } }
+      : {}),
     coveredStateDigests,
     coveredProviderOutcomes,
     coveredEnvironmentModes,
@@ -99,6 +131,7 @@ export function createDrydockCoverageReport(
       uncoveredBlockIds.length ||
       uncoveredEdgeIds.length ||
       uncoveredEndingBlockIds.length ||
+      uncoveredPuzzleOutcomes.length ||
       failedAssertionCount ||
       results.some((result) => result.status !== "COMPLETED")
         ? "INCOMPLETE_PROOF"
@@ -129,6 +162,13 @@ export function createDrydockScenarioSuggestions(report: DrydockCoverageReport):
       sourceChecksum: report.sourceChecksum,
       target,
       safeHint: "Add a bounded Scenario that reaches this ending.",
+    })),
+    ...(report.puzzleOutcomes?.uncovered ?? []).map(([block, variant, outcome]) => ({
+      id: `puzzle:${JSON.stringify([block, variant, outcome])}`,
+      kind: "UNCOVERED_PUZZLE_OUTCOME" as const,
+      sourceChecksum: report.sourceChecksum,
+      target: `${block} / ${variant} / ${outcome}`,
+      safeHint: "Run a Scenario that selects this board and reaches this puzzle outcome.",
     })),
     ...report.cataloguedFaults
       .filter((target) => !report.coveredFaultIds.includes(target))

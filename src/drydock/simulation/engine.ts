@@ -1,5 +1,6 @@
 import type { JsonObject, PublishedTaleSnapshot } from "@/chronicle/types";
-import { sequencePuzzleTarget } from "@/chronicle/sequence-puzzle";
+import { puzzleDefinitionSchema, sequencePuzzleRoute } from "@/chronicle/sequence-puzzle";
+import { selectPuzzleVariant } from "@/chronicle/puzzle-composition";
 import {
   enabledSnapshotBlocks,
   planCanonicalCompletion,
@@ -36,7 +37,13 @@ export type DrydockSimulationTraceEntry = Readonly<{
   faultIds: readonly string[];
   status: DrydockSimulationStatus;
   stateDigest: string;
+  puzzleVariantId?: string;
+  puzzleBlockId?: string;
+  puzzleOutcome?: string;
 }>;
+
+type PuzzleTrace = Pick<DrydockSimulationTraceEntry, "puzzleVariantId" | "puzzleBlockId" | "puzzleOutcome">;
+export type DrydockPuzzleOutcome = readonly [blockId: string, variantId: string, outcome: string];
 
 export type DrydockSimulationCoverage = Readonly<{
   blockIds: readonly string[];
@@ -47,6 +54,7 @@ export type DrydockSimulationCoverage = Readonly<{
   eventTypes: readonly string[];
   faultIds: readonly string[];
   environmentModes: readonly string[];
+  puzzleOutcomes?: readonly DrydockPuzzleOutcome[];
 }>;
 
 export type DrydockAssertionResult = Readonly<{
@@ -106,6 +114,7 @@ function appendTrace(
   inputKind: DrydockSimulationTraceEntry["inputKind"],
   intentTypes: readonly string[],
   faultIds: readonly string[],
+  puzzle?: PuzzleTrace,
 ) {
   if (runtime.trace.length >= scenario.limits.maxTraceEntries) {
     runtime.status = "INCOMPLETE_PROOF";
@@ -120,6 +129,7 @@ function appendTrace(
     faultIds,
     status: runtime.status,
     stateDigest: stateDigest(runtime.state),
+    ...puzzle,
   });
   return true;
 }
@@ -229,20 +239,37 @@ function executeCompletion(runtime: MutableSimulation, scenario: DrydockScenario
     }
   }
   let selectedTargetId = input.kind === "CHOICE" ? input.targetBlockId : undefined;
+  let puzzle: PuzzleTrace | undefined;
   if (input.kind === "PUZZLE") {
     const block = blockAtCursor(runtime);
-    const target = block ? sequencePuzzleTarget(block, input.intent, runtime.coveredBlocks) : undefined;
-    if (target === undefined) {
+    const context = block && { blockId: block.id, editionSeed: scenario.sourceChecksum, voyageSeed: scenario.seed };
+    const route = block
+      ? sequencePuzzleRoute(block, input.intent, runtime.coveredBlocks, context ?? undefined)
+      : undefined;
+    if (route === undefined) {
       runtime.status = "FAILED";
       appendTrace(runtime, scenario, input.kind, ["error:puzzle-unavailable"], []);
       return;
     }
-    if (!target) {
+    if (block?.configuration.variationSet) {
+      const definition = puzzleDefinitionSchema.safeParse(block.configuration);
+      if (definition.success && definition.data.version === 2) {
+        const variant = selectPuzzleVariant(definition.data, context ?? undefined);
+        if (variant) {
+          puzzle = {
+            puzzleBlockId: block.id,
+            puzzleVariantId: variant,
+            ...(route && { puzzleOutcome: route.connectionType }),
+          };
+        }
+      }
+    }
+    if (!route) {
       runtime.eventTypes.add("inputRejected");
-      appendTrace(runtime, scenario, input.kind, ["inputRejected"], []);
+      appendTrace(runtime, scenario, input.kind, ["inputRejected"], [], puzzle);
       return;
     }
-    selectedTargetId = target;
+    selectedTargetId = route.targetBlockId;
   }
   const plan = planCanonicalCompletion(runtime.snapshot, runtime.state, {
     selectedTargetId,
@@ -262,6 +289,7 @@ function executeCompletion(runtime: MutableSimulation, scenario: DrydockScenario
     input.kind,
     plan.intents.map((intent) => intent.eventType),
     [],
+    puzzle,
   );
 }
 
@@ -457,6 +485,11 @@ export function runDrydockScenario(
 
   const assertions = evaluateAssertions(runtime, scenario.assertions);
   const trace = runtime.trace.map((entry) => ({ ...entry }));
+  const puzzleOutcomes = trace.flatMap<DrydockPuzzleOutcome>((entry) =>
+    entry.puzzleBlockId && entry.puzzleVariantId && entry.puzzleOutcome && entry.intentTypes.includes("blockCompleted")
+      ? [[entry.puzzleBlockId, entry.puzzleVariantId, entry.puzzleOutcome]]
+      : [],
+  );
   return {
     engineVersion: DRYDOCK_SIMULATION_ENGINE_VERSION,
     runtimeAdapterVersion: ONE_VOYAGE_TRANSITION_ADAPTER_VERSION,
@@ -479,6 +512,7 @@ export function runDrydockScenario(
       eventTypes: [...runtime.eventTypes].sort((left, right) => left.localeCompare(right, "en")),
       faultIds: [...runtime.faultIds].sort((left, right) => left.localeCompare(right, "en")),
       environmentModes: [...runtime.environmentModes].sort((left, right) => left.localeCompare(right, "en")),
+      ...(puzzleOutcomes.length > 0 ? { puzzleOutcomes } : {}),
     },
     assertions,
     traceDigest: canonicalChecksum(trace),

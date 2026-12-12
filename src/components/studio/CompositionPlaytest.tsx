@@ -3,6 +3,8 @@
 import { useState } from "react";
 import {
   compositionView,
+  materializePuzzleVariant,
+  originalPuzzleVariant,
   puzzleCompositionSchema,
   resolveComposition,
   type PuzzleComposition,
@@ -23,6 +25,7 @@ export function CompositionPlaytest({
   const [run, setRun] = useState(0);
   const [outcome, setOutcome] = useState("");
   const [hints, setHints] = useState(0);
+  const [variant, setVariant] = useState(originalPuzzleVariant);
   const evidence = Array.from(
     new Set(definition.strategies.flatMap(({ evidencePassageIds }) => evidencePassageIds ?? [])),
   );
@@ -33,6 +36,12 @@ export function CompositionPlaytest({
     hints: definition.hints?.filter((hint) => hint.trim()),
   };
   const playable = puzzleCompositionSchema.safeParse(working);
+  const preview = materializePuzzleVariant(working, variant) ?? working;
+  function reset() {
+    setOutcome("");
+    setHints(0);
+    setRun((value) => value + 1);
+  }
 
   return (
     <div className={styles.playtest}>
@@ -45,14 +54,26 @@ export function CompositionPlaytest({
             Phone
           </button>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            setOutcome("");
-            setHints(0);
-            setRun((value) => value + 1);
-          }}
-        >
+        {definition.variationSet && (
+          <label className={styles.field}>
+            Rehearse board
+            <select
+              value={variant}
+              onChange={(event) => {
+                setVariant(event.target.value);
+                reset();
+              }}
+            >
+              <option value={originalPuzzleVariant}>Original</option>
+              {definition.variationSet.alternatives.map(({ id, label }) => (
+                <option key={id} value={id}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <button type="button" onClick={reset}>
           Reset playtest
         </button>
       </div>
@@ -81,14 +102,14 @@ export function CompositionPlaytest({
       <div className={styles.previewFrame} data-device={size}>
         <ComposedPuzzle
           key={run}
-          puzzle={compositionView(working, hints)}
+          puzzle={compositionView(preview, hints)}
           busy={false}
           compact={size === "phone"}
           onHint={(index) => setHints(index + 1)}
           onAttempt={async (intent) => {
             const id =
               playable.success &&
-              resolveComposition(playable.data, intent, new Set(evidence.filter((value) => !missing.includes(value))));
+              resolveComposition(preview, intent, new Set(evidence.filter((value) => !missing.includes(value))));
             const name = id && definition.outcomes.find((candidate) => candidate.id === id)?.label;
             const next = id && destination?.(id);
             setOutcome(name ? (next ? `${name} → ${next}` : name) : "");

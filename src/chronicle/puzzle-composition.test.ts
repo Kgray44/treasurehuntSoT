@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { sequencePuzzleTarget, puzzleDefinitionSchema } from "@/chronicle/sequence-puzzle";
+import { puzzleView, sequencePuzzleTarget, puzzleDefinitionSchema } from "@/chronicle/sequence-puzzle";
+import { materializePuzzleVariant, selectPuzzleVariant } from "@/chronicle/puzzle-composition";
+import { recordedPuzzleVariants } from "@/chronicle/puzzle-variant-source";
 import type { PublishedBlock } from "@/chronicle/types";
 
 const wheel = {
@@ -39,7 +41,7 @@ const definition = {
 };
 
 function passage(
-  configuration = definition,
+  configuration: PublishedBlock["configuration"] = definition,
   connections = [{ connectionType: "PUZZLE:station-replies", targetBlockId: "reply" }],
 ) {
   return {
@@ -60,6 +62,107 @@ const submit = (wheelValue: number, switchValue: boolean) => ({
     { componentId: "wheel", value: wheelValue },
     { componentId: "switch", value: switchValue },
   ],
+});
+
+const keypadConfig = {
+  ...definition,
+  components: [{ ...wheel, kind: "keypad", options: ["Moon", "Star", "Tide"], capacity: 3 }],
+  objectives: [{ ...definition.objectives[0], conditions: [{ componentId: "wheel", value: [0, 2, 0] }] }],
+  variationSet: {
+    version: 1,
+    selection: { mode: "voyage" },
+    alternatives: [
+      { id: "night", label: "Night board", appearance: "signal", keypads: [{ componentId: "wheel", rotation: 1 }] },
+    ],
+  },
+};
+
+describe("bounded puzzle variation siblings", () => {
+  const context = { editionSeed: "published-definition", blockId: "workbench-puzzle", voyageSeed: "voyage" };
+  const intent = (value: number[]) => ({ kind: "compose", inputs: [{ componentId: "wheel", value }] });
+
+  it("holds a Voyage's board constant across reconnects and permits more than one seeded board", () => {
+    const parsed = puzzleDefinitionSchema.parse(keypadConfig);
+    if (parsed.version !== 2) throw new Error("Expected a composed puzzle.");
+    const chosen = selectPuzzleVariant(parsed, context);
+    expect(selectPuzzleVariant(structuredClone(parsed), { ...context })).toBe(chosen);
+    const boards = new Set(
+      Array.from({ length: 32 }, (_, index) =>
+        selectPuzzleVariant(parsed, { ...context, voyageSeed: `voyage-${index}` }),
+      ),
+    );
+    expect(boards).toEqual(new Set(["original", "night"]));
+    expect(sequencePuzzleTarget(passage(keypadConfig), intent([0, 2, 0]))).toBeUndefined();
+    expect(puzzleView(parsed)).toBeNull();
+  });
+
+  it("uses one edition board for separate Voyages and preserves the published fixed choice", () => {
+    const parsed = puzzleDefinitionSchema.parse(keypadConfig);
+    if (parsed.version !== 2 || !parsed.variationSet) throw new Error("Expected authored variations.");
+    parsed.variationSet.selection = { mode: "edition" };
+    expect(selectPuzzleVariant(parsed, { ...context, voyageSeed: "another-voyage" })).toBe(
+      selectPuzzleVariant(parsed, context),
+    );
+    parsed.variationSet.selection = { mode: "fixed", id: "night" };
+    expect(selectPuzzleVariant(parsed)).toBe("night");
+    expect(materializePuzzleVariant(parsed, "missing")).toBeNull();
+  });
+
+  it("uses the entry receipt for replay and refuses a board absent from the pinned definition", () => {
+    const parsed = puzzleDefinitionSchema.parse(keypadConfig);
+    if (parsed.version !== 2) throw new Error("Expected a composed puzzle.");
+    const block = passage(keypadConfig);
+    const receipts = recordedPuzzleVariants([
+      { blockId: block.id, eventType: "blockEntered", payload: '{"puzzleVariantId":"night"}' },
+      { blockId: block.id, eventType: "blockEntered", payload: "{}" },
+      { blockId: block.id, eventType: "hintReleased", payload: '{"puzzleVariantId":"original"}' },
+    ]);
+    const replay = { ...context, editionSeed: "different-checksum", recordedVariantId: receipts.get(block.id) };
+    expect(puzzleView(parsed, 0, replay)).toMatchObject({ appearance: "signal" });
+    expect(sequencePuzzleTarget(block, intent([2, 1, 2]), undefined, replay)).toBe("reply");
+    expect(puzzleView(parsed, 0, { ...replay, recordedVariantId: "unknown-board" })).toBeNull();
+  });
+
+  it("rotates key positions and matches the same symbols with no unreleased hints or answer data", () => {
+    const fixed = {
+      ...keypadConfig,
+      variationSet: { ...keypadConfig.variationSet, selection: { mode: "fixed", id: "night" } },
+    };
+    const view = puzzleView(puzzleDefinitionSchema.parse(fixed), 1);
+    expect(view).toMatchObject({ appearance: "signal", releasedHints: ["Power the radio."] });
+    expect(view).toHaveProperty("components.0.options", ["Star", "Tide", "Moon"]);
+    expect(view).not.toHaveProperty("objectives");
+    expect(view).not.toHaveProperty("strategies");
+    expect(view).not.toHaveProperty("variationSet");
+    expect(JSON.stringify(view)).not.toContain("Use the star.");
+    expect(sequencePuzzleTarget(passage(fixed), intent([0, 2, 0]))).toBeNull();
+    expect(sequencePuzzleTarget(passage(fixed), intent([2, 1, 2]))).toBe("reply");
+    expect(sequencePuzzleTarget(passage(fixed), { ...intent([0, 2, 0]), variantId: "original" })).toBeNull();
+  });
+
+  it.each([
+    { ...keypadConfig.variationSet, selection: { mode: "fixed", id: "missing" } },
+    { ...keypadConfig.variationSet, selection: { mode: "player" } },
+    { ...keypadConfig.variationSet, alternatives: [{ ...keypadConfig.variationSet.alternatives[0], id: "original" }] },
+    {
+      ...keypadConfig.variationSet,
+      alternatives: [
+        { ...keypadConfig.variationSet.alternatives[0], keypads: [{ componentId: "wheel", rotation: 3 }] },
+      ],
+    },
+    {
+      ...keypadConfig.variationSet,
+      alternatives: [
+        { ...keypadConfig.variationSet.alternatives[0], keypads: [{ componentId: "removed", rotation: 1 }] },
+      ],
+    },
+    {
+      ...keypadConfig.variationSet,
+      alternatives: [{ ...keypadConfig.variationSet.alternatives[0], appearance: "brass", keypads: [] }],
+    },
+  ])("rejects unsupported selection and invalid variation arrangements", (variationSet) => {
+    expect(puzzleDefinitionSchema.safeParse({ ...keypadConfig, variationSet }).success).toBe(false);
+  });
 });
 
 describe("composed Chronicle puzzles", () => {
