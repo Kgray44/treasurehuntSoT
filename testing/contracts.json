@@ -21,6 +21,7 @@
           "src/components/studio/StudioNoEditableDraftState.tsx",
           "src/components/studio/PuzzleWorkshop.tsx",
           "src/components/studio/PuzzleWorkshop.module.css",
+          "src/components/studio/PuzzleVariations.tsx",
           "src/components/studio/CompositionEditor.tsx",
           "src/components/studio/CompositionPlaytest.tsx",
           "src/components/studio/PuzzleFlow.tsx",
@@ -40,12 +41,14 @@
           "src/chronicle/sequence-puzzle.ts",
           "src/chronicle/puzzle-composition.ts",
           "src/chronicle/puzzle-moments.ts",
+          "src/chronicle/puzzle-variant-source.ts",
           "src/chronicle/journal-contract.ts",
           "src/chronicle/progression.ts",
           "src/chronicle/studio-service.ts",
           "src/drydock/graph.ts",
           "src/drydock/contracts/parser.ts",
           "src/drydock/simulation/engine.ts",
+          "src/drydock/simulation/coverage.ts",
           "src/drydock/simulation/schema.ts",
           "src/studio/reusable-library-service.ts"
         ],
@@ -61,7 +64,9 @@
           "WORKSHOP_REOPENED",
           "WORKSHOP_ENGINEERING",
           "WORKSHOP_BOARD_CONTROL",
-          "WORKSHOP_REHEARSED"
+          "WORKSHOP_REHEARSED",
+          "WORKSHOP_VARIATION_CONFIGURED",
+          "WORKSHOP_VARIATION_REHEARSAL_AVAILABLE"
         ],
         "devices": ["DESKTOP", "MOBILE"],
         "roles": ["CREATOR"],
@@ -89,7 +94,9 @@
         "recordingRequired": true,
         "limitations": [
           "Workshop uses canonical Passage connections for available story paths. The pending shared named Branch Editor and Scene bindings require accepted owning contracts.",
-          "On-request hints and 2D mechanisms use the existing Voyage Player policy. The private Puzzle Library versions a starter independently of its Chronicle copy. Crew variants and Community distribution are later increments."
+          "On-request hints and 2D mechanisms use the existing Voyage Player policy. The private Puzzle Library versions a starter independently of its Chronicle copy. Crew variants and Community distribution are later increments.",
+          "Captain-released hints use the Voyage Player policy. Crew eligibility, individual completion, and puzzle timers require accepted owning contracts.",
+          "Variation siblings support board appearance and rearrangement of distinct keypad symbols with the same authored clues and outcomes. Fixed and edition selection qualify the board reachable for the current source. Voyage selection requires a Drydock Scenario Suite to witness every eligible board and named outcome."
         ],
         "roleSetup": {
           "CREATOR": {
@@ -360,6 +367,141 @@
                 "name": "Deterministic route graph",
                 "text": "canonical Passage connection",
                 "state": "WORKSHOP_ENGINEERING"
+              },
+              {
+                "action": "click",
+                "role": "link",
+                "name": "← Studio"
+              },
+              {
+                "action": "assert",
+                "role": "heading",
+                "name": "Voyagewright Studio",
+                "text": "Voyagewright Studio",
+                "state": "LIBRARY_RETURNED",
+                "path": "/studio/library",
+                "returnPath": true
+              }
+            ]
+          },
+          {
+            "id": "creator-configures-variation-sibling",
+            "roles": ["CREATOR"],
+            "outcome": "The Creator adds a sibling board in Puzzle Workshop, sees it in the rehearsal choices, and can solve the puzzle and return to Studio.",
+            "steps": [
+              {
+                "action": "click",
+                "role": "link",
+                "name": "Create Chronicle"
+              },
+              {
+                "action": "assert",
+                "role": "heading",
+                "name": "Create a Chronicle",
+                "text": "Create a Chronicle",
+                "state": "CREATION_ENTRY",
+                "path": "/studio/tales/new",
+                "kind": "outcome",
+                "meaning": "The Creator reaches the Chronicle creation choices through the visible Library action."
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Create Manually Begin with a blank canvas. Shape your Chapters and Passages as inspiration strikes. Begin creating →"
+              },
+              {
+                "action": "click",
+                "role": "link",
+                "name": "Puzzle Workshop"
+              },
+              {
+                "action": "assert",
+                "role": "heading",
+                "name": "Puzzle Workshop",
+                "text": "Puzzle Workshop",
+                "state": "WORKSHOP_EMPTY"
+              },
+              {
+                "action": "fill",
+                "role": "textbox",
+                "name": "Puzzle title",
+                "value": "The harbor signal"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Create puzzle"
+              },
+              {
+                "action": "fill",
+                "role": "textbox",
+                "name": "Player objective",
+                "value": "Arrange the harbor signals."
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Add a rotary wheel"
+              },
+              {
+                "action": "assert",
+                "role": "button",
+                "name": "Next Rotary wheel symbol",
+                "text": "›",
+                "state": "WORKSHOP_BOARD_CONTROL"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Use current setting as the solution"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Variations"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Add Alternative"
+              },
+              {
+                "action": "assert",
+                "role": "article",
+                "name": "Alternative 1",
+                "text": "Board name",
+                "state": "WORKSHOP_VARIATION_CONFIGURED"
+              },
+              {
+                "action": "assert",
+                "role": "status",
+                "name": "Chronicle save status",
+                "text": "Saved at",
+                "state": "PUZZLE_CONFIGURED"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Playtest"
+              },
+              {
+                "action": "assert",
+                "role": "combobox",
+                "name": "Rehearse board",
+                "text": "Alternative 1",
+                "state": "WORKSHOP_VARIATION_REHEARSAL_AVAILABLE"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Try solution"
+              },
+              {
+                "action": "assert",
+                "role": "status",
+                "name": "Puzzle preview outcome",
+                "text": "Solved",
+                "state": "WORKSHOP_REHEARSED"
               },
               {
                 "action": "click",

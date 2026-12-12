@@ -24,7 +24,7 @@ vi.mock("@/chronicle/api", () => ({
   apiError: () => Response.json({ error: "request failed" }, { status: 400 }),
 }));
 
-import { GET } from "./route";
+import { GET, POST } from "./route";
 
 const context = { params: Promise.resolve({ sessionId: "voyage-1" }) };
 
@@ -65,5 +65,24 @@ describe("Project Helm Phase 1 Player Voyage projection boundary", () => {
 
     expect(response.status).toBe(401);
     expect(mocks.state).not.toHaveBeenCalled();
+  });
+
+  it("attributes a puzzle response to the authorized profile across device sessions", async () => {
+    mocks.csrf.mockResolvedValue(true);
+    mocks.rate.mockReturnValue({ allowed: true });
+    mocks.interact.mockResolvedValue({ accepted: true });
+    const action = { action: "puzzle", playerId: "forged-profile", idempotencyKey: "puzzle-1" };
+    for (const identitySessionId of ["phone", "desktop"]) {
+      mocks.authorize.mockResolvedValue({ kind: "identity", playerId: "profile-1", identitySessionId });
+      const response = await POST(
+        new Request("https://example.test/api/play/sessions/voyage-1", {
+          method: "POST",
+          body: JSON.stringify(action),
+        }),
+        context,
+      );
+      expect(response.status).toBe(200);
+      expect(mocks.interact).toHaveBeenLastCalledWith("voyage-1", undefined, action, true, "profile-1");
+    }
   });
 });

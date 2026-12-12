@@ -3,10 +3,13 @@ import { parsePublishedSnapshot } from "@/chronicle/publishing";
 import { parseJsonArray, type JsonObject, type PublishedBlock } from "@/chronicle/types";
 import {
   emptyJournalReadingState,
+  projectPlayerBlock,
   sanitizePlayerObject,
   type PlayerJournalReadingState,
   type PlayerJournalReadingStateInput,
 } from "@/chronicle/journal-contract";
+import { recordedPuzzleVariants, puzzleVariantContextFor } from "@/chronicle/puzzle-variant-source";
+import type { PuzzleVariantContext } from "@/chronicle/puzzle-composition";
 import { captainParticipationProjection } from "@/helm/captain-participation";
 import {
   aggregateCrewPresence,
@@ -26,12 +29,15 @@ function safeObject(value: JsonObject) {
   return sanitizePlayerObject(value);
 }
 
-function safeBlock(block: PublishedBlock) {
+function safeBlock(block: PublishedBlock, puzzleVariant?: PuzzleVariantContext, releasedHintCount?: number) {
   return {
     id: block.id,
     blockType: block.blockType,
     title: block.title,
-    configuration: safeObject(block.configuration),
+    configuration:
+      block.blockType === "sequencePuzzle"
+        ? (projectPlayerBlock(block, { puzzleVariant, releasedHintCount })?.configuration ?? {})
+        : safeObject(block.configuration),
     presentation: safeObject(block.presentation ?? {}),
   };
 }
@@ -363,12 +369,23 @@ export async function getPlayerArchive(playerId: string, playthroughId: string) 
   const playthrough = membership.playthrough;
   const snapshot = parsePublishedSnapshot(version.contentSnapshot);
   const visited = new Set(playthrough.events.map((event) => event.blockId).filter(Boolean) as string[]);
+  const releasedHints = new Map<string, number>();
+  for (const event of playthrough.events) {
+    if (event.blockId && event.eventType === "hintReleased")
+      releasedHints.set(event.blockId, (releasedHints.get(event.blockId) ?? 0) + 1);
+  }
+  const puzzleVariantFor = puzzleVariantContextFor(snapshot, playthrough.id);
+  const selectedVariants = recordedPuzzleVariants(playthrough.events);
   const chapters = snapshot.chapters
     .map((chapter) => ({
       id: chapter.id,
       title: chapter.title,
       subtitle: chapter.subtitle,
-      blocks: chapter.blocks.filter((block) => visited.has(block.id)).map(safeBlock),
+      blocks: chapter.blocks
+        .filter((block) => visited.has(block.id))
+        .map((block) =>
+          safeBlock(block, puzzleVariantFor(block, selectedVariants.get(block.id)), releasedHints.get(block.id)),
+        ),
     }))
     .filter((chapter) => chapter.blocks.length);
   const assetIds = new Set<string>([

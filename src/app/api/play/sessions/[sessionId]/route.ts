@@ -42,6 +42,7 @@ export async function POST(request: Request, context: { params: Promise<{ sessio
         access.kind === "legacy" ? access.token : undefined,
         await request.json(),
         access.kind === "identity",
+        access.kind === "identity" ? access.playerId : undefined,
       ),
     );
   } catch (cause) {

@@ -27,6 +27,9 @@ function semanticTraceEntry(entry: DrydockSimulationTraceEntry) {
     faultIds: entry.faultIds,
     status: entry.status,
     stateDigest: entry.stateDigest,
+    puzzleVariantId: entry.puzzleVariantId,
+    puzzleBlockId: entry.puzzleBlockId,
+    puzzleOutcome: entry.puzzleOutcome,
   };
 }
 

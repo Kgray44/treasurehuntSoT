@@ -21,6 +21,7 @@ import {
   type PuzzleValues,
 } from "@/components/player/journal/ComposedPuzzle";
 import { CompositionPlaytest } from "./CompositionPlaytest";
+import { PuzzleVariations } from "./PuzzleVariations";
 import { findComponentPosition, makeComponent, mechanismPalette, positionComponent } from "./puzzle-workshop-model";
 import {
   PassagePicker,
@@ -34,7 +35,7 @@ import type { Block } from "./studio-types";
 import styles from "./PuzzleWorkshop.module.css";
 
 type Mode = "Guided" | "Detailed" | "Engineering";
-type View = "design" | "logic" | "playtest";
+type View = "design" | "logic" | "playtest" | "variations";
 const appearanceLabels = { brass: "Brass", porcelain: "Porcelain", signal: "Signal", observatory: "Observatory" };
 const paletteType = "application/x-voyagewright-puzzle-part";
 
@@ -523,6 +524,9 @@ export function CompositionEditor({
           <button type="button" aria-pressed={activeView === "playtest"} onClick={() => setView("playtest")}>
             Playtest
           </button>
+          <button type="button" aria-pressed={activeView === "variations"} onClick={() => setView("variations")}>
+            Variations
+          </button>
         </div>
         <div className={`${styles.segment} ${styles.authorModes}`} role="group" aria-label="Authoring mode">
           {(["Guided", "Detailed", "Engineering"] as const).map((item) => (
@@ -546,6 +550,17 @@ export function CompositionEditor({
           definition={definition}
           destination={candidateLabel}
           discoveryLabel={(id) => candidates.find(({ block }) => block.id === id)?.block.title}
+        />
+      )}
+      {activeView === "variations" && (
+        <PuzzleVariations
+          definition={definition}
+          onChange={(set) =>
+            change((draft) => {
+              if (set) draft.variationSet = set;
+              else delete draft.variationSet;
+            })
+          }
         />
       )}
       {activeView === "logic" && (

@@ -6,8 +6,11 @@ import {
   compositionIntentSchema,
   compositionView,
   hasCompositionRoutes,
+  materializePuzzleVariant,
   puzzleCompositionSchema,
   resolveComposition,
+  selectPuzzleVariant,
+  type PuzzleVariantContext,
 } from "@/chronicle/puzzle-composition";
 export { puzzleMomentsSchema, puzzleMomentRoles } from "@/chronicle/puzzle-moments";
 import { puzzleMomentRoles } from "@/chronicle/puzzle-moments";
@@ -176,6 +179,7 @@ export const sequencePuzzleIntentSchema = z.discriminatedUnion("kind", [
 ]);
 export type SequencePuzzleIntent = z.infer<typeof sequencePuzzleIntentSchema>;
 export const puzzleIntentSchema = z.union([sequencePuzzleIntentSchema, compositionIntentSchema]);
+export type PuzzleIntent = z.infer<typeof puzzleIntentSchema>;
 
 export function resolveSequencePuzzle(
   definition: SequencePuzzleDefinition,
@@ -235,29 +239,44 @@ export function hasPuzzleRoutes(definition: PuzzleDefinition, edges: Parameters<
   return definition.version === 2 ? hasCompositionRoutes(definition, edges) : hasSequencePuzzleRoutes(edges);
 }
 
-export function puzzleView(definition: PuzzleDefinition, releasedHintCount?: number) {
-  return definition.version === 2
-    ? compositionView(definition, releasedHintCount)
-    : sequencePuzzleView(definition, releasedHintCount);
+export function puzzleView(definition: PuzzleDefinition, releasedHintCount?: number, context?: PuzzleVariantContext) {
+  if (definition.version === 1) return sequencePuzzleView(definition, releasedHintCount);
+  const id = selectPuzzleVariant(definition, context);
+  const selected = id && materializePuzzleVariant(definition, id);
+  return selected ? compositionView(selected, releasedHintCount) : null;
 }
 
 /** Undefined means the puzzle can't run. Null means a playable puzzle rejected the submitted order. */
-export function sequencePuzzleTarget(
+export function sequencePuzzleRoute(
   block: PublishedBlock,
   intent: unknown,
   visited?: ReadonlySet<string>,
-): string | null | undefined {
+  context?: PuzzleVariantContext,
+) {
   if (block.blockType !== "sequencePuzzle") return undefined;
   const parsed = puzzleDefinitionSchema.safeParse(block.configuration);
   if (!parsed.success || !hasPuzzleRoutes(parsed.data, block.connections)) return undefined;
   const definition = parsed.data;
   if (definition.version === 2) {
     if (block.connections.some(({ targetBlockId }) => targetBlockId === block.id)) return undefined;
-    const outcome = resolveComposition(definition, intent, visited);
+    const id = selectPuzzleVariant(definition, context);
+    const selected = id && materializePuzzleVariant(definition, id);
+    if (!selected) return undefined;
+    const outcome = resolveComposition(selected, intent, visited);
     if (!outcome) return null;
-    return block.connections.find((edge) => edge.connectionType === compositionConnectionType(outcome))?.targetBlockId;
+    return block.connections.find((edge) => edge.connectionType === compositionConnectionType(outcome));
   }
   const outcome = resolveSequencePuzzle(definition, intent);
   if (!outcome) return null;
-  return block.connections.find((edge) => edge.connectionType === outcome)?.targetBlockId;
+  return block.connections.find((edge) => edge.connectionType === outcome);
+}
+
+export function sequencePuzzleTarget(
+  block: PublishedBlock,
+  intent: unknown,
+  visited?: ReadonlySet<string>,
+  context?: PuzzleVariantContext,
+): string | null | undefined {
+  const route = sequencePuzzleRoute(block, intent, visited, context);
+  return route ? route.targetBlockId : route;
 }
