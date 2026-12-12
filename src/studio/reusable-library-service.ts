@@ -13,6 +13,7 @@ import {
   type ReusableContentEnvelope,
 } from "@/studio/reusable-content";
 import type { Block, DraftState } from "@/components/studio/studio-types";
+import { compositionDraftSchema } from "@/chronicle/puzzle-composition";
 import { parseJsonObject } from "@/chronicle/types";
 import { getStudioTale } from "@/chronicle/studio-service";
 import { drydockDraftInputFromStudio, validateDrydockDraftContracts } from "@/drydock/incremental";
@@ -391,6 +392,17 @@ export async function createBlockPreset(
     locationIds: new Set<string>(),
     providerIds: new Set<string>(),
   };
+  if (block.blockType === "sequencePuzzle" && block.configuration.version === 2) {
+    // Story moments belong to the source Chronicle. The private starter carries the puzzle design only.
+    const composition = compositionDraftSchema.safeParse(block.configuration);
+    if (composition.success) {
+      block.configuration = {
+        ...composition.data,
+        moments: [],
+        strategies: composition.data.strategies.map((rule) => ({ ...rule, evidencePassageIds: undefined })),
+      };
+    }
+  }
   assertReusableCaptureSafe([block]);
   assertReusableParameterDefinitions([block], input.parameters ?? []);
   collectDependencyIds(block.configuration, collected);

@@ -1,0 +1,50 @@
+{
+  "title": "The celestial map",
+  "configuration": {
+    "version": 2,
+    "participation": "VOYAGE_PLAYER",
+    "prompt": "Match the marked tiles to the right targets.",
+    "appearance": "porcelain",
+    "components": [
+      {
+        "id": "16947e97-7967-4083-af18-68720e2321a0",
+        "label": "Matching board",
+        "x": 0,
+        "y": 0,
+        "width": 12,
+        "surface": "metal",
+        "kind": "match",
+        "options": ["☀ Sun", "☾ Moon", "✦ Star"],
+        "targets": ["Day", "Night", "Beacon"]
+      }
+    ],
+    "objectives": [
+      {
+        "id": "guided-objective",
+        "label": "Correct board setting",
+        "match": "all",
+        "conditions": [
+          {
+            "componentId": "16947e97-7967-4083-af18-68720e2321a0",
+            "value": [0, 1, 2]
+          }
+        ]
+      }
+    ],
+    "outcomes": [
+      {
+        "id": "solved",
+        "label": "Solved"
+      }
+    ],
+    "strategies": [
+      {
+        "id": "guided-solution",
+        "label": "Recorded board setting",
+        "objectiveIds": ["guided-objective"],
+        "outcomeId": "solved"
+      }
+    ]
+  },
+  "routes": []
+}

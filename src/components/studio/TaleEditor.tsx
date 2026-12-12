@@ -1,6 +1,14 @@
 "use client";
 
 import styles from "./ChronicleAuthoring.module.css";
+import { PuzzleWorkshop } from "@/components/studio/PuzzleWorkshop";
+import { compositionConnectionType, compositionDraftSchema } from "@/chronicle/puzzle-composition";
+import { createPuzzleComposition, type WorkshopStarter } from "@/components/studio/puzzle-workshop-model";
+import {
+  defaultPuzzleOutcomeLabels,
+  sequencePuzzleDraftSchema,
+  sequencePuzzleOutcomeTypes,
+} from "@/chronicle/sequence-puzzle";
 
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -209,10 +217,23 @@ function PublishHostBridge({ onReady }: { onReady: (host: SceneHostHandle) => vo
 export function TaleEditor({
   taleId,
   initialSection = "story",
+  initialPassageId,
+  initialPuzzleChapterId,
   authenticated,
 }: {
   taleId: string;
-  initialSection?: "story" | "settings" | "assets" | "locations" | "landfall" | "artifacts" | "versions" | "trials";
+  initialSection?:
+    | "story"
+    | "settings"
+    | "assets"
+    | "locations"
+    | "landfall"
+    | "artifacts"
+    | "versions"
+    | "trials"
+    | "puzzles";
+  initialPassageId?: string;
+  initialPuzzleChapterId?: string;
   authenticated: boolean;
 }) {
   const { requestAction, dialog } = useActionDialog();
@@ -222,8 +243,8 @@ export function TaleEditor({
   const stateMotion = resolvePlatformMotionToken("state", mode);
   const [data, setData] = useState<EditorData | null>(null);
   const [draft, setDraft] = useState<DraftState | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(initialPassageId ?? null);
+  const [selectedIds, setSelectedIds] = useState<string[]>(initialPassageId ? [initialPassageId] : []);
   const [past, setPast] = useState<DraftState[]>([]);
   const [future, setFuture] = useState<DraftState[]>([]);
   const [dirty, setDirty] = useState(false);
@@ -452,7 +473,7 @@ export function TaleEditor({
     setReusableParameterDraft({ key: "", label: "", type: "TEXT", required: true, helpText: "", destinationPath: "" });
   }
 
-  async function saveSelectedAsPreset() {
+  async function saveSelectedAsPreset(workshop = false) {
     if (!data || !draft || !selected) return;
     if (dirty && !(await save(draft, false))) return;
     setReusableError("");
@@ -464,13 +485,81 @@ export function TaleEditor({
         action: "create-preset",
         name,
         blockId: selected.block.id,
-        parameters: reusableParameters,
+        parameters: workshop ? [] : reusableParameters,
+        ...(workshop ? { tags: ["puzzle-workshop"] } : {}),
       }),
     });
     const body = (await response.json()) as { error?: string };
     if (!response.ok) return setReusableError(body.error ?? "The Passage preset could not be saved.");
-    setLibraryTab("reuse");
+    if (!workshop) setLibraryTab("reuse");
     await loadReusableItems();
+  }
+
+  async function readWorkshopStarter(itemId: string) {
+    const response = await fetch(`/api/studio/tales/${taleId}/reusable-content?itemId=${encodeURIComponent(itemId)}`, {
+      cache: "no-store",
+    });
+    const result = (await response.json()) as { envelope?: ReusableContentEnvelope; error?: string };
+    const envelope = result.envelope;
+    const source = envelope?.blocks[0];
+    const composition = compositionDraftSchema.safeParse(source?.configuration);
+    if (
+      !response.ok ||
+      !composition.success ||
+      !source ||
+      !envelope ||
+      envelope.kind !== "PRESET" ||
+      envelope.blocks.length !== 1 ||
+      source.blockType !== "sequencePuzzle"
+    )
+      throw new Error(result.error ?? "This starter could not be opened.");
+    return { envelope, source, definition: composition.data };
+  }
+
+  async function insertWorkshopStarter(itemId: string, chapterIndex: number) {
+    if (!data || !draft?.chapters[chapterIndex]) return;
+    setReusableLoading(true);
+    setReusableError("");
+    try {
+      const { envelope, source, definition } = await readWorkshopStarter(itemId);
+      const id = crypto.randomUUID();
+      const next = change((candidate) => {
+        candidate.chapters[chapterIndex].blocks.push({
+          id,
+          blockType: source.blockType,
+          title: source.title,
+          schemaVersion: source.schemaVersion,
+          configuration: { ...definition, moments: [] },
+          presentation: clone(source.presentation),
+          completion: clone(source.completion),
+          isEnabled: true,
+          nextBlockId: null,
+          connections: [],
+        });
+      }, "Puzzle starter pending save");
+      if (!next) return;
+      setSelectedId(id);
+      setSelectedIds([id]);
+      const saved = await save(next, false, undefined, {
+        itemId: envelope.itemId,
+        versionId: envelope.versionId,
+        sourceKind: "PRESET_APPLIED",
+        insertedBlockIds: [id],
+        insertedChapterIds: [],
+        provenance: {
+          ...envelope.attribution,
+          sourceItemId: envelope.itemId,
+          sourceVersionId: envelope.versionId,
+          modified: true,
+        },
+      });
+      if (!saved) setReusableError("The new copy is in your draft. Its Library usage could not be recorded.");
+      else await loadReusableItems();
+    } catch {
+      setReusableError("The starter could not be opened. Try again.");
+    } finally {
+      setReusableLoading(false);
+    }
   }
 
   async function saveSelectionAsFragment() {
@@ -1147,17 +1236,39 @@ export function TaleEditor({
       0,
     ) ?? 0;
 
-  function addBlock(type: string, chapterIndex: number, blockIndex?: number) {
+  function addBlock(
+    type: string,
+    chapterIndex: number,
+    blockIndex?: number,
+    puzzle?: { starter: WorkshopStarter; title: string },
+  ) {
     const definition = data?.registry.find((item) => item.type === type);
     if (!definition) return;
     const id = crypto.randomUUID();
     change((next) => {
-      const configuration = clone(definition.defaultConfiguration);
+      const configuration: JsonObject =
+        type === "sequencePuzzle" && puzzle && puzzle.starter !== "legacy"
+          ? createPuzzleComposition(puzzle.starter)
+          : clone(definition.defaultConfiguration);
+      if (type === "sequencePuzzle" && puzzle?.starter === "legacy") {
+        Object.assign(configuration, {
+          prompt: "",
+          tiles: [
+            { id: "tile-1", label: "" },
+            { id: "tile-2", label: "" },
+          ],
+          solutions: [
+            { sequence: [], outcome: "SUCCESS" },
+            { sequence: [], outcome: "CHOICE" },
+          ],
+          fallbackLabel: "",
+        });
+      }
       if (type === "setVariable") configuration.variableId = `var-${id}`;
       next.chapters[chapterIndex].blocks.splice(blockIndex ?? next.chapters[chapterIndex].blocks.length, 0, {
         id,
         blockType: type,
-        title: definition.defaultTitle,
+        title: puzzle?.title ?? definition.defaultTitle,
         configuration,
         presentation: clone(definition.defaultPresentation ?? {}),
         completion: clone(definition.defaultCompletion ?? {}),
@@ -1170,6 +1281,20 @@ export function TaleEditor({
     setSelectedIds([id]);
     setInsertedId(id);
   }
+  function duplicateWorkshopPuzzle() {
+    if (!selected) return;
+    const id = crypto.randomUUID();
+    const source = selected.block;
+    change((candidate) => {
+      const chapter = candidate.chapters.find(({ id }) => id === selected.chapter.id);
+      if (!chapter) return;
+      const index = chapter.blocks.findIndex((block) => block.id === source.id);
+      chapter.blocks.splice(index + 1, 0, { ...clone(source), id, title: `${source.title.slice(0, 114)} copy` });
+    }, "Puzzle copy pending save");
+    setSelectedId(id);
+    setSelectedIds([id]);
+  }
+
   function openInspector(id: string, origin?: HTMLElement | null) {
     if (origin) inspectorReturnFocus.current = origin;
     inspectorFocusRequested.current = true;
@@ -2070,9 +2195,49 @@ export function TaleEditor({
     );
   }
 
-  const nav = ["story", "trials", "settings", "assets", "locations", "landfall", "artifacts", "versions"] as const;
+  const nav = [
+    "story",
+    "puzzles",
+    "trials",
+    "settings",
+    "assets",
+    "locations",
+    "landfall",
+    "artifacts",
+    "versions",
+  ] as const;
+  const puzzleUrl = `/studio/tales/${encodeURIComponent(taleId)}?tool=puzzles`;
+  const currentPuzzleId = selected?.block.blockType === "sequencePuzzle" ? selected.block.id : null;
+  const referencedPuzzles =
+    selected && initialSection === "story"
+      ? draft.chapters.flatMap((chapter) =>
+          chapter.blocks.flatMap((block) => {
+            if (block.blockType !== "sequencePuzzle") return [];
+            const puzzle = sequencePuzzleDraftSchema.safeParse(block.configuration);
+            const composition = compositionDraftSchema.safeParse(block.configuration);
+            const moments = composition.success ? composition.data.moments : puzzle.success ? puzzle.data.moments : [];
+            const roles = (moments ?? [])
+              .filter((moment) => moment.passageId === selected.block.id)
+              .map((moment) => moment.role);
+            const arrivals = (block.connections ?? [])
+              .filter((edge) => edge.targetBlockId === selected.block.id)
+              .flatMap((edge) => {
+                if (composition.success)
+                  return composition.data.outcomes
+                    .filter(({ id }) => compositionConnectionType(id) === edge.connectionType)
+                    .map(({ label }) => label);
+                const type = sequencePuzzleOutcomeTypes.find((outcome) => outcome === edge.connectionType);
+                return type
+                  ? [(puzzle.success && puzzle.data.outcomeLabels?.[type]) || defaultPuzzleOutcomeLabels[type]]
+                  : [];
+              });
+            return roles.length || arrivals.length ? [{ block, roles, arrivals }] : [];
+          }),
+        )
+      : [];
   const navLabels = {
     story: "Passages",
+    puzzles: "Puzzle Workshop",
     trials: "Sea Trials",
     settings: "Chronicle Details",
     assets: "Assets",
@@ -2086,6 +2251,7 @@ export function TaleEditor({
       <motion.main
         ref={root}
         className={`tale-editor ${styles["chronicle-editor"]}`}
+        data-editor-tool={initialSection}
         layout={mode !== "reduced"}
         data-motion-mode={mode}
         onClickCapture={async (event) => {
@@ -2118,6 +2284,7 @@ export function TaleEditor({
           <PublishHostBridge onReady={(host) => (publishHost.current = host)} />
         </SceneHost>
         <StudioStatusHeader
+          compact={initialSection === "puzzles"}
           taleId={taleId}
           title={draft.tale.title}
           onTitleChange={(title) =>
@@ -2164,7 +2331,13 @@ export function TaleEditor({
             <Link
               key={item}
               className={initialSection === item ? "active" : ""}
-              href={item === "story" ? `/studio/tales/${taleId}` : `/studio/tales/${taleId}/${item}`}
+              href={
+                item === "story"
+                  ? `/studio/tales/${taleId}`
+                  : item === "puzzles"
+                    ? puzzleUrl
+                    : `/studio/tales/${taleId}/${item}`
+              }
             >
               {initialSection === item && (
                 <motion.span className="studio-active-section" layoutId="studio-active-section" />
@@ -2419,14 +2592,16 @@ export function TaleEditor({
             </motion.div>
           ) : null}
         </AnimatePresence>
-        <StudioSelectionToolbar
-          selectedTitle={selected?.block.title ?? null}
-          selectionCount={selectedIds.length}
-          onPreview={() => setPreviewBlock(true)}
-          onPreviewFromHere={() => selected && void preview(selected.block.id)}
-          onCloseInspector={closeInspector}
-          onMoveSelection={moveSelectionToNextChapter}
-        />
+        {initialSection !== "puzzles" && (
+          <StudioSelectionToolbar
+            selectedTitle={selected?.block.title ?? null}
+            selectionCount={selectedIds.length}
+            onPreview={() => setPreviewBlock(true)}
+            onPreviewFromHere={() => selected && void preview(selected.block.id)}
+            onCloseInspector={closeInspector}
+            onMoveSelection={moveSelectionToNextChapter}
+          />
+        )}
         {initialSection === "story" && (
           <DndContext
             sensors={dndSensors}
@@ -3090,6 +3265,9 @@ export function TaleEditor({
                         <button className="chapter-add" onClick={() => addBlock("narrative", chapterIndex)}>
                           + {studioCopy.addPassage.value}
                         </button>
+                        <Link className="chapter-add" href={`${puzzleUrl}&chapter=${encodeURIComponent(chapter.id)}`}>
+                          Add Puzzle
+                        </Link>
                       </SortableContext>
                     )}
                   </motion.article>
@@ -3108,6 +3286,27 @@ export function TaleEditor({
               >
                 {selected && selectedDefinition ? (
                   <>
+                    {currentPuzzleId && (
+                      <Link
+                        className="brass-button"
+                        href={`${puzzleUrl}&puzzle=${encodeURIComponent(currentPuzzleId)}`}
+                      >
+                        Open in Puzzle Workshop
+                      </Link>
+                    )}
+                    {referencedPuzzles.length > 0 && (
+                      <nav aria-label="Puzzle references">
+                        <ul>
+                          {referencedPuzzles.map(({ block, roles, arrivals }) => (
+                            <li key={block.id}>
+                              <Link href={`${puzzleUrl}&puzzle=${encodeURIComponent(block.id)}`}>{block.title}</Link>
+                              {" · "}
+                              {[...roles.map((role) => role.toLowerCase()), ...arrivals].join(", ")}
+                            </li>
+                          ))}
+                        </ul>
+                      </nav>
+                    )}
                     <ContractAwareInspector
                       block={selected.block}
                       chapter={selected.chapter}
@@ -3477,6 +3676,45 @@ export function TaleEditor({
               </aside>
             </section>
           </div>
+        )}
+        {initialSection === "puzzles" && (
+          <PuzzleWorkshop
+            taleId={taleId}
+            chapters={draft.chapters}
+            chapterId={initialPuzzleChapterId}
+            selected={currentPuzzleId && selected ? selected : undefined}
+            onSelect={(id) => {
+              setSelectedId(id);
+              setSelectedIds([id]);
+            }}
+            onCreate={(chapterIndex, starter, title) =>
+              addBlock("sequencePuzzle", chapterIndex, undefined, { starter, title })
+            }
+            onChange={updateSelected}
+            onDuplicate={duplicateWorkshopPuzzle}
+            library={{
+              items: reusableItems.filter((item) => item.kind === "PRESET" && item.tags.includes("puzzle-workshop")),
+              loading: reusableLoading,
+              error: reusableError,
+              onOpen: loadReusableItems,
+              onSave: async () => {
+                setReusableLoading(true);
+                try {
+                  await saveSelectedAsPreset(true);
+                } catch {
+                  setReusableError("The puzzle could not be saved as a starter. Try again.");
+                } finally {
+                  setReusableLoading(false);
+                }
+              },
+              onInsert: insertWorkshopStarter,
+              onInspect: async (itemId) => (await readWorkshopStarter(itemId)).definition,
+            }}
+            onPreview={() => setPreviewBlock(true)}
+            onPlay={() => {
+              if (currentPuzzleId) void preview(currentPuzzleId);
+            }}
+          />
         )}
         {initialSection === "trials" && (
           <>

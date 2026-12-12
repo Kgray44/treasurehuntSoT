@@ -7,7 +7,12 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { bindExperienceException, trustedExceptions } from "../../scripts/sounding-line/experience-exception.mjs";
+import {
+  assertExceptionExecution,
+  bindExperienceException,
+  exceptionSuitePlan,
+  trustedExceptions,
+} from "../../scripts/sounding-line/experience-exception.mjs";
 const sourceRoot = fileURLToPath(new URL("../..", import.meta.url));
 const installed = "408f37389e6dd358b1ab005d91f3f588405f61db";
 const registryFile = "testing/product-experience-exceptions.json";
@@ -17,7 +22,7 @@ const registryBytes = execFileSync("git", ["show", installed + ":" + registryFil
 });
 const fixed = Date.parse("2026-10-22T04:05:21Z");
 const expired = /PRODUCT_EXPERIENCE_EXCEPTION_R26_RECORD_OR_EXPIRY_CHANGED/u;
-function fixture(t, mutate = () => {}, addCandidate = () => {}) {
+function fixture(t, mutate = () => {}, addCandidate = () => {}, addBase = () => {}) {
   const temp = mkdtempSync(path.join(tmpdir(), "r26-unrelated-"));
   t.after(() => rmSync(temp, { recursive: true, force: true }));
   const root = path.join(temp, "repo");
@@ -40,6 +45,7 @@ function fixture(t, mutate = () => {}, addCandidate = () => {}) {
   writeFileSync(path.join(root, registryFile), JSON.stringify(registry));
   writeFileSync(path.join(root, "testing/contracts.json"), '{"contracts":[]}\n');
   writeFileSync(path.join(root, "scripts/sounding-line/experience-current-r26.mjs"), "// inert installed sentinel\n");
+  addBase(root, registry);
   git("add", ".");
   git("commit", "--quiet", "-m", "inert installed registry");
   const baseSha = git("rev-parse", "HEAD");
@@ -97,6 +103,61 @@ function fixture(t, mutate = () => {}, addCandidate = () => {}) {
   };
   return { root, baseSha, candidateSha, git, snapshot, cli };
 }
+
+function advanceProtectedMain(f) {
+  const main = f.git("commit-tree", f.git("rev-parse", f.baseSha + "^{tree}"), "-p", f.baseSha, "-m", "advanced main");
+  f.git("update-ref", "refs/remotes/origin/main", main);
+}
+function writeHistoryMarker(root, registry) {
+  const file = path.join(root, registry.exceptions[0].immutableHistory[0].path);
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, "retained Crossdeck evidence");
+}
+
+test("ordinary replay can use its exact protected merge base after main advances", { timeout: 120000 }, async (t) => {
+  const f = fixture(t, undefined, undefined, writeHistoryMarker);
+  advanceProtectedMain(f);
+  clock(t);
+  const before = f.snapshot();
+  const invoke = (environment) =>
+    assertExceptionExecution({ root: f.root, plan: f, kind: "experience", environment, claim: true });
+  assert.equal(await invoke({ SOUNDING_LINE_PR_NUMBER: "909" }), null);
+  assert.equal(await exceptionSuitePlan({ ...f, environment: { SOUNDING_LINE_PR_NUMBER: "910" } }), null);
+  for (const environment of [
+    { SOUNDING_LINE_PR_NUMBER: "721" },
+    { SOUNDING_LINE_PR_NUMBER: "909", SOUNDING_LINE_EXCEPTION_PHASE: "qualify" },
+    { SOUNDING_LINE_PR_NUMBER: "909", SOUNDING_LINE_EXCEPTION_LEASE: "untrusted" },
+  ]) {
+    await assert.rejects(() => invoke(environment), expired);
+  }
+  assert.deepEqual(f.snapshot(), before);
+});
+
+test("an advanced main cannot hide new campaign source or tampered history", { timeout: 120000 }, async (t) => {
+  clock(t);
+  for (const [f, error] of [
+    [fixture(t, undefined, writeHistoryMarker), expired],
+    [
+      fixture(
+        t,
+        (registry) => {
+          registry.exceptions[0].status = "RETIRED";
+        },
+        undefined,
+        writeHistoryMarker,
+      ),
+      /PRODUCT_EXPERIENCE_EXCEPTION_R26_REGISTRY_PREFIX_CHANGED/u,
+    ],
+  ]) {
+    advanceProtectedMain(f);
+    const before = f.snapshot();
+    await assert.rejects(
+      () => assertExceptionExecution({ root: f.root, plan: f, kind: "experience", environment: {} }),
+      error,
+    );
+    assert.deepEqual(f.snapshot(), before);
+  }
+});
 function clock(t) {
   t.mock.timers.enable({ apis: ["Date"], now: fixed });
 }

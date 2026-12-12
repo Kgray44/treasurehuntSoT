@@ -50,3 +50,59 @@
 :global(html[data-voyage-theme="light"]) .journalShell :global(.chronicle-session-header) {
   background-color: #f5ead4;
 }
+.composedPage {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 0.8rem;
+  width: min(100% - 1.2rem, 56rem);
+  margin: 0.75rem auto 1rem;
+  padding: clamp(0.75rem, 2vw, 1.55rem);
+  color: #fbebd3;
+  background: radial-gradient(ellipse at 12% 0, #394747, transparent 63%), #19272c;
+  border: 1px solid #cdaa7c7a;
+  border-radius: 1.12rem;
+  box-shadow: 0 1rem 2rem #0610156d;
+  overflow-wrap: anywhere;
+}
+
+.composedPage h2 {
+  margin: 0;
+  color: inherit;
+  font-family: Georgia, serif;
+  font-size: clamp(1.45rem, 4vw, 2.2rem);
+}
+
+.composedPage :is(p, ol) {
+  color: inherit;
+}
+
+@media (max-width: 780px), (orientation: landscape) and (max-height: 500px) {
+  .journalShell[data-composed-voyage="true"] :global(.journal-reading-dock) {
+    position: relative;
+    inset: auto;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0 0.55rem 0.75rem;
+  }
+  .journalShell[data-composed-voyage="true"] :global(.journal-context-tabs) {
+    width: 100%;
+  }
+  .journalShell[data-composed-voyage="true"] :global(.journal-context-drawer) {
+    bottom: 0;
+  }
+}
+.composedPage[data-ending="true"] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.composedPage .finaleCaption {
+  color: #e6c58e;
+  font-size: 0.75rem;
+  font-weight: 680;
+  margin: 0 0 0.23rem;
+}
+.journalShell[data-composed-voyage="true"] :global(.chronicle-leaf .journal-block > .eyebrow) {
+  color: #62412e;
+}

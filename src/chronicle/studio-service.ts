@@ -7,6 +7,8 @@ import {
   snapshotContainsInstalledCommunityReuse,
 } from "@/community/creator-installed-library";
 import { getBlockDefinition } from "@/chronicle/block-registry";
+import { puzzleMomentsSchema } from "@/chronicle/sequence-puzzle";
+import { compositionDraftSchema } from "@/chronicle/puzzle-composition";
 import { journalPresentationSchema } from "@/chronicle/journal-contract";
 import type { JsonObject, StudioDraftInput } from "@/chronicle/types";
 import { parseJsonObject, parsePublishedSnapshot } from "@/chronicle/types";
@@ -589,7 +591,7 @@ export async function saveStudioDraft(
       const block = flattened[index];
       const fallback = flattened[index + 1]?.id ?? null;
       const connections: Array<{ target: string; type: string; label?: string | null; condition?: string | null }> = [];
-      if (block.connections) {
+      if (block.type !== "taleComplete" && block.connections) {
         for (const connection of [...block.connections].sort(
           (left, right) => (left.orderIndex ?? 0) - (right.orderIndex ?? 0),
         )) {
@@ -616,7 +618,9 @@ export async function saveStudioDraft(
         if (allBlockIds.has(failure))
           connections.push({ target: failure, type: "FAILURE", condition: json({ result: false }) });
       }
-      if (!connections.length && fallback && block.type !== "sequencePuzzle")
+      // Terminal Passages can appear beside other endings in the same Chapter.
+      // Their composition order must never become an implicit outgoing edge.
+      if (!connections.length && fallback && block.type !== "sequencePuzzle" && block.type !== "taleComplete")
         connections.push({ target: fallback, type: "DEFAULT" });
       await tx.storyBlock.update({ where: { id: block.id }, data: { nextBlockId: connections[0]?.target ?? null } });
       for (let connectionIndex = 0; connectionIndex < connections.length; connectionIndex += 1) {
@@ -648,6 +652,30 @@ export async function archiveStudioTale(taleId: string, archived: boolean) {
     where: { id: taleId },
     data: { archivedAt: archived ? new Date() : null, status: archived ? "ARCHIVED" : undefined },
   });
+}
+
+function remapPuzzleMoments(
+  block: { blockType: string; configuration: JsonObject },
+  passageIds: ReadonlyMap<string, string>,
+): JsonObject {
+  if (block.blockType !== "sequencePuzzle") return {};
+  const composition = compositionDraftSchema.safeParse(block.configuration);
+  const moments = puzzleMomentsSchema.safeParse(block.configuration.moments);
+  if (!moments.success) return {};
+  return {
+    ...(composition.success
+      ? {
+          strategies: composition.data.strategies.map((rule) => ({
+            ...rule,
+            evidencePassageIds: rule.evidencePassageIds?.map((id) => passageIds.get(id) ?? id),
+          })),
+        }
+      : {}),
+    moments: moments.data.map((moment) => ({
+      ...moment,
+      passageId: passageIds.get(moment.passageId) ?? moment.passageId,
+    })),
+  };
 }
 
 export async function duplicateStudioTale(taleId: string, creatorId: string) {
@@ -694,6 +722,7 @@ export async function duplicateStudioTale(taleId: string, creatorId: string) {
           })),
           configuration: {
             ...block.configuration,
+            ...remapPuzzleMoments(block, blockIds),
             successTargetBlockId: remapTarget(block.configuration.successTargetBlockId),
             failureTargetBlockId: remapTarget(block.configuration.failureTargetBlockId),
             choices: Array.isArray(block.configuration.choices)
@@ -767,6 +796,7 @@ export async function restorePublishedVersionToDraft(taleId: string, versionId: 
             })),
             configuration: {
               ...block.configuration,
+              ...remapPuzzleMoments(block, blockIds),
               successTargetBlockId: remapTarget(block.configuration.successTargetBlockId),
               failureTargetBlockId: remapTarget(block.configuration.failureTargetBlockId),
               choices: Array.isArray(block.configuration.choices)
@@ -860,6 +890,7 @@ export async function forkPublishedVersion(
             })),
             configuration: {
               ...block.configuration,
+              ...remapPuzzleMoments(block, blockIds),
               successTargetBlockId: remap(block.configuration.successTargetBlockId),
               failureTargetBlockId: remap(block.configuration.failureTargetBlockId),
               choices: Array.isArray(block.configuration.choices)

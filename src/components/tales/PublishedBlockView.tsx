@@ -5,7 +5,14 @@ import { ResilientAudio, ResilientImage, ResilientVideo } from "@/components/ui/
 import { errorCopy } from "@/language/error-copy";
 import { playerCopy } from "@/language/player-copy";
 import type { JsonObject } from "@/chronicle/types";
-import { resolveSequencePuzzle, sequencePuzzleSchema, sequencePuzzleView } from "@/chronicle/sequence-puzzle";
+import {
+  defaultPuzzleOutcomeLabels,
+  resolveSequencePuzzle,
+  sequencePuzzleSchema,
+  sequencePuzzleView,
+} from "@/chronicle/sequence-puzzle";
+import { compositionDraftSchema } from "@/chronicle/puzzle-composition";
+import { CompositionPlaytest } from "@/components/studio/CompositionPlaytest";
 import { SequencePuzzle } from "@/components/player/journal/SequencePuzzle";
 import { readStayStoryMotion, resolveStoryMotion } from "@/animation/presentation/story-motion";
 
@@ -28,9 +35,18 @@ const motionClass = (presentation: JsonObject | undefined) =>
 export function PublishedBlockView({ block, assets }: { block: PlayerBlock; assets: PlayerAsset[] }) {
   const [replay, setReplay] = useState(0);
   const [puzzleOutcome, setPuzzleOutcome] = useState("");
+  const [releasedHints, setReleasedHints] = useState(0);
   const asset = (id: unknown) => assets.find((item) => item.id === id)?.url;
   const config = block.configuration;
   if (block.blockType === "sequencePuzzle") {
+    const composition = compositionDraftSchema.safeParse(config);
+    if (composition.success)
+      return (
+        <article className={`runtime-block ${motionClass(block.presentation)}`}>
+          <h3>{block.title}</h3>
+          <CompositionPlaytest key={block.id} definition={composition.data} />
+        </article>
+      );
     const puzzle = sequencePuzzleSchema.safeParse(config);
     if (!puzzle.success) return <p role="status">Complete the puzzle setup to try it here.</p>;
     return (
@@ -38,14 +54,13 @@ export function PublishedBlockView({ block, assets }: { block: PlayerBlock; asse
         <h3>{block.title}</h3>
         <p>{puzzle.data.prompt}</p>
         <SequencePuzzle
-          puzzle={sequencePuzzleView(puzzle.data)}
+          puzzle={sequencePuzzleView(puzzle.data, releasedHints)}
           busy={false}
+          onHint={(index) => setReleasedHints(index + 1)}
           onAttempt={async (intent) => {
             const outcome = resolveSequencePuzzle(puzzle.data, intent);
             setPuzzleOutcome(
-              outcome
-                ? { SUCCESS: "Solved outcome", CHOICE: "Alternate outcome", FAILURE: "Fallback outcome" }[outcome]
-                : "",
+              outcome ? `${(puzzle.data.outcomeLabels ?? defaultPuzzleOutcomeLabels)[outcome]} outcome` : "",
             );
             return Boolean(outcome);
           }}
