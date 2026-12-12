@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "scope": "Reviewed synthetic browser experience",
+  "reviewer": "independent Product Experience Engineering context /root/experience_review",
+  "verdict": "PASS",
+  "iterations": 3,
+  "captures": [
+    {
+      "name": "creator-camera-active.png",
+      "finding": "Source, usable-view guidance, recording and exit controls are visible above the preview. The active state and focus are identifiable.",
+      "sha256": "775c57d343830fa0226af8d4ac0c3e3ac73e18b638b452578e8a2b3a5ff30482"
+    },
+    {
+      "name": "creator-camera-denied.png",
+      "finding": "Denial offers a specific retry and preserves access to the Vision Waypoint Library.",
+      "sha256": "bdf13929ffcb5efb6eb266aabedb7dc52d01f3ee39de8a8d6f901fece8e755c2"
+    },
+    {
+      "name": "player-camera-mobile.png",
+      "finding": "The narrow layout preserves guidance, both exits and the optional-capture explanation.",
+      "sha256": "238c11cf84c954bead856a5e528f742ac699a35517942454a53532705c74649a"
+    },
+    {
+      "name": "creator-clip-review.png",
+      "finding": "Playback, trim fields, evidence metadata, storage consent and save and discard controls are unobstructed. The keyboard journey verifies focus on the review heading and completes a protected save after retry.",
+      "sha256": "39b914dd61f7315fc7baf36603035444c5ce60d686505a31928d09b7f2ffb3b5"
+    }
+  ],
+  "resolved": [
+    "Move quality and recording actions ahead of the preview.",
+    "Keep focus and announce changed capture states.",
+    "Focus the review heading and recapture with every form row visible.",
+    "Verify successful protected save after a failed upload."
+  ],
+  "evidenceProvenance": "Synthetic accounts and camera stream, actual rendered application, synthetic scanner. No physical qualification.",
+  "productSourceRevision": "53ce20092640b43aeafa7a5d49eabd3dcaef0583",
+  "framingFollowup": {
+    "productSourceRevision": "13b395233d02b156e417f7e5350f46fc2968191a",
+    "reviewer": "independent Product Experience Engineering context /root/experience_review",
+    "scope": "Narrow Creator camera with a small synthetic subject",
+    "verdict": "PASS",
+    "capture": {
+      "name": "creator-camera-framing.png",
+      "sha256": "2cb048e340dd6b7cfe37c041091bfd0855336a4dbe84916856e84c687cdd4d5d"
+    },
+    "observations": [
+      "The framing guidance is readable above the live preview with both exit controls visible and an explicit active camera status.",
+      "The conditional guidance makes no identification or waypoint verification claim. The browser test uses Enter to start and cancel and confirms source release."
+    ],
+    "limitation": "The local development badge covers part of a return note outside the guidance and actions."
+  }
+}
