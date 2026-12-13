@@ -13,6 +13,7 @@ import { createRequire } from "node:module";
 import { withVerificationStage, observeVerificationFailure } from "./verification-diagnostics.mjs";
 import { runBrowserAuthority, writeBrowserReceiptAndExit } from "./browser-authority.mjs";
 import { browserSuiteProfiles } from "./browser-suite-profiles.mjs";
+import { revealWorkshopCatalogRow, validateWorkshopCatalogNavigation } from "./experience-sc04-workshop-catalog.mjs";
 import {
   readSc07ReplayFixture,
   resolveSc07ReplayContext,
@@ -459,6 +460,7 @@ export async function runExperienceJourney({
   accessibilityCheck,
 }) {
   const roomsSurfaceNavigation = validateRoomsSurfaceNavigation(contract, journey);
+  const workshopCatalogStep = validateWorkshopCatalogNavigation(contract, journey);
   if (
     roomsSurfaceNavigation &&
     (role !== "CREATOR" || !["DESKTOP", "MOBILE"].includes(device) || !["NORMAL", "REDUCED"].includes(motionMode))
@@ -581,6 +583,7 @@ export async function runExperienceJourney({
     );
   const beforeContinuity = await readContinuity();
   const unobscuredActions = [];
+  let workshopCatalogNavigation;
   for (const { index, step, applicable } of contextual.steps) {
     if (!applicable) continue;
     if (step.feedbackBoundary && step.action !== "assert") fail("FEEDBACK_BOUNDARY_INVALID");
@@ -612,6 +615,12 @@ export async function runExperienceJourney({
           : sc07Fixture && step.action === "fill" && step.role === "label"
             ? page.getByLabel(step.name, { exact: true })
             : page.getByRole(step.role, { name: step.name, exact: true });
+      if (index === workshopCatalogStep)
+        workshopCatalogNavigation = {
+          step: index,
+          keyboard: "Enter",
+          controls: await revealWorkshopCatalogRow(page, target, device),
+        };
       if (nativeSummary) {
         await page
           .locator("details:not([open]) > summary")
@@ -823,6 +832,7 @@ export async function runExperienceJourney({
       visibleActions,
       ...(savedSceneReloads.length ? { savedSceneReloads } : {}),
       ...(nativeDisclosures.length ? { nativeDisclosures } : {}),
+      ...(workshopCatalogNavigation ? { workshopCatalogNavigation } : {}),
       ...(contextual.evidence ? { stepContext: contextual.evidence } : {}),
       ...(unobscuredActions.length ? { unobscuredActions } : {}),
       returnPathVerified,
