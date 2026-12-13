@@ -158,6 +158,93 @@ test("an advanced main cannot hide new campaign source or tampered history", { t
     assert.deepEqual(f.snapshot(), before);
   }
 });
+test("ordinary replay at current trusted main uses bounded indexed recognition", { timeout: 120000 }, async (t) => {
+  const good = fixture(t, undefined, undefined, writeHistoryMarker);
+  const newHistory = fixture(t, undefined, writeHistoryMarker);
+  const tampered = fixture(
+    t,
+    (registry) => {
+      registry.exceptions[0].status = "RETIRED";
+    },
+    undefined,
+    writeHistoryMarker,
+  );
+  for (const f of [good, newHistory, tampered]) f.git("update-ref", "refs/remotes/origin/main", f.baseSha);
+  clock(t);
+  let authority = good,
+    count = false,
+    reads = 0;
+  const nativeExec = childProcess.execFileSync;
+  // Simulate the fixture's protected install: real Git objects and refs are
+  // read from the chosen synthetic authority, never from candidate claims.
+  t.mock.method(childProcess, "execFileSync", function (command, args, options) {
+    if (command === "git") {
+      if (count && ++reads > 100) throw new Error("CURRENT_BASE_IMMUTABLE_READ_BUDGET_EXCEEDED");
+      if (options?.cwd && path.resolve(options.cwd) === path.resolve(sourceRoot)) {
+        if (args.join(" ") === "rev-parse HEAD") return authority.baseSha + "\n";
+        return Reflect.apply(nativeExec, this, [command, args, { ...options, cwd: authority.root }]);
+      }
+    }
+    return Reflect.apply(nativeExec, this, [command, args, options]);
+  });
+  syncBuiltinESMExports();
+  t.after(() => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
+  const invoke = (f, environment = { SOUNDING_LINE_PR_NUMBER: "910" }) =>
+    assertExceptionExecution({ root: f.root, plan: f, kind: "experience", environment, claim: true });
+  const before = good.snapshot();
+  count = true;
+  assert.equal(await invoke(good), null);
+  count = false;
+  assert(reads <= 100, `current-base scope exceeded 100 immutable Git reads: ${reads}`);
+  t.diagnostic(`current-base recognition: ${reads} Git reads`);
+  assert.equal(await exceptionSuitePlan({ ...good, environment: { SOUNDING_LINE_PR_NUMBER: "910" } }), null);
+  for (const environment of [
+    { SOUNDING_LINE_PR_NUMBER: "721" },
+    { SOUNDING_LINE_PR_NUMBER: "721", SOUNDING_LINE_EXCEPTION_PHASE: "qualify" },
+    { SOUNDING_LINE_PR_NUMBER: "721", SOUNDING_LINE_EXCEPTION_LEASE: "untrusted" },
+    { SOUNDING_LINE_PR_NUMBER: "721", SOUNDING_LINE_R26_LOCAL_LEASE: "untrusted" },
+  ])
+    await assert.rejects(() => invoke(good, environment), expired);
+  // The historical R26 clock admits the registry, not this synthetic attempt.
+  // An explicit campaign must still fail its normal exact source/execution gate.
+  t.mock.timers.setTime(Date.parse("2026-10-22T03:59:59Z"));
+  assert(trustedExceptions(good.root, good.baseSha).some((record) => record.version === 26));
+  await assert.rejects(
+    () => invoke(good, { SOUNDING_LINE_PR_NUMBER: "721" }),
+    (error) => {
+      // The inert repository intentionally does not contain the historical
+      // trusted ancestor. Reaching the real exact-ancestor check proves the
+      // active registry did not make this synthetic candidate ordinary.
+      assert.equal(error.status, 128);
+      assert.match(
+        error.message,
+        new RegExp(`^Command failed: git merge-base --is-ancestor [a-f0-9]{40} ${good.baseSha}\\b`, "u"),
+      );
+      assert.doesNotMatch(error.message, expired);
+      return true;
+    },
+  );
+  t.mock.timers.setTime(fixed);
+  assert.deepEqual(good.snapshot(), before);
+  authority = newHistory;
+  // Local refs alone must not obtain the bounded path for a forged current tip.
+  reads = 0;
+  count = true;
+  await assert.rejects(() => invoke(good), /CURRENT_BASE_IMMUTABLE_READ_BUDGET_EXCEEDED/u);
+  count = false;
+  assert.deepEqual(good.snapshot(), before);
+  const campaignBefore = newHistory.snapshot();
+  await assert.rejects(() => invoke(newHistory), expired);
+  assert.deepEqual(newHistory.snapshot(), campaignBefore);
+  authority = tampered;
+  const tamperedBefore = tampered.snapshot();
+  await assert.rejects(() => invoke(tampered), /PRODUCT_EXPERIENCE_EXCEPTION_R26_REGISTRY_PREFIX_CHANGED/u);
+  assert.deepEqual(tampered.snapshot(), tamperedBefore);
+});
+
 function clock(t) {
   t.mock.timers.enable({ apis: ["Date"], now: fixed });
 }
