@@ -6,6 +6,10 @@ import {
   reviewedEvidenceAdoption,
 } from "./experience-reviewed-adoption.mjs";
 import { SC07_CONTRACT, SC07_PROFILE } from "./experience-sc07-context.mjs";
+import {
+  validateWorkshopCatalogEvidence,
+  validateWorkshopCatalogNavigation,
+} from "./experience-sc04-workshop-catalog.mjs";
 import { REVIEW_DIMENSIONS } from "./experience-review-dimensions.mjs";
 import { inheritSourceFailure, sourceDiagnosticGit } from "./source-diagnostics.mjs";
 import { readSourceSnapshotBatches } from "./source-snapshot-batches.mjs";
@@ -470,6 +474,7 @@ export function validateExperienceContract(contract) {
     validateRoomReloadJourney(contract, journey);
     validateRoomsSurfaceNavigation(contract, journey);
     validateSceneSavedConfirmation(contract, journey);
+    validateWorkshopCatalogNavigation(contract, journey);
     if (!journey.steps.some((step) => step.action === "click")) fail("NATURAL_JOURNEY_REQUIRED", journey.id);
     if (!journey.steps.some((step) => step.action === "assert" && step.kind === "outcome"))
       fail("SEMANTIC_OUTCOME_REQUIRED", journey.id);
@@ -1320,7 +1325,10 @@ export function validateExperienceEvidence({
             const run = observed.find(
               (entry) => entry.device === device && entry.role === role && entry.motionMode === motionMode,
             );
-            if (run) validateRoomNativeDisclosures(contract, journey, run, device);
+            if (run) {
+              validateRoomNativeDisclosures(contract, journey, run, device);
+              validateWorkshopCatalogEvidence(contract, journey, run, device);
+            }
             if (
               !run ||
               run.status !== "PASS" ||
