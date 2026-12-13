@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { writeFile } from "node:fs/promises";
 import { devices, expect, test, type Page, type TestInfo } from "@playwright/test";
 
@@ -522,4 +523,68 @@ test("a published mixed puzzle honors two strategies and an earlier clue using O
         .evidencePassageIds,
     ).toEqual([clue.id]);
   }
+});
+
+test("Engineering exposes named solution paths without prohibited ARIA on desktop and phone", async ({
+  browser,
+  browserName,
+  baseURL,
+}, info) => {
+  test.skip(browserName !== "chromium", "One run covers both viewport sizes with reduced motion.");
+  const failures: string[] = [];
+  for (const [viewport, device] of [
+    ["desktop", devices["Desktop Chrome"]],
+    ["phone", devices["iPhone 14"]],
+  ] as const) {
+    const context = await browser.newContext({ ...device, baseURL, reducedMotion: "reduce" });
+    try {
+      const page = await context.newPage();
+      await openWorkshop(page);
+      for (const state of ["empty", "populated"] as const) {
+        const title = `Route accessibility ${viewport} ${state}`;
+        const browse = page.getByRole("button", { name: "Browse puzzles", exact: true });
+        if ((await browse.isVisible()) && (await browse.getAttribute("aria-expanded")) === "false")
+          await browse.click();
+        const create = page.getByRole("button", { name: "Create puzzle", exact: true });
+        if (!(await create.isVisible())) await page.getByRole("button", { name: "New puzzle", exact: true }).click();
+        if (state === "populated") {
+          await page.getByText("Signal station", { exact: true }).click();
+          await expect(page.getByRole("radio", { name: /Signal station/ })).toBeChecked();
+        }
+        await page.getByRole("textbox", { name: "Puzzle title" }).fill(title);
+        await create.click();
+        await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
+        if (state === "populated") {
+          await page.getByRole("slider", { name: "Tuner" }).press("ArrowRight");
+          await page.getByRole("button", { name: "Use current setting as the solution" }).click();
+        }
+        await page.getByRole("button", { name: "Engineering", exact: true }).click();
+        const graph = page.getByRole("group", { name: "Deterministic route graph", exact: true });
+        await expect(graph).toBeVisible();
+        const audit = await new AxeBuilder({ page }).withRules(["aria-prohibited-attr"]).analyze();
+        const routes = graph.getByRole("group", { name: "Solution paths", exact: true });
+        const populated = state === "populated";
+        const nodes = audit.violations.flatMap(({ nodes }) => nodes.map(({ html }) => html));
+        const groupCount = await routes.count();
+        const outcome = groupCount === 1 ? await routes.textContent() : null;
+        await graph.screenshot({ path: info.outputPath(`${viewport}-${state}-routes.png`) });
+        await info.attach(`${viewport}-${state}-audit`, {
+          contentType: "application/json",
+          body: JSON.stringify({ groupCount, routeText: outcome, violations: audit.violations }, null, 2),
+        });
+        if (
+          nodes.length ||
+          groupCount !== 1 ||
+          (populated ? !outcome?.includes("Recorded board setting") : Boolean(outcome?.trim()))
+        ) {
+          failures.push(
+            `${viewport}/${state}: ${groupCount} groups; text=${JSON.stringify(outcome)}; ${nodes.join("; ")}`,
+          );
+        }
+      }
+    } finally {
+      await context.close();
+    }
+  }
+  expect(failures).toEqual([]);
 });
