@@ -340,7 +340,8 @@
               {
                 "action": "click",
                 "role": "button",
-                "name": "The harbor signal Chapter One"
+                "name": "The harbor signal Chapter One",
+                "workshopCatalog": "SC04_PERSISTED_PUZZLE"
               },
               {
                 "action": "assert",
