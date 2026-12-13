@@ -2,6 +2,8 @@ name: Sounding Line V3
 run-name: Sounding Line V3 ${{ github.event.pull_request.number || inputs.verification_scope || 'full' }}
 
 on:
+  push:
+    branches: [main]
   pull_request:
     branches: [main]
     types: [opened, reopened, synchronize, ready_for_review, labeled, unlabeled]
@@ -27,6 +29,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       matrix: ${{ steps.select.outputs.matrix }}
+      require_base: ${{ steps.select.outputs.require_base }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -41,8 +44,17 @@ jobs:
       - id: select
         name: Explain verification plan
         env:
-          SL_REQUIRE_BASE: ${{ github.event_name == 'pull_request' && '1' || '0' }}
+          SL_EVENT: ${{ github.event_name }}
+          SL_BEFORE: ${{ github.event.before }}
         run: |
+          SL_REQUIRE_BASE=0
+          if [[ "$SL_EVENT" == pull_request ]]; then
+            SL_REQUIRE_BASE=1
+          elif [[ "$SL_EVENT" == push && "$SL_BEFORE" =~ ^[0-9a-f]{40}$ ]]; then
+            first_parent="$(git rev-parse --verify HEAD^1 2>/dev/null || true)"
+            if [[ "$first_parent" == "$SL_BEFORE" ]]; then SL_REQUIRE_BASE=1; fi
+          fi
+          printf 'require_base=%s\n' "$SL_REQUIRE_BASE" >> "$GITHUB_OUTPUT"
           if [[ "$SL_REQUIRE_BASE" == 1 ]]; then
             node scripts/sounding-line-v3/cli.mjs ci-plan --base HEAD^1
           else
@@ -185,7 +197,7 @@ jobs:
         shell: bash
         env:
           SL_JOB: ${{ matrix.id }}
-          SL_REQUIRE_BASE: ${{ github.event_name == 'pull_request' && '1' || '0' }}
+          SL_REQUIRE_BASE: ${{ needs.plan.outputs.require_base }}
         run: |
           if [[ "$SL_REQUIRE_BASE" == 1 ]]; then
             node scripts/sounding-line-v3/cli.mjs ci-job --base HEAD^1
@@ -204,7 +216,7 @@ jobs:
           key: ${{ matrix.cache }}
 
   decision:
-    name: ${{ github.event_name == 'pull_request' && 'Sounding Line V3 / Verification' || inputs.verification_scope == 'generic-serial' && 'Sounding Line V3 / Serial browser comparison' || 'Sounding Line V3 / Full verification' }}
+    name: ${{ (github.event_name == 'pull_request' || github.event_name == 'push') && 'Sounding Line V3 / Verification' || inputs.verification_scope == 'generic-serial' && 'Sounding Line V3 / Serial browser comparison' || 'Sounding Line V3 / Full verification' }}
     needs: [plan, suites]
     if: ${{ always() }}
     runs-on: ubuntu-24.04

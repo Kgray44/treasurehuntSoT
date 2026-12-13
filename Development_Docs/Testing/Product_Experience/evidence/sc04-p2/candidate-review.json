@@ -1,0 +1,310 @@
+{
+  "version": 1,
+  "contractId": "chronicle.sc04.sequence-puzzle",
+  "baseSha": "62a6a8c6666160c2b59bbde22e7ce1d81fa861a8",
+  "candidateSha": "af54ac7393210866424769b365ee366e380b4a5f",
+  "sourceDigest": "d462d771df4777b33c51610921a6e0c2362b60c083be139e942a04a1bcc098bd",
+  "contractDigest": "ee31b2b52d4057b25eb0ed663ead2aa3774f51907f479489f97c7a61db4e4622",
+  "applicationBuildSource": "af54ac7393210866424769b365ee366e380b4a5f",
+  "ownerAcceptance": "NOT_CLAIMED",
+  "scope": "Focused Product Experience Engineering evidence for the Workshop and Phase 1 regression",
+  "verification": {
+    "focusedUnitTests": 127,
+    "browserTests": 2,
+    "browserProof": [
+      "Create, edit and reopen a custom cross-chapter puzzle using the registered Studio page and a chapter deep link.",
+      "Preview, recover by keyboard and return to the Studio Library.",
+      "Request hints on phone and reject forged skips or duplicate disclosures.",
+      "Replay three distinct endings in Drydock, publish, and verify the pinned edition after editing the draft.",
+      "Restore and fork published editions with remapped puzzle moments."
+    ],
+    "diagnostics": [
+      {
+        "id": "creator-puzzle-workshop",
+        "contractId": "chronicle.sc04.sequence-puzzle",
+        "device": "DESKTOP",
+        "role": "CREATOR",
+        "motionMode": "REDUCED",
+        "entryPoint": "/studio/library",
+        "outcome": "The Creator opens Puzzle Workshop through the Chronicle navigation, saves a puzzle, and reopens its low-level route mapping.",
+        "observations": [
+          {
+            "step": 1,
+            "meaning": "The Creator reaches the Chronicle creation choices through the visible Library action.",
+            "role": "heading",
+            "name": "Create a Chronicle",
+            "text": "Create a Chronicle"
+          }
+        ],
+        "visibleActions": 9,
+        "returnPathVerified": true,
+        "status": "PASS",
+        "continuity": [],
+        "feedbackMs": 0,
+        "measurement": null,
+        "accessibility": {
+          "keyboard": true,
+          "focus": true,
+          "reducedMotion": true,
+          "motionPreferenceVerified": true,
+          "overflow": false,
+          "states": []
+        }
+      },
+      {
+        "id": "creator-puzzle-preview",
+        "contractId": "chronicle.sc04.sequence-puzzle",
+        "device": "DESKTOP",
+        "role": "CREATOR",
+        "motionMode": "REDUCED",
+        "entryPoint": "/studio/library",
+        "outcome": "The Creator opens the 2D Passage preview from a saved Studio puzzle, corrects the tile order, sees the alternate outcome, and returns to the Library.",
+        "observations": [
+          {
+            "step": 1,
+            "meaning": "The Creator leaves the library through its visible creation link and reaches the Chronicle creation choices.",
+            "role": "heading",
+            "name": "Create a Chronicle",
+            "text": "Create a Chronicle"
+          }
+        ],
+        "visibleActions": 15,
+        "returnPathVerified": true,
+        "status": "PASS",
+        "continuity": [],
+        "feedbackMs": 0,
+        "measurement": null,
+        "accessibility": {
+          "keyboard": true,
+          "focus": true,
+          "reducedMotion": true,
+          "motionPreferenceVerified": true,
+          "overflow": false,
+          "states": []
+        }
+      },
+      {
+        "id": "creator-puzzle-workshop",
+        "contractId": "chronicle.sc04.sequence-puzzle",
+        "device": "MOBILE",
+        "role": "CREATOR",
+        "motionMode": "REDUCED",
+        "entryPoint": "/studio/library",
+        "outcome": "The Creator opens Puzzle Workshop through the Chronicle navigation, saves a puzzle, and reopens its low-level route mapping.",
+        "observations": [
+          {
+            "step": 1,
+            "meaning": "The Creator reaches the Chronicle creation choices through the visible Library action.",
+            "role": "heading",
+            "name": "Create a Chronicle",
+            "text": "Create a Chronicle"
+          }
+        ],
+        "visibleActions": 9,
+        "returnPathVerified": true,
+        "status": "PASS",
+        "continuity": [],
+        "feedbackMs": 0,
+        "measurement": null,
+        "accessibility": {
+          "keyboard": true,
+          "focus": true,
+          "reducedMotion": true,
+          "motionPreferenceVerified": true,
+          "overflow": false,
+          "states": []
+        }
+      },
+      {
+        "id": "creator-puzzle-preview",
+        "contractId": "chronicle.sc04.sequence-puzzle",
+        "device": "MOBILE",
+        "role": "CREATOR",
+        "motionMode": "REDUCED",
+        "entryPoint": "/studio/library",
+        "outcome": "The Creator opens the 2D Passage preview from a saved Studio puzzle, corrects the tile order, sees the alternate outcome, and returns to the Library.",
+        "observations": [
+          {
+            "step": 1,
+            "meaning": "The Creator leaves the library through its visible creation link and reaches the Chronicle creation choices.",
+            "role": "heading",
+            "name": "Create a Chronicle",
+            "text": "Create a Chronicle"
+          }
+        ],
+        "visibleActions": 15,
+        "returnPathVerified": true,
+        "status": "PASS",
+        "continuity": [],
+        "feedbackMs": 0,
+        "measurement": null,
+        "accessibility": {
+          "keyboard": true,
+          "focus": true,
+          "reducedMotion": true,
+          "motionPreferenceVerified": true,
+          "overflow": false,
+          "states": []
+        }
+      }
+    ]
+  },
+  "artifacts": [
+    {
+      "id": "creator-phone-empty",
+      "path": "Development_Docs/Testing/Product_Experience/evidence/sc04-p2/creator-phone-empty.png",
+      "bytes": 290687,
+      "sha256": "d20158f958db7fcbc7cb39f8147d00e1a488eb40d54330ef4d1d87ba24cdca4a",
+      "origin": "ACTUAL_APPLICATION",
+      "type": "screenshot"
+    },
+    {
+      "id": "creator-phone-engineering",
+      "path": "Development_Docs/Testing/Product_Experience/evidence/sc04-p2/creator-phone-engineering.png",
+      "bytes": 680249,
+      "sha256": "382a2e1f1f2b1411a498602654d1cbd7da1cf9bfcc499291c66b7c123d71292a",
+      "origin": "ACTUAL_APPLICATION",
+      "type": "screenshot"
+    },
+    {
+      "id": "creator-phone-reduced-motion",
+      "path": "Development_Docs/Testing/Product_Experience/evidence/sc04-p2/creator-phone-reduced-motion.webm",
+      "bytes": 704562,
+      "sha256": "fc6af375c9fac296b0c4c856078ad79d0c9e6193f6cd9fb7d5a54761b4dd5e45",
+      "origin": "ACTUAL_APPLICATION",
+      "type": "recording"
+    },
+    {
+      "id": "creator-phone-reopened",
+      "path": "Development_Docs/Testing/Product_Experience/evidence/sc04-p2/creator-phone-reopened.png",
+      "bytes": 674783,
+      "sha256": "557d390529bb770f2a7b7a3e95254581bb77fe16342f7c0db4d0f6a7ea6e5a38",
+      "origin": "ACTUAL_APPLICATION",
+      "type": "screenshot"
+    },
+    {
+      "id": "workshop-creator",
+      "path": "Development_Docs/Testing/Product_Experience/evidence/sc04-p2/workshop-creator.png",
+      "bytes": 306399,
+      "sha256": "e32b4603dd960dae5f86dcfc958e3ee2166f30ef93c0512ac8d7356c9757bfde",
+      "origin": "ACTUAL_APPLICATION",
+      "type": "screenshot"
+    },
+    {
+      "id": "workshop-engineering",
+      "path": "Development_Docs/Testing/Product_Experience/evidence/sc04-p2/workshop-engineering.png",
+      "bytes": 100405,
+      "sha256": "cc9be4e7809f52d9843ec58968034a2abf9e33cca7f1831d7de06f479679851c",
+      "origin": "ACTUAL_APPLICATION",
+      "type": "screenshot"
+    },
+    {
+      "id": "workshop-player-phone",
+      "path": "Development_Docs/Testing/Product_Experience/evidence/sc04-p2/workshop-player-phone.png",
+      "bytes": 694232,
+      "sha256": "97327baa1745a01e27ae5e58543a4fb960701ad98cc923aee437142346b660dd",
+      "origin": "ACTUAL_APPLICATION",
+      "type": "screenshot"
+    }
+  ],
+  "review": {
+    "status": "ACCEPTED_SCOPED",
+    "builderContext": "01a25731-e006-70e2-b45b-fbd2c88f60bc",
+    "reviewerContext": "/root/workshop_experience_review",
+    "independence": "SEPARATE_CONTEXT",
+    "sourceInspectionOrder": "EXPERIENCE_BEFORE_SOURCE",
+    "dimensions": {
+      "composition": {
+        "observation": "Desktop separates puzzle creation and the catalog from active composition. The phone puts creation and composition in one column.",
+        "evidenceIds": ["workshop-creator", "creator-phone-empty"]
+      },
+      "hierarchy": {
+        "observation": "The active puzzle title, chapter and preview actions lead the composition. The Player’s objective and submit action are prominent.",
+        "evidenceIds": ["workshop-creator", "workshop-player-phone"]
+      },
+      "typography": {
+        "observation": "Chapter names, setting labels and outcomes remain readable. Engineering distinguishes the sequence of typed inputs from named destinations.",
+        "evidenceIds": ["workshop-engineering", "workshop-player-phone"]
+      },
+      "spacing": {
+        "observation": "Mode buttons wrap without clipping at phone width. The inherited Studio header occupies much of the first viewport.",
+        "evidenceIds": ["creator-phone-empty", "creator-phone-engineering"]
+      },
+      "controls": {
+        "observation": "Preview, Play, and Open Passage have distinct roles. The Player sees labeled native controls, an explicit submit, and a separate fallback.",
+        "evidenceIds": ["creator-phone-reopened", "workshop-player-phone"]
+      },
+      "contrast": {
+        "observation": "The parchment objective panel has dark text for selected settings and the first disclosed hint.",
+        "evidenceIds": ["workshop-player-phone"]
+      },
+      "consistency": {
+        "observation": "The composition uses Studio’s brass and teal palette, field vocabulary and Chapter links. Player actions share the existing Journal style.",
+        "evidenceIds": ["workshop-creator", "workshop-player-phone"]
+      },
+      "states": {
+        "observation": "Empty Workshop, reopened puzzle and selected Engineering mode show distinct observable states.",
+        "evidenceIds": ["creator-phone-empty", "creator-phone-reopened", "creator-phone-engineering"]
+      },
+      "responsive": {
+        "observation": "At 390 px the Creator view is single-column, action buttons stay visible in the reopened state, and the Engineering selection wraps.",
+        "evidenceIds": ["creator-phone-empty", "creator-phone-reopened", "creator-phone-engineering"]
+      },
+      "keyboard": {
+        "observation": "The four reduced-motion diagnostic journeys used keyboard activation. The focused browser suite also verifies Escape and Shift+Tab return from Passage preview.",
+        "evidenceIds": ["creator-phone-reduced-motion", "creator-phone-engineering"]
+      },
+      "focus": {
+        "observation": "The saved puzzle opens with focus on its composition heading. The phone recording covers keyboard entry, objective editing, reopening and return to the Library.",
+        "evidenceIds": ["creator-phone-reopened", "creator-phone-reduced-motion"]
+      },
+      "feedback": {
+        "observation": "The live browser test verifies rejected settings can be edited and retried, and one requested hint appears without exposing the next.",
+        "evidenceIds": ["workshop-player-phone"]
+      },
+      "motion": {
+        "observation": "The sampled 390 px reduced-motion recording keeps active controls visible while the Creator navigates. The samples do not establish timing or standard-motion parity.",
+        "evidenceIds": ["creator-phone-reduced-motion"]
+      },
+      "continuity": {
+        "observation": "Creator save and reopen are visible. Browser assertions prove the published puzzle stays pinned after an edit and the fork and restore paths remap the clue to the copied Passage.",
+        "evidenceIds": ["creator-phone-reopened", "workshop-engineering"]
+      },
+      "complexity": {
+        "observation": "Guided exposes everyday fields. Engineering lists typed inputs and named canonical destinations, including the explicit fallback row.",
+        "evidenceIds": ["workshop-creator", "workshop-engineering"]
+      },
+      "role-outcomes": {
+        "observation": "The Creator can compose, rehearse and publish the puzzle. The Player only receives the active objective, settings and released hints, and can reach an authored ending.",
+        "evidenceIds": ["workshop-creator", "workshop-player-phone"]
+      },
+      "fallbacks": {
+        "observation": "The explicit fallback is visible next to submit and leads to its own named Passage in the route review.",
+        "evidenceIds": ["workshop-engineering", "workshop-player-phone"]
+      }
+    },
+    "findings": [
+      {
+        "issue": "Restoring or forking a Version left story moments pointing to old Passage IDs.",
+        "disposition": "REPAIRED_AND_RETESTED",
+        "evidenceId": "creator-phone-reopened"
+      },
+      {
+        "issue": "Engineering omitted the named Passage destination and fallback from the route listing.",
+        "disposition": "REPAIRED_AND_REVIEWED",
+        "evidenceId": "workshop-engineering"
+      },
+      {
+        "issue": "The shared mobile Journal dock overlaps underlying replay labels, as it did over underlying content in the protected baseline.",
+        "disposition": "INHERITED_LIMITATION",
+        "evidenceId": "workshop-player-phone"
+      }
+    ]
+  },
+  "qualificationBoundary": [
+    "The stock legacy declarative replay reached the alternate outcome but stopped at its 128-forward-Tab limit during the return to Studio. The protected journey definition is unchanged. The actual Shift+Tab return passed in the browser suite.",
+    "The separate focused diagnostic reproduced both journeys on desktop and phone in the task-owned production runtime. Its explicit inspector-close step applies only to that diagnostic, with no change to the protected legacy obligation.",
+    "The retained recording is reduced-motion browser evidence. Native-device behavior and owner acceptance are outside this record.",
+    "Shared named-branch and Scene extensions still depend on accepted SC-03 contracts. Current Workshop bindings use the validated Chronicle Passage graph."
+  ]
+}

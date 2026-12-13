@@ -1,3 +1,4 @@
+import { puzzleMomentsSchema } from "@/chronicle/sequence-puzzle";
 import type { CanonicalDrydockBlock } from "@/drydock/contracts/model";
 import { createDrydockIssue, type DrydockIssue } from "@/drydock/issues";
 
@@ -161,6 +162,38 @@ export function analyzeDrydockGraph(blocks: readonly CanonicalDrydockBlock[]): D
         }),
       );
   for (const block of blocks) {
+    if (block.blockType === "sequencePuzzle" && block.configuration.moments) {
+      const moments = puzzleMomentsSchema.safeParse(block.configuration.moments);
+      if (moments.success && moments.data.length) {
+        const predecessors = walk([block.id], graph.incoming, true);
+        const successors = walk([block.id], graph.outgoing);
+        for (const [index, { role, passageId }] of moments.data.entries()) {
+          const earlier = role === "INTRODUCE" || role === "DISCOVER" || role === "HINT";
+          if (
+            passageId === block.id ||
+            !graph.blocks.has(passageId) ||
+            !reachableBlockIds.has(passageId) ||
+            !(earlier ? predecessors : successors).has(passageId)
+          ) {
+            issues.push(
+              createDrydockIssue({
+                code: "DRYDOCK_PUZZLE_MOMENT_INVALID",
+                category: "GRAPH",
+                severity: "ERROR",
+                ruleVersion: 1,
+                location: {
+                  blockId: block.id,
+                  blockType: block.blockType,
+                  fieldPath: `configuration.moments.${index}`,
+                },
+                message: `This ${role.toLowerCase()} moment must link to a reachable Passage ${earlier ? "before" : "after"} the puzzle.`,
+                remediation: "Choose a Passage on the correct story path or repair its canonical connections.",
+              }),
+            );
+          }
+        }
+      }
+    }
     if (!reachableBlockIds.has(block.id))
       issues.push(
         createDrydockIssue({

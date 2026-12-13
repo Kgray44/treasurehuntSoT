@@ -18,11 +18,38 @@ import { applyBlockMigrations } from "@/drydock/migrations";
 const frozenBlocks = fixture.blocks as Parameters<typeof parseDrydockBlock>[0][];
 
 describe("Drydock block contract registry", () => {
+  it("keeps the new puzzle shape valid across the canonical runtime transport", () => {
+    const config = drydockBlockContracts.sequencePuzzle.defaultConfiguration;
+    const connections = [
+      { connectionType: "SUCCESS", targetBlockId: "solved-passage", orderIndex: 0 },
+      { connectionType: "CHOICE", targetBlockId: "alternate-passage", orderIndex: 1 },
+      { connectionType: "FAILURE", targetBlockId: "fallback-passage", orderIndex: 2 },
+    ];
+    const authored = {
+      id: "puzzle-passage",
+      blockType: "sequencePuzzle",
+      schemaVersion: 2,
+      configuration: config,
+      presentation: {},
+      completion: { mode: "playerConfirmation" },
+      connections,
+      nextBlockId: connections[0].targetBlockId,
+    };
+    const parsed = parseDrydockBlock(authored);
+    expect(parsed.success).toBe(true);
+    if (!parsed.success) return;
+    const transported = runtimeCompatibilityProjection(parsed.block);
+    expect(transported.configuration).toEqual(config);
+    expect(parseDrydockBlock(transported).success).toBe(true);
+    expect(parseDrydockBlock({ ...authored, connections: connections.slice(0, 2) }).success).toBe(false);
+    expect(parseDrydockBlock({ ...authored, schemaVersion: 1 }).success).toBe(false);
+  });
+
   it("governs every current Story Block exactly once", () => {
-    expect(drydockBlockTypeIds).toHaveLength(29);
-    expect(new Set(drydockBlockTypeIds).size).toBe(29);
+    expect(drydockBlockTypeIds).toContain("sequencePuzzle");
+    expect(new Set(drydockBlockTypeIds).size).toBe(drydockBlockTypeIds.length);
     expect(Object.keys(drydockBlockContracts).sort()).toEqual([...drydockBlockTypeIds].sort());
-    expect(serializeDrydockBlockContractRegistry()).toHaveLength(29);
+    expect(serializeDrydockBlockContractRegistry()).toHaveLength(drydockBlockTypeIds.length);
     expect(studioRegistryFromDrydock().every((item) => item.schemaVersion === 2)).toBe(true);
     expect(
       drydockBlockContracts.setVariable.variableWrites.find(

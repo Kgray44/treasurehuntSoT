@@ -8,7 +8,7 @@ import {
 } from "@/chronicle/block-registry";
 
 describe("Voyagewright Studio Passage registry", () => {
-  it("registers the Phase 1 and Landfall Phase 2 block types exactly once", () => {
+  it("registers each supported Passage type exactly once", () => {
     expect(blockTypeIds).toEqual([
       "livingChart",
       "waypointJourney",
@@ -31,6 +31,7 @@ describe("Voyagewright Studio Passage registry", () => {
       "hiddenMessageReveal",
       "collectionUpdate",
       "confirmation",
+      "sequencePuzzle",
       "choice",
       "textAnswer",
       "captainApproval",

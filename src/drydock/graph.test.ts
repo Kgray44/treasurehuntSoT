@@ -75,3 +75,29 @@ describe("Drydock Phase 2 canonical graph analysis", () => {
     );
   });
 });
+
+it("validates the direction and identity of a cross-chapter Workshop moment", () => {
+  const [discovery, puzzle, outcome] = structuredClone(parseFixture()).slice(0, 3);
+  discovery.connections = [{ connectionType: "DEFAULT", targetBlockId: puzzle.id }];
+  puzzle.blockType = "sequencePuzzle";
+  puzzle.connections = [{ connectionType: "SUCCESS", targetBlockId: outcome.id }];
+  outcome.blockType = "taleComplete";
+  outcome.connections = [];
+  puzzle.configuration = {
+    moments: [
+      { role: "DISCOVER", passageId: discovery.id },
+      { role: "OUTCOME", passageId: outcome.id },
+    ],
+  };
+  const blocks = [discovery, puzzle, outcome];
+  expect(
+    analyzeDrydockGraph(blocks).issues.filter((issue) => issue.code === "DRYDOCK_PUZZLE_MOMENT_INVALID"),
+  ).toHaveLength(0);
+  puzzle.configuration.moments = [
+    { role: "DISCOVER", passageId: outcome.id },
+    { role: "RESOLVE", passageId: "missing-passage" },
+  ];
+  expect(
+    analyzeDrydockGraph(blocks).issues.filter((issue) => issue.code === "DRYDOCK_PUZZLE_MOMENT_INVALID"),
+  ).toHaveLength(2);
+});

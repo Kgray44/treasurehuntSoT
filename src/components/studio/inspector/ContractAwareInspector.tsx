@@ -1,9 +1,11 @@
 "use client";
 
 import { useMemo, useState, type RefObject } from "react";
+import Link from "next/link";
 import { readStayStoryMotion, storyMotionPresets } from "@/animation/presentation/story-motion";
 import type { DraftValidationResult, JsonObject, ValidationIssue } from "@/chronicle/types";
 import type { Asset, Block, Chapter, LibraryRecord, RegistryItem } from "@/components/studio/studio-types";
+import { SequencePuzzleEditor } from "./SequencePuzzleEditor";
 import type { LandfallDefinition } from "@/landfall/schema";
 import { type DrydockVariableType, type DrydockVariableValue } from "@/drydock/variables";
 import {
@@ -2011,6 +2013,12 @@ export function ContractAwareInspector({
             landfall={landfall}
           />
         ) : null}
+        {block.blockType === "sequencePuzzle" &&
+          (block.configuration.version === 2 ? (
+            <Link href={`?tool=puzzles&puzzle=${encodeURIComponent(block.id)}`}>Open design in Puzzle Workshop</Link>
+          ) : (
+            <SequencePuzzleEditor key={block.id} block={block} candidates={candidates} onChange={onChange} />
+          ))}
         {block.blockType === "narrative" ? <NarrativeEditor block={block} mode={mode} /> : null}
         {block.blockType === "artifactReveal" ? <ArtifactRevealEditor block={block} mode={mode} /> : null}
         {block.blockType === "chapterComplete" || block.blockType === "taleComplete" ? (

@@ -1,0 +1,109 @@
+{
+  "configuration": {
+    "version": 2,
+    "participation": "VOYAGE_PLAYER",
+    "prompt": "Close the relay or use the wiring diagram to bypass it.",
+    "appearance": "brass",
+    "components": [
+      {
+        "id": "d8997d7e-bc0f-4565-a02e-27eaa8fe9d3c",
+        "label": "Rotary wheel",
+        "x": 0,
+        "y": 0,
+        "width": 4,
+        "surface": "metal",
+        "kind": "dial",
+        "options": ["I", "II", "III", "IV"]
+      },
+      {
+        "id": "8e5ca0a4-e1e9-41fc-a4ba-e748f4138156",
+        "label": "Toggle switch",
+        "x": 4,
+        "y": 0,
+        "width": 4,
+        "surface": "metal",
+        "kind": "switch"
+      }
+    ],
+    "objectives": [
+      {
+        "id": "guided-objective",
+        "label": "Correct board setting",
+        "match": "all",
+        "conditions": [
+          {
+            "componentId": "d8997d7e-bc0f-4565-a02e-27eaa8fe9d3c",
+            "value": 1
+          },
+          {
+            "componentId": "8e5ca0a4-e1e9-41fc-a4ba-e748f4138156",
+            "value": false
+          }
+        ]
+      },
+      {
+        "id": "12a4f009-d5ce-4f6e-951e-630e583c2810",
+        "label": "Bypass setting",
+        "match": "all",
+        "conditions": [
+          {
+            "componentId": "d8997d7e-bc0f-4565-a02e-27eaa8fe9d3c",
+            "value": 3
+          },
+          {
+            "componentId": "8e5ca0a4-e1e9-41fc-a4ba-e748f4138156",
+            "value": true
+          }
+        ]
+      }
+    ],
+    "outcomes": [
+      {
+        "id": "solved",
+        "label": "Solved"
+      },
+      {
+        "id": "65adae83-9d7e-483a-81f5-81fe85f682ca",
+        "label": "Relay bypassed"
+      }
+    ],
+    "strategies": [
+      {
+        "id": "guided-solution",
+        "label": "Recorded board setting",
+        "objectiveIds": ["guided-objective"],
+        "outcomeId": "solved"
+      },
+      {
+        "id": "87492bae-9aaf-466d-90c2-1c843865461c",
+        "label": "Use the diagram",
+        "objectiveIds": ["12a4f009-d5ce-4f6e-951e-630e583c2810"],
+        "outcomeId": "65adae83-9d7e-483a-81f5-81fe85f682ca",
+        "evidencePassageIds": ["eb3391a0-11aa-49cc-b285-1431c36d2691"]
+      }
+    ],
+    "hints": ["The wiring diagram shows a bypass."],
+    "moments": [
+      {
+        "role": "DISCOVER",
+        "passageId": "eb3391a0-11aa-49cc-b285-1431c36d2691"
+      }
+    ]
+  },
+  "connections": [
+    {
+      "targetBlockId": "9d1b5732-1fd0-457b-9ecd-e4641afc3989",
+      "connectionType": "PUZZLE:solved",
+      "label": "Solved",
+      "conditionExpression": null,
+      "orderIndex": 0
+    },
+    {
+      "targetBlockId": "2850eec3-000c-4353-9f47-7ce4e46ab049",
+      "connectionType": "PUZZLE:65adae83-9d7e-483a-81f5-81fe85f682ca",
+      "label": "Relay bypassed",
+      "conditionExpression": null,
+      "orderIndex": 1
+    }
+  ]
+}

@@ -2,10 +2,20 @@
 
 import Link from "next/link";
 
-type StudioSection = "story" | "settings" | "assets" | "locations" | "landfall" | "artifacts" | "versions" | "trials";
+type StudioSection =
+  | "story"
+  | "settings"
+  | "assets"
+  | "locations"
+  | "landfall"
+  | "artifacts"
+  | "versions"
+  | "trials"
+  | "puzzles";
 
 const sectionLabels: Record<StudioSection, string> = {
   story: "Passages",
+  puzzles: "Puzzle Workshop",
   trials: "Sea Trials",
   settings: "Chronicle settings",
   assets: "Assets",

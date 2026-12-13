@@ -84,36 +84,38 @@ const overrides: Record<string, Record<string, unknown>> = {
   },
 };
 
-const fixtureBlocks = blockTypeIds.map((type) => {
-  const id = `drydock-fixture-${type}-v1`;
-  const configuration = structuredClone(blockRegistry[type].defaultConfiguration) as Record<string, unknown>;
-  Object.assign(configuration, overrides[type] ?? {});
-  const connections =
-    type === "taleComplete"
-      ? []
-      : type === "choice" || type === "locationChoice"
-        ? [
-            { targetBlockId: chapterCompleteId, connectionType: "CHOICE", label: "First course" },
-            { targetBlockId: terminalId, connectionType: "CHOICE", label: "Second course" },
-          ]
-        : type === "condition"
+const fixtureBlocks = blockTypeIds
+  .filter((type) => type !== "sequencePuzzle")
+  .map((type) => {
+    const id = `drydock-fixture-${type}-v1`;
+    const configuration = structuredClone(blockRegistry[type].defaultConfiguration) as Record<string, unknown>;
+    Object.assign(configuration, overrides[type] ?? {});
+    const connections =
+      type === "taleComplete"
+        ? []
+        : type === "choice" || type === "locationChoice"
           ? [
-              { targetBlockId: chapterCompleteId, connectionType: "SUCCESS" },
-              { targetBlockId: terminalId, connectionType: "FAILURE" },
+              { targetBlockId: chapterCompleteId, connectionType: "CHOICE", label: "First course" },
+              { targetBlockId: terminalId, connectionType: "CHOICE", label: "Second course" },
             ]
-          : [{ targetBlockId: terminalId, connectionType: "DEFAULT" }];
-  return {
-    fixtureId: id,
-    id,
-    blockType: type,
-    schemaVersion: 1,
-    configuration,
-    presentation: {},
-    completion: {},
-    connections,
-    nextBlockId: connections[0]?.targetBlockId ?? null,
-  };
-});
+          : type === "condition"
+            ? [
+                { targetBlockId: chapterCompleteId, connectionType: "SUCCESS" },
+                { targetBlockId: terminalId, connectionType: "FAILURE" },
+              ]
+            : [{ targetBlockId: terminalId, connectionType: "DEFAULT" }];
+    return {
+      fixtureId: id,
+      id,
+      blockType: type,
+      schemaVersion: 1,
+      configuration,
+      presentation: {},
+      completion: {},
+      connections,
+      nextBlockId: connections[0]?.targetBlockId ?? null,
+    };
+  });
 
 const providerRegistry = Object.values(drydockProviderRegistry).map((provider) => ({
   id: provider.id,

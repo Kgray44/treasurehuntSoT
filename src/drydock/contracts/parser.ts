@@ -3,6 +3,7 @@ import { spatialMomentSchema } from "@/parallax/contracts";
 import { validateSpatialAuthoring, spatialStudioHref } from "@/parallax/studio-validation";
 import type { z } from "zod";
 import type { JsonObject } from "@/chronicle/types";
+import { hasPuzzleRoutes, puzzleDefinitionSchema } from "@/chronicle/sequence-puzzle";
 import { canonicalJson, canonicalizeValue } from "@/drydock/canonical";
 import type {
   CanonicalDrydockBlock,
@@ -39,16 +40,17 @@ const issueFromZod = (
 function connectionIssues(block: CanonicalDrydockBlock): DrydockIssue[] {
   const contract = getDrydockBlockContract(block.blockType)!;
   const issues: DrydockIssue[] = [];
-  const recognized = block.connections.filter((connection) =>
-    contract.connectionPolicy.allowedTypes.includes(connection.connectionType as never),
-  );
-  if (
-    recognized.length < contract.connectionPolicy.minimum ||
-    recognized.length > contract.connectionPolicy.maximum ||
-    block.connections.some(
-      (connection) => !contract.connectionPolicy.allowedTypes.includes(connection.connectionType as never),
-    )
-  )
+  const puzzle = block.blockType === "sequencePuzzle" ? puzzleDefinitionSchema.safeParse(block.configuration) : null;
+  const valid = puzzle
+    ? puzzle.success &&
+      hasPuzzleRoutes(puzzle.data, block.connections) &&
+      (puzzle.data.version === 1 || block.connections.every((edge) => edge.targetBlockId !== block.id))
+    : block.connections.length >= contract.connectionPolicy.minimum &&
+      block.connections.length <= contract.connectionPolicy.maximum &&
+      block.connections.every((connection) =>
+        contract.connectionPolicy.allowedTypes.includes(connection.connectionType as never),
+      );
+  if (!valid)
     issues.push(
       createDrydockIssue({
         code: "DRYDOCK_CONNECTION_POLICY_INVALID",
@@ -56,7 +58,12 @@ function connectionIssues(block: CanonicalDrydockBlock): DrydockIssue[] {
         severity: "ERROR",
         ruleVersion: 1,
         location: { blockId: block.id, blockType: block.blockType, fieldPath: "connections" },
-        message: "Passage connections do not match the versioned connection policy.",
+        message:
+          block.blockType === "sequencePuzzle"
+            ? puzzle?.success && puzzle.data.version === 2
+              ? "Connect each named outcome to exactly one Passage."
+              : "Connect the solved, alternate and fallback outcomes to three different Passages."
+            : "Passage connections do not match the versioned connection policy.",
         remediation: "Use only the allowed canonical BlockConnection types and count.",
       }),
     );
@@ -382,6 +389,7 @@ export function serializeCanonicalDrydockBlock(block: CanonicalDrydockBlock): st
 
 /** Maintains the accepted One Voyage transport until its owner adopts separated completion fields. */
 export function runtimeCompatibilityProjection(block: CanonicalDrydockBlock): CanonicalDrydockBlock {
+  if (block.blockType === "sequencePuzzle") return block;
   const configuration = { ...block.configuration };
   if (typeof block.completion.mode === "string") configuration.completionMode = block.completion.mode;
   return { ...block, configuration };

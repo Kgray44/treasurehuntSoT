@@ -5,9 +5,19 @@ export default async function EditorPage({
   searchParams,
 }: {
   params: Promise<{ taleId: string }>;
-  searchParams: Promise<{ block?: string | string[] }>;
+  searchParams: Promise<{
+    passage?: string | string[];
+    block?: string | string[];
+    tool?: string;
+    puzzle?: string;
+    chapter?: string;
+  }>;
 }) {
-  const { taleId } = await params;
-  const { block } = await searchParams;
-  return <TaleEditorSection taleId={taleId} initialBlockId={typeof block === "string" ? block : undefined} />;
+  const [{ taleId }, { passage, block, tool, puzzle, chapter }] = await Promise.all([params, searchParams]);
+  if (tool === "puzzles")
+    return (
+      <TaleEditorSection taleId={taleId} section="puzzles" initialPuzzleId={puzzle} initialPuzzleChapterId={chapter} />
+    );
+  const passageId = typeof passage === "string" ? passage : typeof block === "string" ? block : undefined;
+  return <TaleEditorSection taleId={taleId} initialPuzzleId={passageId} />;
 }

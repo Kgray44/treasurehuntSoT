@@ -754,13 +754,17 @@ export const trustedExceptions = (root, baseSha) => {
 // Historical validation supplies no live record, binding, slot or execution authority.
 // Only an unrelated lookup may stop here; every recognized campaign still uses
 // the original wall-clock validator and all downstream live gates.
-function applicableTrustedExceptions({ root, baseSha }, related) {
-  if (!present(root, baseSha, "scripts/sounding-line/experience-current-r26.mjs"))
-    return trustedExceptions(root, baseSha);
+function historicalR26Registry(root, baseSha) {
   const registry = exceptionRegistry(root, baseSha);
   validateCurrentAdmissionRegistry(registry, new Date(CURRENT_R26.ownerApproval.executionDeadlineUtc), {
     requiredVersion: 26,
   });
+  return registry;
+}
+function applicableTrustedExceptions({ root, baseSha }, related) {
+  if (!present(root, baseSha, "scripts/sounding-line/experience-current-r26.mjs"))
+    return trustedExceptions(root, baseSha);
+  const registry = historicalR26Registry(root, baseSha);
   if (![CROSSDECK_CAMPAIGN, ...registry.exceptions].some(related)) return [];
   return trustedExceptions(root, baseSha);
 }
@@ -2516,11 +2520,34 @@ function recognizeExceptionSource({ root, baseSha, candidateSha, environment = p
     )
       return false;
   }
-  let protectedBase;
+  let protectedBase, protectedMergeBase;
   try {
     protectedBase = git(root, "rev-parse", "origin/main");
-  } catch {
-    protectedBase = null;
+    if (baseSha && baseSha !== protectedBase && baseSha !== candidateSha)
+      protectedMergeBase = git(root, "merge-base", protectedBase, candidateSha);
+  } catch {}
+  // Main can advance after ordinary replay is planned. Compare against the exact
+  // protected merge base when the R26 registry is identical on all three trees.
+  // The historical reader authenticates the records without issuing a grant.
+  if (
+    protectedMergeBase &&
+    baseSha === protectedMergeBase &&
+    !environment.SOUNDING_LINE_EXCEPTION_PHASE &&
+    !environment.SOUNDING_LINE_EXCEPTION_LEASE &&
+    !Object.keys(environment).some((key) => /^SOUNDING_LINE_R[0-9]+_LOCAL_LEASE$/u.test(key) && environment[key]) &&
+    present(root, baseSha, "scripts/sounding-line/experience-current-r26.mjs")
+  ) {
+    const registryEntry = git(root, "ls-tree", baseSha, "--", EXCEPTION_REGISTRY);
+    if (
+      registryEntry &&
+      registryEntry === git(root, "ls-tree", protectedBase, "--", EXCEPTION_REGISTRY) &&
+      registryEntry === git(root, "ls-tree", candidateSha, "--", EXCEPTION_REGISTRY)
+    ) {
+      historicalR26Registry(root, baseSha);
+      return records.some(
+        campaignComparison({ root, baseSha, candidateSha, prNumber: environment.SOUNDING_LINE_PR_NUMBER }),
+      );
+    }
   }
   // Installed and retired records are all denial signals. Inventory this exact
   // candidate once rather than asking Git about each absent historical marker.

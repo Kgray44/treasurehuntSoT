@@ -10,6 +10,7 @@ import { studioCopy } from "@/language/studio-copy";
 type PublishState = "idle" | "publishing" | "published" | "failed";
 
 export function StudioStatusHeader({
+  compact = false,
   taleId,
   title,
   canUndo,
@@ -41,6 +42,7 @@ export function StudioStatusHeader({
   detailsOpen,
   onToggleDetails,
 }: {
+  compact?: boolean;
   taleId: string;
   title: string;
   canUndo: boolean;
@@ -107,6 +109,7 @@ export function StudioStatusHeader({
     <motion.header
       ref={header}
       className={`editor-topbar ${styles["chronicle-status-header"]}`}
+      data-compact={compact || undefined}
       layoutId={`studio-editor-shell-${taleId}`}
       transition={{ duration: layoutDuration }}
     >
@@ -259,6 +262,56 @@ export function StudioStatusHeader({
           </button>
           {moreOpen ? (
             <div id="studio-more-actions">
+              {compact && (
+                <div className={styles["compact-workshop-menu"]}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onCloseMore();
+                      onToggleDetails();
+                    }}
+                  >
+                    Chronicle Details
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onCloseMore();
+                      onOpenCommands();
+                    }}
+                  >
+                    Commands
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onCloseMore();
+                      onPreview();
+                    }}
+                  >
+                    {studioCopy.previewVoyage.value}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onCloseMore();
+                      onValidate();
+                    }}
+                  >
+                    {studioCopy.validateChronicle.value}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={publishState === "publishing" || !publishPermitted}
+                    onClick={() => {
+                      onCloseMore();
+                      onPublish();
+                    }}
+                  >
+                    {studioCopy.publishChronicle.value}
+                  </button>
+                </div>
+              )}
               <Link href={`/studio/tales/${taleId}/settings`}>Chronicle settings</Link>
               <Link href={`/studio/tales/${taleId}/versions`}>{studioCopy.versionHistory.value}</Link>
               <button type="button" onClick={onDuplicate}>
