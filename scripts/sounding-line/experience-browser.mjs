@@ -13,6 +13,7 @@ import { createRequire } from "node:module";
 import { withVerificationStage, observeVerificationFailure } from "./verification-diagnostics.mjs";
 import { runBrowserAuthority, writeBrowserReceiptAndExit } from "./browser-authority.mjs";
 import { browserSuiteProfiles } from "./browser-suite-profiles.mjs";
+import { focusByNativeTraversal, previewReturnTraversal } from "./experience-sc04-preview-return.mjs";
 import { revealWorkshopCatalogRow, validateWorkshopCatalogNavigation } from "./experience-sc04-workshop-catalog.mjs";
 import {
   readSc07ReplayFixture,
@@ -461,6 +462,7 @@ export async function runExperienceJourney({
 }) {
   const roomsSurfaceNavigation = validateRoomsSurfaceNavigation(contract, journey);
   const workshopCatalogStep = validateWorkshopCatalogNavigation(contract, journey);
+  const reverseReturn = previewReturnTraversal(contract, journey);
   if (
     roomsSurfaceNavigation &&
     (role !== "CREATOR" || !["DESKTOP", "MOBILE"].includes(device) || !["NORMAL", "REDUCED"].includes(motionMode))
@@ -584,6 +586,7 @@ export async function runExperienceJourney({
   const beforeContinuity = await readContinuity();
   const unobscuredActions = [];
   let workshopCatalogNavigation;
+  let previewReturnNavigation;
   for (const { index, step, applicable } of contextual.steps) {
     if (!applicable) continue;
     if (step.feedbackBoundary && step.action !== "assert") fail("FEEDBACK_BOUNDARY_INVALID");
@@ -644,12 +647,8 @@ export async function runExperienceJourney({
         }
       }
       if (step.action === "click") {
-        let reachable = await target.evaluate((element) => element === document.activeElement);
-        for (let attempt = 0; attempt < 128 && !reachable; attempt++) {
-          await page.keyboard.press("Tab");
-          reachable = await target.evaluate((element) => element === document.activeElement);
-        }
-        if (!reachable) fail("KEYBOARD_REACHABILITY_FAILED");
+        const reverse = index === reverseReturn?.index;
+        const presses = await focusByNativeTraversal(page, target, reverse ? reverseReturn.key : "Tab");
         // Keyboard activation proves the ordinary action is not pointer-only.
         let nativeBefore;
         if (nativeSummary) {
@@ -665,6 +664,7 @@ export async function runExperienceJourney({
         }
         actionStarted = performance.now();
         await target.press(sc07Fixture && step.role === "checkbox" ? "Space" : "Enter");
+        if (reverse) previewReturnNavigation = { ...reverseReturn, activation: "Enter", presses };
         if (sc07Summary && !(await readNativeSummary(target)).open) fail("SC07_PACKAGE_DISCLOSURE_NOT_OPEN");
         if (nativeSummary) {
           const after = await readNativeSummary(target);
@@ -833,6 +833,7 @@ export async function runExperienceJourney({
       ...(savedSceneReloads.length ? { savedSceneReloads } : {}),
       ...(nativeDisclosures.length ? { nativeDisclosures } : {}),
       ...(workshopCatalogNavigation ? { workshopCatalogNavigation } : {}),
+      ...(previewReturnNavigation ? { previewReturnTraversal: previewReturnNavigation } : {}),
       ...(contextual.evidence ? { stepContext: contextual.evidence } : {}),
       ...(unobscuredActions.length ? { unobscuredActions } : {}),
       returnPathVerified,

@@ -6,6 +6,7 @@ import {
   reviewedEvidenceAdoption,
 } from "./experience-reviewed-adoption.mjs";
 import { SC07_CONTRACT, SC07_PROFILE } from "./experience-sc07-context.mjs";
+import { previewReturnTraversal, validatePreviewReturnTraversalEvidence } from "./experience-sc04-preview-return.mjs";
 import {
   validateWorkshopCatalogEvidence,
   validateWorkshopCatalogNavigation,
@@ -475,6 +476,7 @@ export function validateExperienceContract(contract) {
     validateRoomsSurfaceNavigation(contract, journey);
     validateSceneSavedConfirmation(contract, journey);
     validateWorkshopCatalogNavigation(contract, journey);
+    previewReturnTraversal(contract, journey);
     if (!journey.steps.some((step) => step.action === "click")) fail("NATURAL_JOURNEY_REQUIRED", journey.id);
     if (!journey.steps.some((step) => step.action === "assert" && step.kind === "outcome"))
       fail("SEMANTIC_OUTCOME_REQUIRED", journey.id);
@@ -1328,6 +1330,7 @@ export function validateExperienceEvidence({
             if (run) {
               validateRoomNativeDisclosures(contract, journey, run, device);
               validateWorkshopCatalogEvidence(contract, journey, run, device);
+              validatePreviewReturnTraversalEvidence(contract, journey, run);
             }
             if (
               !run ||
