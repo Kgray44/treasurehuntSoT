@@ -1,6 +1,9 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
 import { ComposedPuzzle } from "@/components/player/journal/ComposedPuzzle";
+
+// Repository Vitest does not install test globals for auto-cleanup.
+afterEach(cleanup);
 
 it("submits one keyboard-operated dial and switch response and makes retry feedback visible", async () => {
   const attempt = vi.fn().mockResolvedValue(false);
