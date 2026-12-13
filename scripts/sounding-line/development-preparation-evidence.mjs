@@ -33,6 +33,35 @@ const hostPhases = new Set([
   "MANIFEST",
   "FINALIZATION",
 ]);
+const publicMessages = new Map([
+  ["DEVELOPMENT_SETUP_TIMEOUT", "PRODUCER_TIMEOUT"],
+  ["DEVELOPMENT_SETUP_FAILED:next-build", "PRODUCER_FAILED"],
+  ["DEVELOPMENT_SETUP_FAILED:prisma-generate", "PRODUCER_FAILED"],
+  ["DEVELOPMENT_SETUP_FAILED:sqlite-bootstrap", "PRODUCER_FAILED"],
+  ["DEVELOPMENT_SETUP_FAILED:generic-seed", "PRODUCER_FAILED"],
+  ["DEVELOPMENT_LOG_LIMIT_EXCEEDED", "OUTPUT_LIMIT"],
+  ["DEVELOPMENT_SOURCE_CHANGED_DURING_PREPARE", "SOURCE_CHANGED"],
+  ["DEVELOPMENT_DEDICATED_WORKTREE_REQUIRED", "WORKSPACE_INVALID"],
+  ["DEVELOPMENT_UNOWNED_ENVIRONMENT_FILE_REFUSED", "WORKSPACE_INVALID"],
+]);
+const publicCodes = new Map([
+  ["ENOENT", "RESOURCE_MISSING"],
+  ["EEXIST", "RESOURCE_EXISTS"],
+  ["EACCES", "RESOURCE_ACCESS_DENIED"],
+  ["EPERM", "RESOURCE_ACCESS_DENIED"],
+  ["ENOSPC", "RESOURCE_STORAGE_LIMIT"],
+  ["EDQUOT", "RESOURCE_STORAGE_LIMIT"],
+  ["EMFILE", "RESOURCE_HANDLE_LIMIT"],
+  ["ENFILE", "RESOURCE_HANDLE_LIMIT"],
+]);
+function failureCategory(error) {
+  const ownData = (key) => Object.getOwnPropertyDescriptor(error, key)?.value;
+  try {
+    return publicMessages.get(ownData("message")) ?? publicCodes.get(ownData("code")) ?? "UNCLASSIFIED";
+  } catch {
+    return "UNCLASSIFIED";
+  }
+}
 function producerPhase(label) {
   if (label === "next-build") return "PRODUCTION_BUILD";
   if (label === "prisma-generate") return "PRISMA_GENERATE";
@@ -80,11 +109,18 @@ export function createPreparationCapture(binding, privateDirectory) {
     source = null,
     completed = false,
     active = false;
-  let runtimeSecret;
+  let runtimeSecret, firstFailure;
   return Object.freeze({
     phase(value) {
       need(!completed && hostPhases.has(value));
       phase = value;
+    },
+    recordFailure(error) {
+      need(!completed);
+      firstFailure ??= Object.freeze({ phase, category: failureCategory(error) });
+    },
+    publicFailure() {
+      return firstFailure ?? null;
     },
     source(value) {
       need(!completed && value?.head === context.candidateSha && /^[a-f0-9]{64}$/u.test(value?.digest ?? ""));
