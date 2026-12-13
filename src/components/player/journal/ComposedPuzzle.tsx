@@ -422,10 +422,12 @@ export function ComposedPuzzle({
   onAttempt,
   onHint,
   compact,
+  crew,
 }: {
   puzzle: CompositionView;
   busy: boolean;
   compact?: boolean;
+  crew?: { solved: number; required: number; eligible: boolean; solvedByYou: boolean };
   onAttempt: (intent: CompositionIntent | { kind: "fallback" }) => Promise<boolean | undefined>;
   onHint?: (index: number) => void;
 }) {
@@ -433,12 +435,14 @@ export function ComposedPuzzle({
   const [stage, setStage] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [rejected, setRejected] = useState(false);
-  const [finished, setFinished] = useState(false);
+  const [localFinished, setFinished] = useState(false);
+  const finished = crew ? crew.solvedByYou || localFinished : localFinished;
+  const unavailable = crew !== undefined && !crew.eligible;
   const latch = useRef(false);
   const parts = puzzle.components.filter((part) => (part.stageId ?? "") === stage);
   const hints = puzzle.releasedHints ?? [];
   async function attempt(intent: CompositionIntent | { kind: "fallback" }) {
-    if (latch.current || busy || finished) return;
+    if (latch.current || busy || finished || unavailable) return;
     latch.current = true;
     setSubmitting(true);
     try {
@@ -467,7 +471,7 @@ export function ComposedPuzzle({
       {(puzzle.stages?.length ?? 0) > 0 && (
         <PuzzleStages stages={puzzle.stages ?? []} stage={stage} onStage={setStage} />
       )}
-      <fieldset className={styles.playerBoard} disabled={busy || submitting || finished}>
+      <fieldset className={styles.playerBoard} disabled={busy || submitting || finished || unavailable}>
         <legend className={styles.srOnly}>Mechanism controls</legend>
         <PuzzleBoard
           parts={parts}
@@ -502,11 +506,19 @@ export function ComposedPuzzle({
           ))}
         </ol>
       )}
+      {crew ? (
+        <p role="status" className={styles.playerStatus}>
+          {crew.eligible ? "Each required Player solves the puzzle." : "You are not required for this puzzle entry."}{" "}
+          {crew.solved} of {crew.required} required Players have solved it.
+        </p>
+      ) : null}
       <p role="status" className={styles.playerStatus} data-rejected={rejected || undefined}>
         {rejected
           ? "That setting didn’t work. Adjust the controls and try again."
           : finished
-            ? "Challenge completed."
+            ? crew
+              ? "Your solution is recorded. Waiting for the crew."
+              : "Challenge completed."
             : ""}
       </p>
     </form>

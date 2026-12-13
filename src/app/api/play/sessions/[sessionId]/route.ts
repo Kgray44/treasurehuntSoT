@@ -15,6 +15,7 @@ export async function GET(_: Request, context: { params: Promise<{ sessionId: st
         access.kind === "legacy" ? access.token : undefined,
         false,
         access.kind === "identity",
+        access.kind === "identity" ? access.playerId : undefined,
       )),
       csrfToken: access.kind === "identity" ? access.csrfToken : undefined,
     });
@@ -42,6 +43,7 @@ export async function POST(request: Request, context: { params: Promise<{ sessio
         access.kind === "legacy" ? access.token : undefined,
         await request.json(),
         access.kind === "identity",
+        access.kind === "identity" ? access.playerId : undefined,
       ),
     );
   } catch (cause) {

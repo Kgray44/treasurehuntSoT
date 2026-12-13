@@ -2,6 +2,7 @@ import { z } from "zod";
 import { spatialMomentSchema } from "@/parallax/contracts";
 import type { JsonObject, PublishedBlock } from "@/chronicle/types";
 import { hasPuzzleRoutes, puzzleDefinitionSchema, puzzleView } from "@/chronicle/sequence-puzzle";
+import type { PuzzleVariantContext } from "@/chronicle/puzzle-composition";
 
 export const journalContentKinds = [
   "story",
@@ -95,7 +96,7 @@ export const journalReadingStateInputSchema = z
 export type PlayerJournalReadingStateInput = z.infer<typeof journalReadingStateInputSchema>;
 
 const deniedPlayerKey =
-  /acceptedanswer|answerkey|solution|captaininstruction|captainnotes?|creatornotes?|internal|conditionexpression|futureprovider|private|secret|hiddenconsequence|^hints?$/i;
+  /acceptedanswer|answerkey|solution|captaininstruction|captainnotes?|creatornotes?|internal|conditionexpression|futureprovider|private|secret|hiddenconsequence|^hints?$|^variationset$/i;
 
 /** Recursively strips authoring, answer, and Captain-only keys before Player serialization. */
 export function sanitizePlayerValue(value: unknown): unknown {
@@ -166,14 +167,14 @@ export function parseJournalPresentation(value: JsonObject | undefined, blockTyp
 
 export function projectPlayerBlock(
   block: PublishedBlock,
-  options: { releasedHintCount?: number; locationContextReached?: boolean } = {},
+  options: { releasedHintCount?: number; locationContextReached?: boolean; puzzleVariant?: PuzzleVariantContext } = {},
 ) {
   const kind = journalKindForBlock(block.blockType);
   if (!kind) return null;
   const puzzle = block.blockType === "sequencePuzzle" ? puzzleDefinitionSchema.safeParse(block.configuration) : null;
   const configuration: JsonObject = puzzle
     ? puzzle.success && hasPuzzleRoutes(puzzle.data, block.connections)
-      ? puzzleView(puzzle.data, options.releasedHintCount)
+      ? (puzzleView(puzzle.data, options.releasedHintCount, options.puzzleVariant) ?? {})
       : {}
     : sanitizePlayerObject(block.configuration);
   if (block.blockType === "locationObservation" && !options.locationContextReached) delete configuration.prompt;

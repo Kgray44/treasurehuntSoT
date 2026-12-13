@@ -54,6 +54,7 @@ try {
       id: job.id,
       kind: job.kind,
       dependencies: needsDependencies(job.kind),
+      wakebookPhase1Evidence: job.files.includes("tests/wakebook/phase1-visual-evidence.test.mjs"),
       publicationHistory:
         (job.kind === "browser-full" && job.id === "browser") ||
         (job.kind === "browser" && job.files.includes("tests/e2e/homeport-phase7-owner-correction-round2.spec.ts")),
