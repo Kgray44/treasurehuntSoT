@@ -2523,15 +2523,16 @@ function recognizeExceptionSource({ root, baseSha, candidateSha, environment = p
   let protectedBase, protectedMergeBase;
   try {
     protectedBase = git(root, "rev-parse", "origin/main");
-    if (baseSha && baseSha !== protectedBase && baseSha !== candidateSha)
-      protectedMergeBase = git(root, "merge-base", protectedBase, candidateSha);
+    if (baseSha && baseSha !== candidateSha) protectedMergeBase = git(root, "merge-base", protectedBase, candidateSha);
   } catch {}
-  // Main can advance after ordinary replay is planned. Compare against the exact
-  // protected merge base when the R26 registry is identical on all three trees.
-  // The historical reader authenticates the records without issuing a grant.
+  // Compare against the exact protected merge base, including the installed
+  // current tip, when the R26 registry is identical on all three trees. An
+  // orphaned or unrelated origin/main ref cannot stand in for current authority.
+  // The historical reader authenticates all records without issuing any grant.
   if (
     protectedMergeBase &&
     baseSha === protectedMergeBase &&
+    (baseSha !== protectedBase || baseSha === installedHead) &&
     !environment.SOUNDING_LINE_EXCEPTION_PHASE &&
     !environment.SOUNDING_LINE_EXCEPTION_LEASE &&
     !Object.keys(environment).some((key) => /^SOUNDING_LINE_R[0-9]+_LOCAL_LEASE$/u.test(key) && environment[key]) &&
