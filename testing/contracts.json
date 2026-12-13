@@ -8520,14 +8520,19 @@
           "RELATIVE_VALIDATION",
           "RELATIVE_RESULTS",
           "CAMERA_UNAVAILABLE",
-          "RETURNED"
+          "RETURNED",
+          "AIM_PRACTICE",
+          "AIM_HIGHLIGHTED",
+          "AIM_SELECTED",
+          "AIM_EDGE_LAYOUT",
+          "AIM_OVERLAPPING_LAYOUT"
         ],
         "devices": ["DESKTOP", "MOBILE"],
         "roles": ["ANONYMOUS"],
-        "accessibility": "Keyboard, touch and ordinary buttons operate setup, pause, retry, deletion, export and return. The setup request remains operable by keyboard and touch; activation checks current readiness, either opens setup under the existing guards or keeps preparation visible with polite live guidance, and never queues an automatic start. A disclosed guided demo explains the full flow without a camera.",
+        "accessibility": "Keyboard, touch and ordinary buttons operate setup, pause, retry, deletion, export and return. The setup request remains operable by keyboard and touch; activation checks current readiness, either opens setup under the existing guards or keeps preparation visible with polite live guidance, and never queues an automatic start. A disclosed guided demo explains the full flow without a camera. In selection practice, keyboard or touch can choose either laboratory target with the same local feedback.",
         "fallback": "Camera failure gives a plain-language explanation, retry and a guided conventional demonstration. All Voyagewright navigation remains conventional.",
         "navigation": "Existing device connections link opens Reach; the visible return clears owned camera resources and restores device connections; safe contextual return is accepted.",
-        "designTarget": "One continuous instrument workspace with a large registered camera stage, restrained brass and sea-green hierarchy, staged target plane, contextual guidance, visible progress and deliberately disclosed diagnostics. Mobile preparation prioritizes the camera and calibration prioritizes the target.",
+        "designTarget": "One continuous instrument workspace with a large registered camera stage, restrained brass and sea-green hierarchy, staged target plane, contextual guidance, visible progress and deliberately disclosed diagnostics. Mobile preparation prioritizes the camera and calibration prioritizes the target. Selection is opt-in from the playground. Real buttons within the same calibrated plane show a stable outline and announce the chosen target. Layout controls provide separated, edge, and overlapping targets in the same pointing area.",
         "references": [
           {
             "family": "Gateway / public entry",
@@ -8574,7 +8579,7 @@
           "D0 and photographic D1 replay do not establish real-person webcam accuracy, field ergonomics or owner acceptance.",
           "Absolute empirical RGB pointing is experimental and must pass held-out validation for the current setup; relative cursor control has distinct setup and claims.",
           "Camera movement can be undetectable. Calibration is session-only and must be repeated after placement, identity or geometry changes.",
-          "Phase 2 target selection, Phase 3 manipulation and Crossdeck Air Handoff are not implemented by this laboratory."
+          "Selection practice operates on laboratory-owned targets only. Physical accuracy and intentional selection qualification remain open."
         ],
         "resolvedDebtIds": ["PE-DEBT-REACH-STAGES"],
         "journeys": [
@@ -9084,6 +9089,285 @@
                 "path": "/devices/reach",
                 "kind": "outcome",
                 "meaning": "The movement mode reaches its own cursor playground with explicit relative instructions."
+              },
+              {
+                "action": "click",
+                "role": "link",
+                "name": "← Device connections"
+              },
+              {
+                "action": "assert",
+                "role": "link",
+                "name": "Find the Hand interaction laboratory",
+                "text": "Find the Hand interaction laboratory",
+                "path": "/devices/pair",
+                "returnPath": true,
+                "state": "RETURNED"
+              }
+            ]
+          },
+          {
+            "id": "take-aim-selection-and-fallback",
+            "roles": ["ANONYMOUS"],
+            "outcome": "A person passes the movement check, opts in to target selection, aims and pinches in the disclosed demo, selects through an ordinary control, and returns.",
+            "steps": [
+              {
+                "action": "click",
+                "role": "link",
+                "name": "Find the Hand interaction laboratory"
+              },
+              {
+                "action": "assert",
+                "role": "heading",
+                "name": "Find your point.",
+                "text": "Find your point.",
+                "path": "/devices/reach",
+                "kind": "outcome",
+                "meaning": "The visible device link opens the Reach workspace without pairing or camera access.",
+                "state": "WELCOME"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Explore guided demo"
+              },
+              {
+                "action": "assert",
+                "role": "status",
+                "name": "Reach status",
+                "text": "Your hand is ready",
+                "path": "/devices/reach",
+                "kind": "outcome",
+                "meaning": "The user sees a clearly disclosed simulated hand, distinct detection and posture readiness.",
+                "state": "TRACKING",
+                "feedbackBoundary": true
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Set up relative movement"
+              },
+              {
+                "action": "assert",
+                "role": "img",
+                "name": "Target 1 of 5",
+                "state": "RELATIVE_TRAINING"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Move demo hand to target"
+              },
+              {
+                "action": "assert",
+                "role": "img",
+                "name": "Target 2 of 5"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Move demo hand to target"
+              },
+              {
+                "action": "assert",
+                "role": "img",
+                "name": "Target 3 of 5"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Move demo hand to target"
+              },
+              {
+                "action": "assert",
+                "role": "img",
+                "name": "Target 4 of 5"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Move demo hand to target"
+              },
+              {
+                "action": "assert",
+                "role": "img",
+                "name": "Target 5 of 5"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Move demo hand to target"
+              },
+              {
+                "action": "assert",
+                "role": "button",
+                "name": "Check five new targets",
+                "text": "Check five new targets",
+                "path": "/devices/reach",
+                "kind": "outcome",
+                "meaning": "Comfortable center and four directions establish a separate movement-control mapping."
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Check five new targets"
+              },
+              {
+                "action": "assert",
+                "role": "img",
+                "name": "Target 1 of 5",
+                "state": "RELATIVE_VALIDATION"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Move demo hand to target"
+              },
+              {
+                "action": "assert",
+                "role": "img",
+                "name": "Target 2 of 5"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Move demo hand to target"
+              },
+              {
+                "action": "assert",
+                "role": "img",
+                "name": "Target 3 of 5"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Move demo hand to target"
+              },
+              {
+                "action": "assert",
+                "role": "img",
+                "name": "Target 4 of 5"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Move demo hand to target"
+              },
+              {
+                "action": "assert",
+                "role": "img",
+                "name": "Target 5 of 5"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Move demo hand to target"
+              },
+              {
+                "action": "assert",
+                "role": "heading",
+                "name": "Independent check passed",
+                "text": "Independent check passed",
+                "path": "/devices/reach",
+                "kind": "outcome",
+                "meaning": "Independent cursor-control targets pass without claiming physically accurate absolute pointing.",
+                "state": "RELATIVE_RESULTS"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Open pointing playground"
+              },
+              {
+                "action": "assert",
+                "role": "heading",
+                "name": "Follow your movement.",
+                "text": "Follow your movement.",
+                "path": "/devices/reach",
+                "kind": "outcome",
+                "meaning": "The movement mode reaches its own cursor playground with explicit relative instructions."
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Try target selection"
+              },
+              {
+                "action": "assert",
+                "role": "status",
+                "name": "Target selection feedback",
+                "text": "Aim until a target is outlined",
+                "path": "/devices/reach",
+                "kind": "outcome",
+                "meaning": "Selection is separately enabled with ordinary buttons available.",
+                "state": "AIM_PRACTICE"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Aim demo hand at Chart"
+              },
+              {
+                "action": "assert",
+                "role": "status",
+                "name": "Target selection feedback",
+                "text": "Chart ready. Pinch",
+                "path": "/devices/reach",
+                "kind": "outcome",
+                "meaning": "Stable aim highlights a target without selecting.",
+                "state": "AIM_HIGHLIGHTED"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Pinch with demo hand"
+              },
+              {
+                "action": "assert",
+                "role": "status",
+                "name": "Target selection feedback",
+                "text": "Chart selected",
+                "path": "/devices/reach",
+                "kind": "outcome",
+                "meaning": "Observed closure selects exactly the highlighted practice target.",
+                "state": "AIM_SELECTED"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Compass"
+              },
+              {
+                "action": "assert",
+                "role": "status",
+                "name": "Target selection feedback",
+                "text": "Compass selected",
+                "path": "/devices/reach",
+                "kind": "outcome",
+                "meaning": "The conventional control has the same visible outcome.",
+                "state": "AIM_SELECTED"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Near edges"
+              },
+              {
+                "action": "assert",
+                "role": "button",
+                "name": "Near edges",
+                "state": "AIM_EDGE_LAYOUT"
+              },
+              {
+                "action": "click",
+                "role": "button",
+                "name": "Overlapping"
+              },
+              {
+                "action": "assert",
+                "role": "button",
+                "name": "Overlapping",
+                "state": "AIM_OVERLAPPING_LAYOUT"
               },
               {
                 "action": "click",

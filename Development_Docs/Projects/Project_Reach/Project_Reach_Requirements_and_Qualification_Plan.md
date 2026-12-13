@@ -35,3 +35,22 @@ Phase 3 adds wraparound, constrained axes, degenerate scale, hand crossing, byst
 ## Evidence deliverables per implemented phase
 
 Record the implemented scope, exact source identity, requirement/scenario mapping, settings/model/calibration versions, focused automated results, physical tier/setup/provenance, observed distributions, faults/recovery, resource cleanup, unresolved limitations, ordinary Sounding Line decision and landed-tree smoke. Preserve failed attempts and later corrections. Only actual evidence can become a validation or completion record.
+
+## Phase 2 qualification record
+
+The Pointing Playground exposes target selection after the session passes its independent calibration check. The live path uses the current Watchglass hand observation and Sextant camera session. The guided demo uses synthetic landmarks with the camera off. The Compass and Chart buttons offer the same local outcome using the keyboard, a pointer or touch. Practice selections stay in memory and the screen clears them when the user leaves the exercise.
+
+The acquisition policy is versioned in `src/reach/aim-session.ts`. It uses CSS-pixel target geometry, a bounded snap region, a stable highlight and fresh open-to-closed pinch evidence. The target's version, geometry epoch and authorization must still match when selection is emitted and applied. The playground registers each target with its owning surface, semantic object, visibility, geometry, permissions and fallback action. A confirmed pinch produces a one-use receipt bound to its observation and target registration. The registry checks current geometry and permission before applying the receipt. Overlapping candidates abstain. Lost tracking, invalid observations, stale frames, context changes and conventional input cancel the pending gesture. Pinch distance is normalized by observed palm width. It is a gesture feature and carries no model probability or domain authority.
+
+### Controlled physical trials
+
+Status: pending. The laptop reports an enumerated webcam. Controlled trials require a present, consenting participant, recorded camera and browser setup, and independently measured acquisition and latency. Keep the governing limits unchanged until the owner approves a versioned revision.
+
+- Record camera, browser, backend, model digest, capture dimensions, camera distance and pose, CSS scale, effective target dimensions, the active hand, calibration mode, policy version and candidate source. Reset the session after camera, viewport or participant changes.
+- In the playground, choose Standard for separated targets, Near edges for edge trials, or Overlapping for ambiguity trials. Each layout change clears the selection and requires a fresh aim. Measure the rendered target sizes and gaps on the reference viewport before counting a trial.
+
+- Randomize targets outside fit training. Use qualified desktop targets at least 48 CSS pixels across, spaced by at least 24 CSS pixels edge to edge. Include edge positions, separate dense or overlapping targets, zoom, resize and mirror changes. Test each hand separately. Use separate trials for relative movement and absolute estimation.
+- Count every prompted trial. Record timeout, abstention, raw and filtered unsnapped error, snapped acquisition, measured selection time, and whether the selection was correct. Test hand exit, occlusion, short gaps, repeated pinches and cancellation. Confirm equivalent keyboard and touch outcomes.
+- Use at least 600 randomized no-action opportunities across the cohort, including conversation, scratching, incidental gestures and a distractor hand. Report per-participant and per-mode counts and a one-sided 95% upper confidence bound. Explain any dependence or exclusions.
+- Apply the governing Phase 2 gates: at least 95% correct acquisition within 1.5 s, at least 95% deliberate selection, p95 absolute unsnapped error at most 3% of viewport diagonal, stationary reticle p95 jitter at most 1%, and p95 camera-to-visible latency at most 120 ms. Any silent activation from unresolved ambiguity or tracking loss fails the gate. Measure exposure-to-visible latency on the reference setup and include instrumentation uncertainty.
+- Retain consented aggregate measurements and teardown receipts. Keep raw webcam data out of the normal session export. Record the physical evidence separately from deterministic and browser simulator receipts.

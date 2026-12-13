@@ -354,5 +354,17 @@
     "executableTier": "D0",
     "physicalGate": "PENDING",
     "laterPhaseScenarios": "NON_EXECUTABLE"
+  },
+  "phase2Registration": {
+    "pack": "src/reach/device-lab.ts",
+    "tests": ["src/reach/aim-session.test.ts", "src/reach/device-lab.test.ts", "tests/e2e/reach-laboratory.spec.ts"],
+    "registeredScenarioIds": [
+      "reach.dense-target-acquisition",
+      "reach.false-activation-and-rearm",
+      "reach.target-version-and-authorization",
+      "reach.modality-and-accessibility"
+    ],
+    "executableTier": "D0",
+    "physicalGate": "PENDING"
   }
 }
