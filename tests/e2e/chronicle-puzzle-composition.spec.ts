@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { writeFile } from "node:fs/promises";
 import { devices, expect, test, type Page, type TestInfo } from "@playwright/test";
 
@@ -109,9 +110,14 @@ test("a first-time Creator builds a combination lock and saves an isolated copy 
   }
   await page.getByRole("textbox", { name: "Player objective" }).fill("Align the observatory’s three wheels.");
   const handle = page.getByRole("button", { name: "Select or move Left wheel" });
+  // The objective editor can scroll the board. Reveal the handle and let Playwright
+  // confirm the actual hover target before starting the native pointer drag.
+  await handle.evaluate((element) =>
+    element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" }),
+  );
+  await handle.hover({ position: { x: 12, y: 12 } });
   const box = await handle.boundingBox();
   if (!box) throw Error("The first wheel needs a visible move handle.");
-  await page.mouse.move(box.x + 12, box.y + 12);
   await page.mouse.down();
   await page.mouse.move(box.x + 12, box.y + 46, { steps: 6 });
   await page.mouse.up();
@@ -522,4 +528,68 @@ test("a published mixed puzzle honors two strategies and an earlier clue using O
         .evidencePassageIds,
     ).toEqual([clue.id]);
   }
+});
+
+test("Engineering exposes named solution paths without prohibited ARIA on desktop and phone", async ({
+  browser,
+  browserName,
+  baseURL,
+}, info) => {
+  test.skip(browserName !== "chromium", "One run covers both viewport sizes with reduced motion.");
+  const failures: string[] = [];
+  for (const [viewport, device] of [
+    ["desktop", devices["Desktop Chrome"]],
+    ["phone", devices["iPhone 14"]],
+  ] as const) {
+    const context = await browser.newContext({ ...device, baseURL, reducedMotion: "reduce" });
+    try {
+      const page = await context.newPage();
+      await openWorkshop(page);
+      for (const state of ["empty", "populated"] as const) {
+        const title = `Route accessibility ${viewport} ${state}`;
+        const browse = page.getByRole("button", { name: "Browse puzzles", exact: true });
+        if ((await browse.isVisible()) && (await browse.getAttribute("aria-expanded")) === "false")
+          await browse.click();
+        const create = page.getByRole("button", { name: "Create puzzle", exact: true });
+        if (!(await create.isVisible())) await page.getByRole("button", { name: "New puzzle", exact: true }).click();
+        if (state === "populated") {
+          await page.getByText("Signal station", { exact: true }).click();
+          await expect(page.getByRole("radio", { name: /Signal station/ })).toBeChecked();
+        }
+        await page.getByRole("textbox", { name: "Puzzle title" }).fill(title);
+        await create.click();
+        await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
+        if (state === "populated") {
+          await page.getByRole("slider", { name: "Tuner" }).press("ArrowRight");
+          await page.getByRole("button", { name: "Use current setting as the solution" }).click();
+        }
+        await page.getByRole("button", { name: "Engineering", exact: true }).click();
+        const graph = page.getByRole("group", { name: "Deterministic route graph", exact: true });
+        await expect(graph).toBeVisible();
+        const audit = await new AxeBuilder({ page }).withRules(["aria-prohibited-attr"]).analyze();
+        const routes = graph.getByRole("group", { name: "Solution paths", exact: true });
+        const populated = state === "populated";
+        const nodes = audit.violations.flatMap(({ nodes }) => nodes.map(({ html }) => html));
+        const groupCount = await routes.count();
+        const outcome = groupCount === 1 ? await routes.textContent() : null;
+        await graph.screenshot({ path: info.outputPath(`${viewport}-${state}-routes.png`) });
+        await info.attach(`${viewport}-${state}-audit`, {
+          contentType: "application/json",
+          body: JSON.stringify({ groupCount, routeText: outcome, violations: audit.violations }, null, 2),
+        });
+        if (
+          nodes.length ||
+          groupCount !== 1 ||
+          (populated ? !outcome?.includes("Recorded board setting") : Boolean(outcome?.trim()))
+        ) {
+          failures.push(
+            `${viewport}/${state}: ${groupCount} groups; text=${JSON.stringify(outcome)}; ${nodes.join("; ")}`,
+          );
+        }
+      }
+    } finally {
+      await context.close();
+    }
+  }
+  expect(failures).toEqual([]);
 });
