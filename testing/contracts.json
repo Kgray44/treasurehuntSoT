@@ -489,7 +489,8 @@
               {
                 "action": "click",
                 "role": "link",
-                "name": "← Studio"
+                "name": "← Studio",
+                "keyboardTraversal": "Shift+Tab"
               },
               {
                 "action": "assert",
