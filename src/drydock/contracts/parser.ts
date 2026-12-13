@@ -4,6 +4,7 @@ import { validateSpatialAuthoring, spatialStudioHref } from "@/parallax/studio-v
 import type { z } from "zod";
 import type { JsonObject } from "@/chronicle/types";
 import { hasPuzzleRoutes, puzzleDefinitionSchema } from "@/chronicle/sequence-puzzle";
+import { isEachPlayerPuzzle } from "@/chronicle/puzzle-each-player-ledger";
 import { canonicalJson, canonicalizeValue } from "@/drydock/canonical";
 import type {
   CanonicalDrydockBlock,
@@ -50,6 +51,19 @@ function connectionIssues(block: CanonicalDrydockBlock): DrydockIssue[] {
       block.connections.every((connection) =>
         contract.connectionPolicy.allowedTypes.includes(connection.connectionType as never),
       );
+  if (isEachPlayerPuzzle(block))
+    issues.push(
+      createDrydockIssue({
+        code: "DRYDOCK_PUZZLE_EACH_PLAYER_EVIDENCE_REQUIRED",
+        category: "SCHEMA",
+        severity: "ERROR",
+        ruleVersion: 1,
+        location: { blockId: block.id, blockType: block.blockType, fieldPath: "configuration.participation" },
+        message: "Each Player puzzles require a qualified multi-Player scenario before publication.",
+        remediation: "Keep this Passage in draft or select the already qualified ordinary participation model.",
+        compatibilityStatus: "CURRENT",
+      }),
+    );
   if (!valid)
     issues.push(
       createDrydockIssue({

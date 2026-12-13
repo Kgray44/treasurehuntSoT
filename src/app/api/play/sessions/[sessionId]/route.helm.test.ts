@@ -50,7 +50,7 @@ describe("Project Helm Phase 1 Player Voyage projection boundary", () => {
     const response = await GET(new Request("https://example.test/api/play/sessions/voyage-1"), context);
 
     expect(response.status).toBe(200);
-    expect(mocks.state).toHaveBeenCalledWith("voyage-1", undefined, false, true);
+    expect(mocks.state).toHaveBeenCalledWith("voyage-1", undefined, false, true, "profile-1");
     expect(await response.json()).toEqual({
       id: "voyage-1",
       currentBlock: { id: "block-1", body: "Player-safe narrative" },

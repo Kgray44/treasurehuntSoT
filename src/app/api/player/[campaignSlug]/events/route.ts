@@ -1,5 +1,6 @@
 import { eventBus } from "@/lib/events";
 import { db } from "@/lib/db";
+import { isPrivatePuzzleLedgerEvent } from "@/chronicle/puzzle-each-player-ledger";
 import { requireLegacyCompatibilityAccess } from "@/compatibility/legacy-companion";
 import { PLAYER_EVENT_HEARTBEAT_MS, PLAYER_EVENT_HISTORY_PAGE_SIZE } from "@/platform/player-event-stream";
 
@@ -13,7 +14,8 @@ function playerEvent(event: { id: string; eventType: string; sequence: number; p
   let payload: Record<string, unknown> = {};
   try {
     const parsed: unknown = JSON.parse(event.payload);
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) payload = parsed as Record<string, unknown>;
+    if (!isPrivatePuzzleLedgerEvent(event.eventType) && parsed && typeof parsed === "object" && !Array.isArray(parsed))
+      payload = parsed as Record<string, unknown>;
   } catch {}
   return {
     id: event.id,

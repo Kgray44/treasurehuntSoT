@@ -94,7 +94,7 @@ export type PuzzleObjective = z.infer<typeof objective>;
 export const compositionDraftSchema = z
   .object({
     version: z.literal(2),
-    participation: z.literal("VOYAGE_PLAYER"),
+    participation: z.enum(["VOYAGE_PLAYER", "EACH_PLAYER"]),
     prompt: z.string().max(4000),
     appearance,
     components: z.array(puzzleComponentSchema).max(compositionLimit),

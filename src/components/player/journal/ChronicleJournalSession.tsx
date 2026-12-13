@@ -60,6 +60,7 @@ import { membershipPresenceDeviceId } from "@/platform/presence-client";
 
 export type SessionState = {
   csrfToken?: string;
+  puzzleCrewProgress?: { entryId: string; solved: number; required: number; eligible: boolean; solvedByYou: boolean };
   session: {
     id: string;
     status: string;
@@ -1738,11 +1739,24 @@ function JournalActions({
     if (composition.success)
       return (
         <ComposedPuzzle
-          key={currentBlock.id}
+          key={state.puzzleCrewProgress?.entryId ?? currentBlock.id}
           puzzle={composition.data}
           busy={busy}
-          onAttempt={(puzzleIntent) => act("puzzle", { puzzleBlockId: currentBlock.id, puzzleIntent })}
-          onHint={(hintIndex) => void act("puzzleHint", { puzzleBlockId: currentBlock.id, hintIndex })}
+          crew={state.puzzleCrewProgress}
+          onAttempt={(puzzleIntent) =>
+            act("puzzle", {
+              puzzleBlockId: currentBlock.id,
+              ...(state.puzzleCrewProgress ? { puzzleCrewEntryId: state.puzzleCrewProgress.entryId } : {}),
+              puzzleIntent,
+            })
+          }
+          onHint={(hintIndex) =>
+            void act("puzzleHint", {
+              puzzleBlockId: currentBlock.id,
+              ...(state.puzzleCrewProgress ? { puzzleCrewEntryId: state.puzzleCrewProgress.entryId } : {}),
+              hintIndex,
+            })
+          }
         />
       );
     const puzzle = sequencePuzzleViewSchema.safeParse(currentBlock.configuration);

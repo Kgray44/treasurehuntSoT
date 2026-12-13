@@ -92,7 +92,7 @@ describe("SC-04 Each Player event replay", () => {
     const restored = replayEachPlayerReceipts("entry-1", [mate, captain], [first.receipt]);
     expect(restored).toEqual(first.state);
     expect(solve(restored, mate).status).toBe("ready");
-    expect(JSON.stringify(eachPlayerProgress(restored))).not.toMatch(/seat-1|captain|next/);
+    expect(/seat-1|captain|next/.test(JSON.stringify(eachPlayerProgress(restored)))).toBe(false);
   });
 
   it("fails closed on foreign entries, identity drift, duplicate facts and mixed targets", () => {

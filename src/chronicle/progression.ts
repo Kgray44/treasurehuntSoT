@@ -7,6 +7,14 @@ import { publishTaleSessionEvent } from "@/lib/events";
 import { providerForBlock } from "@/chronicle/block-registry";
 import { puzzleIntentSchema, puzzleDefinitionSchema, sequencePuzzleTarget } from "@/chronicle/sequence-puzzle";
 import { selectPuzzleVariant } from "@/chronicle/puzzle-composition";
+import { eachPlayerProgress, freezeEachPlayerRoster, recordEachPlayerSolve } from "@/chronicle/puzzle-each-player";
+import {
+  activePuzzleCrew,
+  isEachPlayerPuzzle,
+  isPrivatePuzzleLedgerEvent,
+  privatePuzzleLedgerTypes,
+  readEachPlayerLedger,
+} from "@/chronicle/puzzle-each-player-ledger";
 import {
   recordedPuzzleVariant,
   recordedPuzzleVariants,
@@ -259,6 +267,17 @@ async function enterBlock(
     },
     correlationId,
   });
+  if (isEachPlayerPuzzle(block)) {
+    const frozen = freezeEachPlayerRoster(event.id, await activePuzzleCrew(tx, session.id));
+    await appendEvent(tx, session, {
+      eventType: privatePuzzleLedgerTypes[0],
+      sourceType: "system",
+      blockId: block.id,
+      idempotencyKey: `puzzle-roster:${event.id}`,
+      correlationId: event.id,
+      payload: { entryId: event.id, eligible: frozen.eligible },
+    });
+  }
   if (snapshot.landfall) {
     const prior = await tx.taleSessionEvent.findMany({
       where: { sessionId: session.id, eventType: { startsWith: "landfall" } },
@@ -366,6 +385,15 @@ async function completeBlock(
     where: { sessionId: session.id, blockId: block.id, eventType: "blockCompleted" },
   });
   if (completedBefore) return completedBefore;
+  if (isEachPlayerPuzzle(block)) {
+    const ledger = await readEachPlayerLedger(tx, session.id, block.id);
+    if (
+      sourceType !== "player" ||
+      ledger.receipts.length !== ledger.eligible.length ||
+      ledger.receipts.some((receipt) => receipt.targetId !== selectedTarget)
+    )
+      throw new Error("Only the completed Each Player ledger can advance this puzzle.");
+  }
   const initialInventory = parseJsonArray<string>(session.inventory);
   const plan = planCanonicalCompletion(
     snapshot,
@@ -911,6 +939,7 @@ export async function getTaleSessionState(
   token?: string,
   captain = false,
   authorizedPlayer = false,
+  authorizedPlayerProfileId?: string,
 ) {
   const [session, journalEvents, presentationEvents, landfallEvents] = await Promise.all([
     db.taleSession.findUniqueOrThrow({
@@ -975,6 +1004,7 @@ export async function getTaleSessionState(
         puzzleVariant: puzzleVariantFor(block, selectedVariants.get(block.id)),
       })
     : null;
+  const crewProgress = block && isEachPlayerPuzzle(block) ? await readEachPlayerLedger(db, sessionId, block.id) : null;
   const presentationHistory = buildCanonicalPlayerPresentationHistory(presentationEvents);
   const journal = {
     mode: session.previewMode
@@ -1044,6 +1074,22 @@ export async function getTaleSessionState(
       ? { id: chapter.id, title: chapter.title, subtitle: chapter.subtitle, orderIndex: chapter.orderIndex }
       : null,
     block: captain ? (block ? { ...block, creatorNotes: block.creatorNotes } : null) : playerBlock,
+    ...(crewProgress
+      ? {
+          puzzleCrewProgress: {
+            entryId: crewProgress.entryId,
+            ...eachPlayerProgress(crewProgress),
+            eligible: Boolean(
+              authorizedPlayer &&
+                crewProgress.eligible.some((member) => member.profileId === authorizedPlayerProfileId),
+            ),
+            solvedByYou: Boolean(
+              authorizedPlayer &&
+                crewProgress.receipts.some((receipt) => receipt.member.profileId === authorizedPlayerProfileId),
+            ),
+          },
+        }
+      : {}),
     pendingVerification: request
       ? {
           id: request.id,
@@ -1063,7 +1109,11 @@ export async function getTaleSessionState(
       sourceType: event.sourceType,
       blockId: event.blockId,
       sequence: event.sequence,
-      payload: captain ? parseJsonObject(event.payload) : playerSafeObject(parseJsonObject(event.payload)),
+      payload: isPrivatePuzzleLedgerEvent(event.eventType)
+        ? {}
+        : captain
+          ? parseJsonObject(event.payload)
+          : playerSafeObject(parseJsonObject(event.payload)),
       createdAt: event.createdAt.toISOString(),
     })),
     assets: snapshot.assets
@@ -1109,6 +1159,7 @@ export async function interactWithTaleSession(
     answer?: string;
     targetBlockId?: string;
     puzzleBlockId?: string;
+    puzzleCrewEntryId?: string;
     puzzleIntent?: unknown;
     hintIndex?: number;
   },
@@ -1126,6 +1177,7 @@ export async function interactWithTaleSession(
   if (!block) throw new Error("The current Passage is unavailable.");
   const puzzleSourceId =
     block.blockType === "sequencePuzzle" && authorizedPlayer ? (authorizedPlayerProfileId ?? null) : null;
+  const eachPlayer = isEachPlayerPuzzle(block);
   if (input.action === "puzzleHint") {
     if (block.blockType !== "sequencePuzzle" || input.puzzleBlockId !== block.id)
       throw new Error("This Passage does not accept a puzzle hint request.");
@@ -1139,36 +1191,59 @@ export async function interactWithTaleSession(
       index >= (parsed.data.hints?.length ?? 0)
     )
       throw new Error("That hint is unavailable.");
-    const event = await db.$transaction(async (tx) => {
-      // Lock the active Voyage before checking the ladder so retried and simultaneous
-      // requests for the same rung cannot release a second hint.
-      const current = await tx.taleSession.updateMany({
-        where: {
-          id: sessionId,
-          currentBlockId: block.id,
-          currentSequence: session.currentSequence,
-          status: "ACTIVE",
-          captainAuthorityState: session.captainAuthorityState,
-        },
-        data: { lastHeartbeatAt: new Date() },
-      });
-      if (!current.count) return null;
-      const released = await tx.taleSessionEvent.count({
-        where: { sessionId, blockId: block.id, eventType: "hintReleased" },
-      });
-      if (index < released) return null;
-      if (index !== released) throw new Error("Ask for the next hint in order.");
-      return appendEvent(tx, session, {
-        eventType: "hintReleased",
-        sourceType: "player",
-        sourceId: puzzleSourceId,
-        blockId: block.id,
-        idempotencyKey: `puzzle-hint:${sessionId}:${block.id}:${index}`,
-        payload: { assistance: "authoredHint", index },
-      });
-    });
+    const event = await db.$transaction(
+      async (tx) => {
+        // Lock the active Voyage before checking the ladder so retried and simultaneous
+        // requests for the same rung cannot release a second hint.
+        const current = await tx.taleSession.updateMany({
+          where: {
+            id: sessionId,
+            currentBlockId: block.id,
+            currentSequence: session.currentSequence,
+            status: "ACTIVE",
+            captainAuthorityState: session.captainAuthorityState,
+          },
+          data: { lastHeartbeatAt: new Date() },
+        });
+        if (!current.count) return null;
+        if (eachPlayer) {
+          const entry = await readEachPlayerLedger(tx, sessionId, block.id);
+          const active = await activePuzzleCrew(tx, sessionId);
+          if (
+            input.puzzleCrewEntryId !== entry.entryId ||
+            !puzzleSourceId ||
+            !active.some(
+              (member) =>
+                member.profileId === puzzleSourceId &&
+                entry.eligible.some(
+                  (eligible) =>
+                    eligible.profileId === member.profileId && eligible.membershipId === member.membershipId,
+                ),
+            )
+          )
+            throw new Error("Only a required Player can request a hint in this puzzle entry.");
+        }
+        const released = await tx.taleSessionEvent.count({
+          where: { sessionId, blockId: block.id, eventType: "hintReleased" },
+        });
+        if (index < released) return null;
+        if (index !== released) throw new Error("Ask for the next hint in order.");
+        return appendEvent(tx, session, {
+          eventType: "hintReleased",
+          sourceType: "player",
+          sourceId: puzzleSourceId,
+          blockId: block.id,
+          idempotencyKey: `puzzle-hint:${sessionId}:${block.id}:${index}`,
+          payload: { assistance: "authoredHint", index },
+        });
+      },
+      eachPlayer ? { isolationLevel: "Serializable" } : undefined,
+    );
     if (event) emit(sessionId, event);
-    return { accepted: Boolean(event), state: await getTaleSessionState(sessionId, token, false, authorizedPlayer) };
+    return {
+      accepted: Boolean(event),
+      state: await getTaleSessionState(sessionId, token, false, authorizedPlayer, authorizedPlayerProfileId),
+    };
   }
   if (
     (block.completion?.mode === "landfall" && block.blockType !== "locationObservation") ||
@@ -1183,6 +1258,8 @@ export async function interactWithTaleSession(
   if (block.blockType === "sequencePuzzle") {
     if (input.action !== "puzzle" || input.puzzleBlockId !== block.id)
       throw new Error("This Passage requires its own puzzle response.");
+    if (eachPlayer && (!puzzleSourceId || typeof input.puzzleCrewEntryId !== "string"))
+      throw new Error("An authenticated Player and the current puzzle entry are required.");
     if (!puzzleIntentSchema.safeParse(input.puzzleIntent).success)
       throw new Error("The puzzle response is incomplete.");
     const definition = puzzleDefinitionSchema.safeParse(block.configuration);
@@ -1215,7 +1292,10 @@ export async function interactWithTaleSession(
     );
     if (target === undefined) throw new Error("This puzzle is unavailable. Contact your Captain.");
     if (!target)
-      return { accepted: false, state: await getTaleSessionState(sessionId, token, false, authorizedPlayer) };
+      return {
+        accepted: false,
+        state: await getTaleSessionState(sessionId, token, false, authorizedPlayer, authorizedPlayerProfileId),
+      };
     selectedTarget = target;
   } else if (input.action === "puzzle") {
     throw new Error("The current Passage does not accept a puzzle response.");
@@ -1240,7 +1320,10 @@ export async function interactWithTaleSession(
         }),
       );
       emit(sessionId, event);
-      return { accepted: false, state: await getTaleSessionState(sessionId, token, false, authorizedPlayer) };
+      return {
+        accepted: false,
+        state: await getTaleSessionState(sessionId, token, false, authorizedPlayer, authorizedPlayerProfileId),
+      };
     }
   } else if (input.action === "timer") {
     if (!request || request.providerType !== "timer" || !request.expiresAt || request.expiresAt > new Date())
@@ -1255,78 +1338,142 @@ export async function interactWithTaleSession(
   } else if (request?.providerType === "captainManual") throw new Error("The Captain must resolve this verification.");
   if (block.blockType === "locationObservation" && request?.providerType === "textAnswer" && input.action !== "answer")
     throw new Error("LANDFALL_OBSERVATION_RESPONSE_REQUIRED");
-  const event = await db.$transaction(async (tx) => {
-    const current = await tx.taleSession.findUniqueOrThrow({ where: { id: sessionId }, include: { version: true } });
-    if (current.status !== "ACTIVE" || current.captainAuthorityState === "VACANT")
-      throw new Error("This shared Voyage is in Succession Hold while Captaincy is vacant.");
-    if (
-      current.currentBlockId !== block.id ||
-      (block.blockType === "sequencePuzzle" &&
-        block.configuration.version === 2 &&
-        current.currentSequence !== session.currentSequence)
-    )
-      throw new Error("The story has already advanced.");
-    if (block.blockType === "sequencePuzzle" && block.configuration.version === 2) {
-      const locked = await tx.taleSession.updateMany({
-        where: {
-          id: sessionId,
-          currentBlockId: block.id,
-          currentSequence: current.currentSequence,
-          status: "ACTIVE",
-          captainAuthorityState: current.captainAuthorityState,
-        },
-        data: { lastHeartbeatAt: new Date() },
-      });
-      if (!locked.count) throw new Error("The puzzle changed. Reopen the current Passage before trying again.");
-    }
-    if (block.blockType === "locationObservation") {
-      const arrivals = await tx.taleSessionEvent.findMany({
-        where: { sessionId, blockId: block.id, eventType: "landfallWaypointConfirmed" },
-        select: { id: true, blockId: true, sequence: true, eventType: true, payload: true },
-        take: 128,
-      });
-      if (!observationContextReached(block, arrivals)) throw new Error("LANDFALL_OBSERVATION_CONTEXT_REQUIRED");
-      const responseAction =
-        request?.providerType === "textAnswer"
-          ? "answer"
-          : request?.providerType === "timer"
-            ? "timer"
-            : block.connections.some((connection) => connection.connectionType === "CHOICE")
-              ? "choice"
-              : "confirm";
-      if (input.action !== responseAction) throw new Error("LANDFALL_OBSERVATION_RESPONSE_REQUIRED");
-      await appendEvent(tx, current, {
-        eventType: "landfallObservationResponded",
-        sourceType: "player",
-        blockId: block.id,
-        idempotencyKey: `${input.idempotencyKey}:observation`,
-        payload: {
-          worldspaceId: block.configuration.worldspaceId,
-          waypointId: block.configuration.waypointId,
-          response: responseAction === "confirm" ? "PLAYER_CONFIRMATION" : responseAction.toUpperCase(),
-        },
-        correlationId: input.idempotencyKey,
-      });
-    }
-    if (request)
-      await tx.taleVerificationRequest.update({
-        where: { id: request.id },
-        data: { status: "SATISFIED", resolvedAt: new Date() },
-      });
-    if (request)
-      await appendEvent(tx, current, {
-        eventType: "verificationSatisfied",
-        sourceType: "player",
-        blockId: block.id,
-        idempotencyKey: `${input.idempotencyKey}:verified`,
-        payload: { providerType: request.providerType },
-        verificationRequestId: request.id,
-        correlationId: input.idempotencyKey,
-      });
-    return completeBlock(tx, current, snapshot, block, "player", puzzleSourceId, input.idempotencyKey, selectedTarget);
-  });
-  emit(sessionId, event);
-  return { accepted: true, state: await getTaleSessionState(sessionId, token, false, authorizedPlayer) };
+  const event = await db.$transaction(
+    async (tx) => {
+      const current = await tx.taleSession.findUniqueOrThrow({ where: { id: sessionId }, include: { version: true } });
+      if (current.status !== "ACTIVE" || current.captainAuthorityState === "VACANT")
+        throw new Error("This shared Voyage is in Succession Hold while Captaincy is vacant.");
+      if (
+        current.currentBlockId !== block.id ||
+        (block.blockType === "sequencePuzzle" &&
+          block.configuration.version === 2 &&
+          current.currentSequence !== session.currentSequence)
+      )
+        throw new Error("The story has already advanced.");
+      if (block.blockType === "sequencePuzzle" && block.configuration.version === 2) {
+        const locked = await tx.taleSession.updateMany({
+          where: {
+            id: sessionId,
+            currentBlockId: block.id,
+            currentSequence: current.currentSequence,
+            status: "ACTIVE",
+            captainAuthorityState: current.captainAuthorityState,
+          },
+          data: { lastHeartbeatAt: new Date() },
+        });
+        if (!locked.count) throw new Error("The puzzle changed. Reopen the current Passage before trying again.");
+      }
+      if (eachPlayer) {
+        if (!puzzleSourceId || !selectedTarget) throw new Error("The authenticated puzzle solution is unavailable.");
+        const state = await readEachPlayerLedger(tx, sessionId, block.id);
+        const crew = await activePuzzleCrew(tx, sessionId);
+        const member = crew.find(({ profileId }) => profileId === puzzleSourceId);
+        if (!member) throw new Error("This Player is not an active member of this Voyage.");
+        const round = recordEachPlayerSolve(state, {
+          entryId: input.puzzleCrewEntryId!,
+          member,
+          current: crew,
+          resolvedTargetId: selectedTarget,
+        });
+        switch (round.status) {
+          case "duplicate":
+            return null;
+          case "stale_entry":
+            throw new Error("The puzzle entry changed. Reopen the Passage.");
+          case "not_eligible":
+            throw new Error("This Player is not part of the roster for this puzzle entry.");
+          case "roster_blocked":
+            throw new Error("A required Player is no longer in the Voyage roster.");
+          case "route_conflict":
+            throw new Error("Each required Player must complete the same outcome.");
+          case "waiting":
+          case "ready": {
+            const receipt = await appendEvent(tx, current, {
+              eventType: privatePuzzleLedgerTypes[1],
+              sourceType: "player",
+              sourceId: puzzleSourceId,
+              blockId: block.id,
+              idempotencyKey: "puzzle-solve:" + digest(JSON.stringify([state.entryId, member.membershipId])),
+              correlationId: state.entryId,
+              payload: round.receipt,
+            });
+            if (
+              receipt.sessionId !== sessionId ||
+              receipt.eventType !== privatePuzzleLedgerTypes[1] ||
+              receipt.blockId !== block.id ||
+              receipt.correlationId !== state.entryId ||
+              receipt.sourceId !== puzzleSourceId ||
+              receipt.payload !== JSON.stringify(round.receipt)
+            )
+              throw new Error("A conflicting puzzle receipt already exists.");
+            if (round.status === "waiting") return receipt;
+            selectedTarget = round.targetId;
+            break;
+          }
+        }
+      }
+      if (block.blockType === "locationObservation") {
+        const arrivals = await tx.taleSessionEvent.findMany({
+          where: { sessionId, blockId: block.id, eventType: "landfallWaypointConfirmed" },
+          select: { id: true, blockId: true, sequence: true, eventType: true, payload: true },
+          take: 128,
+        });
+        if (!observationContextReached(block, arrivals)) throw new Error("LANDFALL_OBSERVATION_CONTEXT_REQUIRED");
+        const responseAction =
+          request?.providerType === "textAnswer"
+            ? "answer"
+            : request?.providerType === "timer"
+              ? "timer"
+              : block.connections.some((connection) => connection.connectionType === "CHOICE")
+                ? "choice"
+                : "confirm";
+        if (input.action !== responseAction) throw new Error("LANDFALL_OBSERVATION_RESPONSE_REQUIRED");
+        await appendEvent(tx, current, {
+          eventType: "landfallObservationResponded",
+          sourceType: "player",
+          blockId: block.id,
+          idempotencyKey: `${input.idempotencyKey}:observation`,
+          payload: {
+            worldspaceId: block.configuration.worldspaceId,
+            waypointId: block.configuration.waypointId,
+            response: responseAction === "confirm" ? "PLAYER_CONFIRMATION" : responseAction.toUpperCase(),
+          },
+          correlationId: input.idempotencyKey,
+        });
+      }
+      if (request)
+        await tx.taleVerificationRequest.update({
+          where: { id: request.id },
+          data: { status: "SATISFIED", resolvedAt: new Date() },
+        });
+      if (request)
+        await appendEvent(tx, current, {
+          eventType: "verificationSatisfied",
+          sourceType: "player",
+          blockId: block.id,
+          idempotencyKey: `${input.idempotencyKey}:verified`,
+          payload: { providerType: request.providerType },
+          verificationRequestId: request.id,
+          correlationId: input.idempotencyKey,
+        });
+      return completeBlock(
+        tx,
+        current,
+        snapshot,
+        block,
+        "player",
+        puzzleSourceId,
+        input.idempotencyKey,
+        selectedTarget,
+      );
+    },
+    eachPlayer ? { isolationLevel: "Serializable" } : undefined,
+  );
+  if (event) emit(sessionId, event);
+  return {
+    accepted: true,
+    state: await getTaleSessionState(sessionId, token, false, authorizedPlayer, authorizedPlayerProfileId),
+  };
 }
 
 /**
