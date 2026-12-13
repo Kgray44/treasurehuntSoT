@@ -110,9 +110,12 @@ test("a first-time Creator builds a combination lock and saves an isolated copy 
   }
   await page.getByRole("textbox", { name: "Player objective" }).fill("Align the observatory’s three wheels.");
   const handle = page.getByRole("button", { name: "Select or move Left wheel" });
+  // The objective editor can scroll the board. Reveal the handle and let Playwright
+  // confirm the actual hover target before starting the native pointer drag.
+  await handle.evaluate((element) => element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" }));
+  await handle.hover({ position: { x: 12, y: 12 } });
   const box = await handle.boundingBox();
   if (!box) throw Error("The first wheel needs a visible move handle.");
-  await page.mouse.move(box.x + 12, box.y + 12);
   await page.mouse.down();
   await page.mouse.move(box.x + 12, box.y + 46, { steps: 6 });
   await page.mouse.up();
