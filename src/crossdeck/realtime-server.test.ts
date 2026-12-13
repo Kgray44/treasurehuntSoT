@@ -2,7 +2,7 @@
 import { beforeAll, afterAll, beforeEach, describe, it, expect, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { crossdeckFixture } from "./test-fixture";
-import { createCommittedChangeBus } from "./notifications";
+import { committedChanges, createCommittedChangeBus } from "./notifications";
 import { createCrossdeckRealtimeServer, STREAM_AUTHORIZATION_MS, REVISION_OBSERVATION_MS } from "./realtime-server";
 import { createCrossdeckSyncService } from "./sync-service";
 
@@ -16,15 +16,14 @@ beforeAll(async () => {
 }, 120000);
 beforeEach(async () => {
   await f.db.accountSession.updateMany({ data: { revokedAt: null } });
-  await f.db.crossdeckSurfaceSession.updateMany({ data: { revokedAt: null } });
+  await f.db.crossdeckSurfaceSession.updateMany({ data: { revokedAt: null, lifecycle: "ACTIVE" } });
   await f.db.crossdeckSurfaceSession.updateMany({ where: { surfaceId: target }, data: { role: "CHRONICLE_LENS" } });
   await f.db.playthroughMembership.updateMany({ data: { removedAt: null, status: "ACTIVE_MEMBER" } });
   await f.db.crossdeckDeck.deleteMany();
 });
 afterAll(async () => f?.cleanup());
 const decode = (value?: Uint8Array) => new TextDecoder().decode(value);
-async function setup() {
-  const bus = createCommittedChangeBus();
+async function setup(bus = createCommittedChangeBus()) {
   const server = createCrossdeckRealtimeServer(f.db, bus, f.now);
   const sync = createCrossdeckSyncService(f.db, f.now, undefined, (change) => bus.publish(change));
   await sync.read(f.actor, f.voyage.id, f.source);
@@ -125,6 +124,28 @@ describe("authorized committed revision streams", () => {
     expect(event).toContain(`"revision":${result.revision}`);
     s.abort.abort();
   });
+  it("wakes the authorization check after an ordinary device removal with no held Chart", async () => {
+    const s = await setup(committedChanges);
+    const revisions: number[] = [];
+    const stop = committedChanges.subscribe(f.actor.accountId, f.voyage.id, (revision) => {
+      revisions.push(revision);
+    });
+    try {
+      await f.service.act(f.actor, { action: "remove", surfaceId: target });
+      expect(revisions).toEqual([1]);
+      expect((await f.db.crossdeckDeck.findFirstOrThrow()).revision).toBe(1);
+      expect(decode((await s.reader.read()).value)).toContain("crossdeck-ended");
+      expect((await s.reader.read()).done).toBe(true);
+      await expect(f.service.act(f.actor, { action: "remove", surfaceId: target })).rejects.toMatchObject({
+        status: 403,
+      });
+      expect(revisions).toEqual([1]);
+    } finally {
+      stop();
+      s.abort.abort();
+    }
+  });
+
   for (const kind of ["session", "pairing", "membership"] as const)
     it(`ends a live stream after ${kind} revocation and rejects protected state`, async () => {
       const s = await setup();

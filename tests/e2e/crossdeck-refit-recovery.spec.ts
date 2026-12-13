@@ -71,6 +71,7 @@ async function purposeOptions(page: Page) {
 }
 
 test("recover pairing and transfers while preserving shared-screen privacy", async ({ browser, baseURL }) => {
+  const hardware = `${browser.browserType().name().toUpperCase()}_EMULATION`;
   if (!baseURL) throw new Error("CROSSDECK_OWNED_BROWSER_ORIGIN_REQUIRED");
   const databaseSha256 = process.env.DATABASE_URL ? digest(process.env.DATABASE_URL) : null;
   if (pairedBinding && (!databaseSha256 || databaseSha256 !== pairedBinding.databaseSha256))
@@ -81,11 +82,13 @@ test("recover pairing and transfers while preserving shared-screen privacy", asy
   const companionSession = await createAccountSession(account.id, "Synthetic Crossdeck recovery phone");
   const desktop = await browser.newContext({
     viewport: { width: 1440, height: 1000 },
+    deviceScaleFactor: 1,
     reducedMotion: "no-preference",
     recordVideo: { dir: directory },
   });
   const phone = await browser.newContext({
     viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 1,
     reducedMotion: "no-preference",
     isMobile: true,
     hasTouch: true,
@@ -390,13 +393,37 @@ test("recover pairing and transfers while preserving shared-screen privacy", asy
     await capture(p, "10-authorized-personal-return");
     passed.push("The explicit return control changes the canonical own role before personal passages reappear");
 
-    const revokedAt = Date.now();
-    await db.crossdeckSurfaceSession.update({
-      where: { id: receiver.id },
-      data: { revokedAt: new Date(), lifecycle: "REVOKED" },
+    const participationUrl = `${baseURL}/api/crossdeck?voyage=${encodeURIComponent(voyage.id)}`;
+    const lastAuthorized = await phone.request.get(participationUrl);
+    expect(lastAuthorized.ok()).toBe(true);
+    const heldParticipation = await lastAuthorized.json();
+    await p.route("**/api/crossdeck?**", (route) =>
+      route.request().method() === "GET" ? route.fulfill({ json: heldParticipation }) : route.continue(),
+    );
+    await p.route("**/api/crossdeck", (route) =>
+      route.request().method() === "POST" && route.request().postDataJSON()?.action === "heartbeat"
+        ? route.fulfill({ json: {} })
+        : route.continue(),
+    );
+    const management = await desktop.newPage();
+    await management.goto(baseURL + "/account/devices");
+    const phoneDevice = management.getByRole("listitem").filter({
+      has: management.getByRole("heading", { name: "Phone", exact: true }),
     });
-    faultInjection.push("DB revoked the exact test-owned phone surface while its personal Journal was visible");
-    // Observe the canonical participation refresh within the same bounded UI assertion window, without a reload.
+    await phoneDevice.getByText("Device options", { exact: true }).click();
+    const disconnect = phoneDevice.getByRole("button", { name: "Disconnect Phone", exact: true });
+    const syncDenied = p.waitForResponse(
+      (response) => response.url().includes("/api/crossdeck/sync?") && response.status() === 403,
+    );
+    const revokedAt = Date.now();
+    await disconnect.click();
+    await expect(management.getByText("Device disconnected. Its access has ended.", { exact: true })).toBeVisible();
+    expect((await db.crossdeckSurfaceSession.findUniqueOrThrow({ where: { id: receiver.id } })).lifecycle).toBe(
+      "REVOKED",
+    );
+    faultInjection.push("Held the slower participation feed at its last authorized response");
+    await syncDenied;
+    // The authoritative sync refusal must clear the view independently of the stale participation feed.
     await expect(p.getByRole("heading", { name: "Reconnect this device", exact: true })).toBeVisible({
       timeout: 15_000,
     });
@@ -405,7 +432,7 @@ test("recover pairing and transfers while preserving shared-screen privacy", asy
     await expect(p.locator("[data-crossdeck-companion]")).toHaveCount(0);
     outcomes.REVOKED_PRIVATE_VIEW_CLEARED = true;
     await capture(p, "11-current-surface-revoked");
-    passed.push("A current surface revocation clears visible private content on the canonical participation refresh");
+    passed.push("Disconnecting through Devices clears private content even while the participation feed is stale");
     expect((await db.taleSession.findUniqueOrThrow({ where: { id: voyage.id } })).currentSequence).toBe(
       before.sequence,
     );
@@ -414,7 +441,7 @@ test("recover pairing and transfers while preserving shared-screen privacy", asy
       `${directory}/observations.json`,
       JSON.stringify(
         {
-          hardware: "CHROMIUM_EMULATION",
+          hardware,
           physicalDeviceProof: "NOT_CLAIMED",
           ownerAcceptance: "NOT_CLAIMED",
           motion: "no-preference",
@@ -440,7 +467,7 @@ test("recover pairing and transfers while preserving shared-screen privacy", asy
       `${directory}/failed-observations.json`,
       JSON.stringify(
         {
-          hardware: "CHROMIUM_EMULATION",
+          hardware,
           passed,
           faultInjection,
           recordings,

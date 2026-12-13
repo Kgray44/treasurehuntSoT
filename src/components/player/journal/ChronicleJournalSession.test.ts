@@ -830,6 +830,7 @@ describe("ChronicleJournalSession mounted synchronous teardown", () => {
               ? {
                   surface: {
                     surfaceId: body.surfaceId,
+                    surfaceSessionId: "00000000-0000-4000-8000-000000000001",
                     voyageId: "connection",
                     thisSession: true,
                     presence: "ACTIVE",
@@ -850,6 +851,7 @@ describe("ChronicleJournalSession mounted synchronous teardown", () => {
                   surfaces: [
                     {
                       surfaceId: "source",
+                      surfaceSessionId: "00000000-0000-4000-8000-000000000001",
                       voyageId: "connection",
                       thisSession: true,
                       presence: "ACTIVE",

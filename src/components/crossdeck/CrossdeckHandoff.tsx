@@ -17,7 +17,9 @@ import type { SurfaceDto } from "@/crossdeck/service";
 import { useCrossdeckContinuity } from "./CrossdeckContinuity";
 import styles from "./CrossdeckDevices.module.css";
 import layoutStyles from "./CrossdeckHandoff.module.css";
-import { roleNames } from "@/crossdeck/experiences";
+import { deviceMatchCode, roleNames } from "@/crossdeck/experiences";
+import { webSextantRuntime } from "@/sextant/web-runtime";
+import type { WebSensorTarget } from "@/sextant/web-provider";
 import { ChartGestureCamera } from "./ChartGestureCamera";
 import { useChartGestureEnabled } from "./ChartGesturePreference";
 import gestureStyles from "./ChartTransferGesture.module.css";
@@ -39,6 +41,7 @@ type HandoffProps = {
   captureContext?: () => Continuity;
   gestureSource?: boolean;
   gestureFeedbackRoot?: HTMLElement | null;
+  deliveryFeedbackRoot?: HTMLElement | null;
   /** A companion purpose follows only its own background views; accepted arrivals still open explicitly. */
   followingFamily?: ObjectRef["family"] | null;
   /** Projects this transport's verified state without opening another synchronization channel. */
@@ -52,6 +55,41 @@ type HandoffProps = {
 export function CrossdeckHandoff(props: HandoffProps) {
   return <CrossdeckHandoffSession key={`${props.voyageId}:${props.csrfToken}`} {...props} />;
 }
+const gestureRecoveryMessage = "The Chart stayed here. Pick it up again or use the Send button.";
+
+function useChartHandoffHaptics(enabled: boolean, pickupId?: string, acknowledgedId?: string) {
+  const consumerId = useId();
+  const last = useRef<{ pickup?: string; acknowledged?: string }>({});
+  const runtime = useRef<ReturnType<typeof webSextantRuntime> | null>(null);
+
+  useEffect(() => {
+    if (!enabled) return;
+    return () => runtime.current?.haptics.cancelConsumer(consumerId);
+  }, [enabled, consumerId]);
+
+  useEffect(() => {
+    if (!enabled || document.visibilityState !== "visible") return;
+    const acknowledged = acknowledgedId && acknowledgedId !== last.current.acknowledged;
+    const pickedUp = pickupId && pickupId !== last.current.pickup;
+    if (!acknowledged && !pickedUp) return;
+    if (acknowledged) last.current.acknowledged = acknowledgedId;
+    if (pickedUp) last.current.pickup = pickupId;
+
+    if (
+      document.documentElement.dataset.motionPreference === "reduced" ||
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+    )
+      return;
+    const sextant = (runtime.current ??= webSextantRuntime(window as unknown as WebSensorTarget, navigator));
+    if (sextant.status("sextant.haptics.basic").availability !== "AVAILABLE") return;
+    sextant.haptics.request({
+      consumerId,
+      cue: acknowledged ? "CONFIRM" : "TICK",
+      purpose: acknowledged ? "Chart acknowledged by the receiving device" : "Chart picked up",
+      fallback: acknowledged ? "Show the delivery receipt" : "Show the Chart in hand",
+    });
+  }, [enabled, pickupId, acknowledgedId, consumerId]);
+}
 function CrossdeckHandoffSession({
   voyageId,
   csrfToken,
@@ -60,6 +98,7 @@ function CrossdeckHandoffSession({
   captureContext,
   gestureSource,
   gestureFeedbackRoot,
+  deliveryFeedbackRoot,
   followingFamily,
   onConnectionChange,
   resume,
@@ -71,6 +110,8 @@ function CrossdeckHandoffSession({
   const [ownId, setOwnId] = useState<string | null>(null);
   const picker = useRef<HTMLDialogElement>(null);
   const pickerTitle = useId();
+  const pickerDescription = useId();
+  const [ambiguousRelease, setAmbiguousRelease] = useState(false);
   const sendTrigger = useRef<HTMLButtonElement>(null);
   const connectedViewOptions = useRef<HTMLDetailsElement>(null);
   const [confirmation, setConfirmation] = useState("");
@@ -88,7 +129,7 @@ function CrossdeckHandoffSession({
   const current = useRef<SyncSnapshot | null>(null);
   const pending = useRef<SyncCommand | null>(null);
   const lock = useRef(false);
-  const resumed = useRef(new Set<string>());
+  const receiving = useRef(new Map<string, { working: boolean; attemptedRevision?: number }>());
   const lastApplied = useRef(new Map<string, number>());
   const bridge = useCrossdeckContinuity();
   const resumeRef = useRef(resume);
@@ -118,7 +159,7 @@ function CrossdeckHandoffSession({
     transport.current = sync;
     const controller = new AbortController();
     commandController.current = controller;
-    const applied = resumed.current;
+    const applied = receiving.current;
     const versions = lastApplied.current;
     let stopped = false;
     let hadFailure = false;
@@ -133,6 +174,15 @@ function CrossdeckHandoffSession({
         current.current = next;
         hadFailure = false;
         if (!unchanged) setSnapshot(next);
+        const pendingAck = pending.current?.payload;
+        if (pendingAck?.action === "acknowledge") {
+          const receipt = next.handoffs.find((handoff) => handoff.id === pendingAck.handoffId);
+          if (receipt?.state !== "COMMITTED") {
+            pending.current = null;
+            setRetryPayload(null);
+            if (receipt?.state === "ACKNOWLEDGED") setMessage("Delivery confirmed.");
+          }
+        }
         const connectedNow = navigator.onLine !== false;
         setOnline(connectedNow);
         connectionRef.current?.(connectedNow ? "live" : "offline");
@@ -164,6 +214,8 @@ function CrossdeckHandoffSession({
           lock.current = false;
           setBusy(false);
           setRetryPayload(null);
+          applied.clear();
+          versions.clear();
           setSurfaces([]);
         }
       },
@@ -201,8 +253,10 @@ function CrossdeckHandoffSession({
   const command = useCallback(
     async (payload: SyncCommand["payload"], retry = false) => {
       if (lock.current || !transport.current || !current.current) return;
+      if (retry && !pending.current) return;
       const signalOnly = ["gesture-arm", "gesture-receive", "gesture-cancel"].includes(payload.action);
-      if (payload.action.startsWith("gesture-") && pending.current && !retry) return;
+      if ((payload.action.startsWith("gesture-") || payload.action === "acknowledge") && pending.current && !retry)
+        return;
       const recoverOrigin = payload.action === "recover" ? document.activeElement : null;
       lock.current = true;
       setBusy(true);
@@ -229,6 +283,7 @@ function CrossdeckHandoffSession({
             };
       pending.current = input;
       const isGesture = payload.action.startsWith("gesture-");
+      const isAcknowledgment = payload.action === "acknowledge";
       if (!isGesture) setRetryPayload(payload);
       const sessionTransport = transport.current;
       const signal = commandController.current?.signal;
@@ -236,18 +291,56 @@ function CrossdeckHandoffSession({
       try {
         const sendExact = () => sessionTransport.send(input, signal);
         const next = await sendExact().catch(async (error: unknown) => {
-          if (!isGesture || (error instanceof SyncTransportError && error.status < 500)) throw error;
+          if ((!isGesture && !isAcknowledgment) || (error instanceof SyncTransportError && error.status < 500))
+            throw error;
           // An interrupted response can follow a successful write. Retry the same command, never a fresh offer.
           await new Promise((resolve) => setTimeout(resolve, 180));
           if (
             !stillCurrent() ||
             document.visibilityState !== "visible" ||
-            (payload.action === "gesture-arm" && !sourceKeyRef.current) ||
-            (payload.action === "gesture-send" &&
-              gestureAttempt.current?.id !== payload.gestureId &&
-              !current.current?.handoffs.some((handoff) => handoff.id === payload.gestureId))
+            (payload.action === "gesture-arm" && !sourceKeyRef.current)
           )
             throw error;
+          if (payload.action === "gesture-send") {
+            const { gestureId, targetId } = payload;
+            const hasReceipt = (snapshot: SyncSnapshot | null | undefined) =>
+              snapshot?.handoffs.some(
+                (handoff) =>
+                  handoff.id === gestureId &&
+                  handoff.sourceId === snapshot.surfaceId &&
+                  (!targetId || handoff.targetId === targetId),
+              );
+            const read = async () => {
+              const latest = current.current;
+              if (latest && hasReceipt(latest)) return latest;
+              return sessionTransport.read(signal).catch((cause: unknown) => {
+                if (cause instanceof SyncTransportError && cause.status < 500) throw cause;
+              });
+            };
+
+            const checked = await read();
+            if (!stillCurrent() || document.visibilityState !== "visible") throw error;
+            if (checked && hasReceipt(checked)) return checked;
+            if (checked && checked.gesture?.id !== gestureId)
+              throw new SyncTransportError("The Chart gesture ended.", 409);
+            if (gestureAttempt.current?.id !== gestureId) throw error;
+
+            return sendExact().catch(async (retryError: unknown) => {
+              if (!stillCurrent() || (retryError instanceof SyncTransportError && retryError.status < 500))
+                throw retryError;
+              const recovered = await read();
+              if (recovered && hasReceipt(recovered)) return recovered;
+              throw retryError;
+            });
+          }
+          if (payload.action === "acknowledge") {
+            const latest = current.current;
+            const receipt = latest?.handoffs.find(
+              (handoff) => handoff.id === payload.handoffId && handoff.targetId === latest.surfaceId,
+            );
+            if (latest && receipt?.state === "ACKNOWLEDGED") return latest;
+            if (receipt?.state !== "COMMITTED") throw error;
+          }
           return sendExact();
         });
         if (!stillCurrent()) return;
@@ -285,12 +378,40 @@ function CrossdeckHandoffSession({
         return next;
       } catch (error) {
         if (!stillCurrent()) return;
+        const latest = current.current;
+        if (
+          payload.action === "acknowledge" &&
+          latest?.handoffs.some(
+            (handoff) =>
+              handoff.id === payload.handoffId &&
+              handoff.targetId === latest.surfaceId &&
+              handoff.state === "ACKNOWLEDGED",
+          )
+        ) {
+          pending.current = null;
+          setRetryPayload(null);
+          setMessage("Delivery confirmed.");
+          return latest;
+        }
         if (isGesture || (error instanceof SyncTransportError && error.status < 500)) {
           pending.current = null;
           setRetryPayload(null);
         }
         if (!signalOnly || payload.action === "gesture-arm") {
-          setMessage(error instanceof Error ? error.message : "Check the transfer before trying again.");
+          const endedGesture =
+            payload.action === "gesture-send" &&
+            error instanceof SyncTransportError &&
+            error.status === 409 &&
+            error.message === "The Chart gesture ended.";
+          setMessage(
+            isAcknowledgment && pending.current === input
+              ? "Your view is open. Delivery confirmation is pending."
+              : endedGesture
+                ? gestureRecoveryMessage
+                : error instanceof Error
+                  ? error.message
+                  : "Check the transfer before trying again.",
+          );
         }
       } finally {
         if (stillCurrent()) {
@@ -318,29 +439,41 @@ function CrossdeckHandoffSession({
       await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     };
     const apply = async () => {
-      for (const h of snapshot.handoffs) {
-        if (h.targetId !== snapshot.surfaceId || h.state !== "COMMITTED" || resumed.current.has(h.id)) continue;
-        resumed.current.add(h.id);
+      const receipts = receiving.current;
+      const committedHandoffs = snapshot.handoffs.filter(
+        (h) => h.targetId === snapshot.surfaceId && h.state === "COMMITTED",
+      );
+      const committedIds = new Set(committedHandoffs.map((h) => h.id));
+      const committedObjects = new Set(committedHandoffs.map((h) => objectKey(h.object)));
+      for (const id of receipts.keys()) {
+        if (!committedIds.has(id)) receipts.delete(id);
+      }
+      for (const h of committedHandoffs) {
+        if (cancelled) return;
+        if (pending.current) continue;
+        const progress = receipts.get(h.id) ?? { working: false };
+        if (progress.working || progress.attemptedRevision === snapshot.revision) continue;
+        progress.working = true;
+        receipts.set(h.id, progress);
         try {
-          const committed = snapshot.presentations.find((p) => objectKey(p.object) === objectKey(h.object));
-          await open(h.object, h.context, h.mode, committed?.custody !== snapshot.surfaceId);
-          if (cancelled) {
-            resumed.current.delete(h.id);
-            return;
+          if (progress.attemptedRevision === undefined) {
+            const key = objectKey(h.object);
+            const committed = snapshot.presentations.find((p) => objectKey(p.object) === key);
+            await open(h.object, h.context, h.mode, committed?.custody !== snapshot.surfaceId);
+            if (cancelled) return;
+            if (committed) lastApplied.current.set(key, committed.revision);
           }
-          const next = await command({ action: "acknowledge", handoffId: h.id });
-          if (!next) resumed.current.delete(h.id);
-          else {
-            const p = next.presentations.find((p) => objectKey(p.object) === objectKey(h.object));
-            if (p) lastApplied.current.set(objectKey(p.object), p.revision);
-          }
+          progress.attemptedRevision = snapshot.revision;
+          await command({ action: "acknowledge", handoffId: h.id });
         } catch {
-          resumed.current.delete(h.id);
-          setMessage("This view could not open. The transfer remains recoverable.");
+          if (!cancelled) setMessage("This view could not open. The transfer remains recoverable.");
+        } finally {
+          progress.working = false;
         }
       }
       for (const p of snapshot.presentations) {
         if (cancelled) return;
+        if (committedObjects.has(objectKey(p.object))) continue;
         if (followingFamilyRef.current !== undefined && followingFamilyRef.current !== p.object.family) continue;
         const previous = lastApplied.current.get(objectKey(p.object));
         if ((p.custody === snapshot.surfaceId && previous !== undefined) || previous === p.revision) continue;
@@ -358,12 +491,21 @@ function CrossdeckHandoffSession({
     };
   }, [snapshot, online, busy, bridge, command]);
 
-  const destinations = surfaces.filter((s) => s.surfaceId !== snapshot?.surfaceId && s.presence === "ACTIVE");
+  const destinations = surfaces
+    .filter((surface) => surface.surfaceId !== snapshot?.surfaceId && surface.presence === "ACTIVE")
+    .map((surface) => {
+      const { code, duplicateName } = deviceMatchCode(surface, surfaces);
+      return { ...surface, screenCode: duplicateName ? code : null };
+    });
+  const singleDestinationLabel = destinations.length === 1 ? destinations[0].label : null;
   const preferred = object ? snapshot?.focus[object.family] : undefined;
+  const pickerDestinations = ambiguousRelease
+    ? destinations.filter((surface) => snapshot?.gesture?.claimingReceiverIds?.includes(surface.surfaceId))
+    : destinations;
   const selectedTarget =
-    (destinations.some((s) => s.surfaceId === target) ? target : "") ||
-    (destinations.some((s) => s.surfaceId === preferred) ? preferred : "") ||
-    (destinations.length === 1 ? destinations[0].surfaceId : "");
+    (pickerDestinations.some((s) => s.surfaceId === target) ? target : "") ||
+    (!ambiguousRelease && destinations.some((s) => s.surfaceId === preferred) ? preferred : "") ||
+    (!ambiguousRelease && destinations.length === 1 ? destinations[0].surfaceId : "");
   const confirmationKey = object ? `${objectKey(object)}:${object.version}:${selectedTarget}` : "";
   const confirmed = Boolean(confirmationKey && confirmation === confirmationKey);
   const presentation = object && snapshot?.presentations.find((p) => objectKey(p.object) === objectKey(object));
@@ -399,11 +541,20 @@ function CrossdeckHandoffSession({
     if (gestureAttempt.current && gestureAttempt.current.key !== sourceKey) cancelGesture();
   }, [sourceKey, cancelGesture]);
 
-  const holdChart = () => {
-    if (!object || !sourceKey || gesture || gestureAttempt.current || lock.current || pending.current) return;
+  const holdChart = (cameraObservedAt: string) => {
+    if (
+      !object ||
+      !sourceKey ||
+      gesture ||
+      gestureAttempt.current ||
+      picker.current?.open ||
+      lock.current ||
+      pending.current
+    )
+      return;
     const attempt: { key: string; id?: string } = { key: sourceKey };
     gestureAttempt.current = attempt;
-    void command({ action: "gesture-arm", object, context: captured() }).then((next) => {
+    void command({ action: "gesture-arm", object, context: captured(), cameraObservedAt }).then((next) => {
       const armed = next?.gesture?.sourceId === ownId ? next?.gesture : undefined;
       if (gestureAttempt.current !== attempt || sourceKeyRef.current !== attempt.key) {
         if (armed) void command({ action: "gesture-cancel", gestureId: armed.id });
@@ -412,29 +563,46 @@ function CrossdeckHandoffSession({
       if (armed) {
         attempt.id = armed.id;
         setHeldId(armed.id);
-      } else gestureAttempt.current = null;
+      } else {
+        gestureAttempt.current = null;
+        if (next) setMessage(gestureRecoveryMessage);
+      }
     });
   };
   const ownGesture = holding ? gesture : undefined;
   const gestureId = ownGesture?.id;
+  const acknowledgedGestureId = snapshot?.handoffs.some((h) => h.id === gestureReceipt && h.state === "ACKNOWLEDGED")
+    ? gestureReceipt
+    : undefined;
+  useChartHandoffHaptics(gestureConnected, gestureId, acknowledgedGestureId);
   const decisionAt = ownGesture?.decisionAt;
+  const expiresAt = ownGesture?.expiresAt;
   const receiverCount = ownGesture?.receiverCount;
   const observedAt = snapshot?.observedAt;
   useEffect(() => {
-    if (!gestureId || !decisionAt || !observedAt) return;
+    if (ambiguousRelease || !gestureId || !decisionAt || !observedAt) return;
     let timer: ReturnType<typeof setTimeout>;
     const finish = () => {
       const latest = current.current?.gesture;
+      const attempt = gestureAttempt.current;
       if (
         !sourceKeyRef.current ||
         document.visibilityState !== "visible" ||
-        gestureAttempt.current?.id !== gestureId ||
+        attempt?.id !== gestureId ||
+        attempt.key !== sourceKeyRef.current ||
         latest?.id !== gestureId
       )
         return;
       if (latest.receiverCount !== 1) {
-        cancelGesture();
-        setMessage("More than one device saw the release. Pick up the Chart and try again with one device in view.");
+        const dialog = picker.current;
+        if (latest.receiverCount && latest.receiverCount > 1 && dialog && !dialog.open) {
+          setTarget("");
+          setAmbiguousRelease(true);
+          dialog.showModal();
+        } else {
+          cancelGesture();
+        }
+        setMessage("The Chart stayed here.");
         return;
       }
       if (lock.current) {
@@ -446,18 +614,50 @@ function CrossdeckHandoffSession({
     };
     timer = setTimeout(finish, Math.max(0, Date.parse(decisionAt) - Date.parse(observedAt)) + 75);
     return () => clearTimeout(timer);
-  }, [gestureId, decisionAt, receiverCount, observedAt, cancelGesture, command]);
+  }, [ambiguousRelease, gestureId, decisionAt, receiverCount, observedAt, cancelGesture, command]);
+
+  useEffect(() => {
+    if (!ambiguousRelease) return;
+    const closeChoice = () => {
+      picker.current?.close();
+      sendTrigger.current?.focus();
+    };
+    if (!gestureId) {
+      closeChoice();
+      return;
+    }
+    if (!expiresAt || !observedAt) return;
+    const remainingMs = Math.max(0, Date.parse(expiresAt) - Date.parse(observedAt));
+    const timer = setTimeout(() => {
+      if (current.current?.gesture?.id !== gestureId || lock.current) return;
+      cancelGesture();
+      closeChoice();
+      setMessage(gestureRecoveryMessage);
+    }, remainingMs);
+    return () => clearTimeout(timer);
+  }, [ambiguousRelease, gestureId, expiresAt, observedAt, cancelGesture]);
 
   const projectedGestureId = gesture?.id;
   useEffect(() => {
     const attempt = gestureAttempt.current;
     if (!attempt?.id || projectedGestureId === attempt.id) return;
     gestureAttempt.current = null;
-    if (current.current?.handoffs.every((h) => h.id !== attempt.id))
-      setMessage("The Chart stayed here. Pick it up again when the receiving device is ready.");
+    if (current.current?.handoffs.every((h) => h.id !== attempt.id)) setMessage(gestureRecoveryMessage);
   }, [projectedGestureId]);
 
   const send = () => {
+    if (ambiguousRelease) {
+      if (!gestureId || !selectedTarget) return;
+      void command({ action: "gesture-send", gestureId, targetId: selectedTarget }).then((next) => {
+        if (next?.handoffs.some((handoff) => handoff.id === gestureId)) {
+          gestureAttempt.current = null;
+          setHeldId("");
+        }
+        picker.current?.close();
+        sendTrigger.current?.focus();
+      });
+      return;
+    }
     if (object && selectedTarget) {
       gestureAttempt.current = null;
       setHeldId("");
@@ -507,6 +707,12 @@ function CrossdeckHandoffSession({
       if (timer) clearTimeout(timer);
     };
   }, [bridge]);
+  const retryControl = retryPayload && !busy && (
+    <button type="button" disabled={!online} onClick={() => void command(retryPayload, true)}>
+      Check and retry transfer
+    </button>
+  );
+  const deliveryRoot = retryPayload?.action === "acknowledge" ? deliveryFeedbackRoot : null;
   const heldFeedback = holding && (
     <div className={gestureStyles.held} role="status">
       <span className={gestureStyles.chart} aria-hidden="true" />
@@ -527,8 +733,11 @@ function CrossdeckHandoffSession({
           incomingId={gesture && gesture.sourceId !== ownId ? gesture.id : null}
           holding={holding}
           feedbackRoot={gestureFeedbackRoot}
+          receiveFeedbackRoot={deliveryFeedbackRoot}
           hold={holdChart}
-          release={(id) => void command({ action: "gesture-receive", gestureId: id })}
+          release={(id, cameraObservedAt) =>
+            void command({ action: "gesture-receive", gestureId: id, cameraObservedAt })
+          }
           suspend={cancelGesture}
         />
       )}
@@ -539,13 +748,23 @@ function CrossdeckHandoffSession({
         type="button"
         onClick={() => picker.current?.showModal()}
       >
-        {destinations.length === 1 ? `Send to ${destinations[0].label}` : "Send to another screen"}
+        {singleDestinationLabel && singleDestinationLabel !== "This computer"
+          ? `Send to ${singleDestinationLabel}`
+          : "Send to another screen"}
       </button>
       <dialog
         ref={picker}
         className={styles.sendDialog}
         aria-labelledby={pickerTitle}
-        onCancel={() => sendTrigger.current?.focus()}
+        aria-describedby={ambiguousRelease ? pickerDescription : undefined}
+        onClose={() => {
+          if (ambiguousRelease) {
+            setTarget("");
+            setAmbiguousRelease(false);
+            if (gestureAttempt.current?.id) cancelGesture();
+          }
+          sendTrigger.current?.focus();
+        }}
       >
         <div className={styles.dialogHeading}>
           <div>
@@ -570,13 +789,20 @@ function CrossdeckHandoffSession({
           <p>Open a Chart, released Journal passage, note or artifact to send it.</p>
         ) : (
           <>
-            <p>Choose where to open it. Your current place stays here.</p>
-            {destinations.length === 0 ? (
+            <p id={pickerDescription}>
+              {ambiguousRelease
+                ? "More than one device saw the release. Choose a screen for a read-only copy. The Chart stays here."
+                : "Choose where to open it. Your current place stays here."}
+            </p>
+            {pickerDestinations.length === 0 ? (
               <p>No other screen is available. Reopen your companion to reconnect.</p>
             ) : (
               <fieldset className={styles.destinations}>
-                <legend>Your connected screens</legend>
-                {destinations.map((surface) => (
+                <legend>{ambiguousRelease ? "Screens that saw the release" : "Your connected screens"}</legend>
+                {pickerDestinations.some((surface) => surface.screenCode) && (
+                  <p>Match the screen code shown on the receiving device.</p>
+                )}
+                {pickerDestinations.map((surface) => (
                   <label
                     key={surface.surfaceId}
                     className={selectedTarget === surface.surfaceId ? styles.selectedDevice : styles.destination}
@@ -590,8 +816,9 @@ function CrossdeckHandoffSession({
                       disabled={busy || !online}
                     />
                     <span>
-                      <strong>{surface.label}</strong>
+                      <strong>{surface.label === "This computer" ? "Other computer" : surface.label}</strong>
                       <small>{roleNames[surface.role as keyof typeof roleNames]}</small>
+                      {surface.screenCode && <small>Screen code {surface.screenCode}</small>}
                     </span>
                   </label>
                 ))}
@@ -607,47 +834,49 @@ function CrossdeckHandoffSession({
                 Send this private note to my selected device
               </label>
             )}
-            <details className={styles.advanced}>
-              <summary>More ways to open</summary>
-              <label>
-                How this screen participates
-                <select
-                  aria-label="Transfer mode"
-                  value={mode}
-                  onChange={(event) => setMode(event.target.value as TransferMode)}
-                  disabled={busy}
+            {!ambiguousRelease && (
+              <details className={styles.advanced}>
+                <summary>More ways to open</summary>
+                <label>
+                  How this screen participates
+                  <select
+                    aria-label="Transfer mode"
+                    value={mode}
+                    onChange={(event) => setMode(event.target.value as TransferMode)}
+                    disabled={busy}
+                  >
+                    {modes.map((value) => (
+                      <option key={value} value={value}>
+                        {modeNames[value]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <p className={styles.muted}>
+                  {mode === "MOVE_CUSTODY"
+                    ? "Your other screen controls this view. You can recover it here."
+                    : mode === "MIRROR"
+                      ? "Follow the controlling screen’s view as it changes."
+                      : mode === "SEND_VIEW"
+                        ? "Share a read-only view of this moment."
+                        : mode === "PIN_TO_SURFACE"
+                          ? "Keep this moment on your selected screen."
+                          : "Open alongside your Chronicle without moving its story."}
+                </p>
+                {presentation && presentation.custody === snapshot.surfaceId && (
+                  <button type="button" disabled={busy || !online} onClick={() => syncView(presentation)}>
+                    Update companion views
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={busy || !online || !selectedTarget}
+                  onClick={() => void command({ action: "focus", family: object.family, targetId: selectedTarget })}
                 >
-                  {modes.map((value) => (
-                    <option key={value} value={value}>
-                      {modeNames[value]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <p className={styles.muted}>
-                {mode === "MOVE_CUSTODY"
-                  ? "Your other screen controls this view. You can recover it here."
-                  : mode === "MIRROR"
-                    ? "Follow the controlling screen’s view as it changes."
-                    : mode === "SEND_VIEW"
-                      ? "Share a read-only view of this moment."
-                      : mode === "PIN_TO_SURFACE"
-                        ? "Keep this moment on your selected screen."
-                        : "Open alongside your Chronicle without moving its story."}
-              </p>
-              {presentation && presentation.custody === snapshot.surfaceId && (
-                <button type="button" disabled={busy || !online} onClick={() => syncView(presentation)}>
-                  Update companion views
+                  Use this screen next time
                 </button>
-              )}
-              <button
-                type="button"
-                disabled={busy || !online || !selectedTarget}
-                onClick={() => void command({ action: "focus", family: object.family, targetId: selectedTarget })}
-              >
-                Use this screen next time
-              </button>
-            </details>
+              </details>
+            )}
             <button
               className={styles.primary}
               type="button"
@@ -682,6 +911,11 @@ function CrossdeckHandoffSession({
         </div>
       ))}
       {outgoing.slice(-1).map((handoff) => {
+        const target =
+          handoff.object.family === "MAP" && ["OFFERED", "COMMITTED", "ACKNOWLEDGED"].includes(handoff.state)
+            ? surfaces.find((surface) => surface.surfaceId === handoff.targetId && surface.presence !== "REVOKED")
+            : undefined;
+        const match = target ? deviceMatchCode(target, surfaces) : undefined;
         const receipt = (
           <div
             className={`${styles.receipt} ${layoutStyles.receipt}`}
@@ -702,6 +936,19 @@ function CrossdeckHandoffSession({
                       ? "The invitation expired. Your view remains recoverable."
                       : "That transfer ended. Your view remains recoverable."}
             </p>
+            {target && (
+              <p className={layoutStyles.receiptAttribution}>
+                Requested for {target.label === "This computer" ? "Other computer" : target.label}
+                {match?.duplicateName && ` · Screen code ${match.code}`}
+                {" · "}
+                <time dateTime={handoff.requestedAt}>
+                  {new Date(handoff.requestedAt).toLocaleString(undefined, {
+                    dateStyle: "medium",
+                    timeStyle: "medium",
+                  })}
+                </time>
+              </p>
+            )}
             {handoff.state === "OFFERED" && (
               <button
                 type="button"
@@ -755,13 +1002,17 @@ function CrossdeckHandoffSession({
           ))}
         </details>
       ) : null}
-      {retryPayload && !busy && (
-        <button type="button" disabled={!online} onClick={() => void command(retryPayload, true)}>
-          Check and retry transfer
-        </button>
-      )}
+      {deliveryRoot
+        ? createPortal(
+            <div className={layoutStyles.deliveryRecovery}>
+              <p role="status">{message}</p>
+              {retryControl}
+            </div>,
+            deliveryRoot,
+          )
+        : retryControl}
       <p className={styles.status} role="status" aria-live="polite">
-        {message}
+        {!deliveryRoot && message}
       </p>
     </section>
   );

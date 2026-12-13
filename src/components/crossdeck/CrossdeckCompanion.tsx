@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { MotionMode } from "@/animation/core/animation-types";
 import type { PlayerJournalBlock } from "@/chronicle/journal-contract";
-import { experienceProfiles, roleNames } from "@/crossdeck/experiences";
+import { deviceMatchCode, experienceProfiles, roleNames } from "@/crossdeck/experiences";
 import { roleSchema, type SurfaceRole } from "@/crossdeck/contracts";
 import type { Continuity, ObjectRef, TransferMode } from "@/crossdeck/sync-contracts";
 import type { SessionState, ConnectionState } from "@/components/player/journal/ChronicleJournalSession";
@@ -69,6 +69,9 @@ export function CrossdeckCompanion({
   onRefresh,
 }: Props) {
   const parsedRole = roleSchema.safeParse(connection.here?.role);
+  const screenCode = connection.here?.surfaceSessionId
+    ? deviceMatchCode(connection.here, connection.surfaces ?? []).code
+    : null;
   const role = parsedRole.success ? parsedRole.data : "JOURNAL";
   const [selectedView, setSelectedView] = useState<SelectedView | null>(null);
   const [chartAvailable, setChartAvailable] = useState(false);
@@ -78,10 +81,20 @@ export function CrossdeckCompanion({
   const [morePurposesOpen, setMorePurposesOpen] = useState(false);
   const [lensPresented, setLensPresented] = useState(false);
   const [syncConnection, setSyncConnection] = useState<CrossdeckSyncConnection>("connecting");
+  const { endParticipation } = connection;
+  const surfaceId = connection.here?.surfaceId;
+  const syncConnectionChanged = useCallback(
+    (next: CrossdeckSyncConnection) => {
+      setSyncConnection(next);
+      if (next === "revoked" && surfaceId) endParticipation(surfaceId);
+    },
+    [endParticipation, surfaceId],
+  );
   const root = useRef<HTMLElement>(null);
   const purposes = useRef<HTMLDetailsElement>(null);
   const morePurposes = useRef<HTMLDetailsElement>(null);
   const workspaceHeading = useRef<HTMLHeadingElement>(null);
+  const [deliveryFeedbackRoot, setDeliveryFeedbackRoot] = useState<HTMLDivElement | null>(null);
   const bridge = useCrossdeckContinuity();
   const receiveGeneration = useRef(0);
   const historical = state.session.status === "COMPLETED" || state.journal.mode === "historical";
@@ -247,6 +260,7 @@ export function CrossdeckCompanion({
               <p className={styles.eyebrow}>
                 {connection.here?.label} · {roleNames[role]}
               </p>
+              {screenCode && <small>Screen code {screenCode}</small>}
               <VoyageContext
                 voyage={{ voyageId: state.session.id, versionId: state.session.versionId, title: state.tale.title }}
                 heading
@@ -286,6 +300,7 @@ export function CrossdeckCompanion({
             </h2>
             <p>{profile?.description}</p>
           </div>
+          <div ref={setDeliveryFeedbackRoot} />
           {!allowed ? (
             <div className={styles.empty} role="status">
               <h3>{roleNames[role]} is not ready here</h3>
@@ -444,7 +459,8 @@ export function CrossdeckCompanion({
             gestureSource={role === "CHART" && object?.family === "MAP"}
             context={context}
             captureContext={captureContext}
-            onConnectionChange={setSyncConnection}
+            deliveryFeedbackRoot={deliveryFeedbackRoot}
+            onConnectionChange={syncConnectionChanged}
             followingFamily={
               role === "CHART" ? "MAP" : role === "ARTIFACT_VIEWER" ? "ARTIFACT" : role === "JOURNAL" ? "NOTE" : null
             }

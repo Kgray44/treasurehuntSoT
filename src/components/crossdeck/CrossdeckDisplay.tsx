@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CrossdeckHandoff } from "./CrossdeckHandoff";
 import { useCrossdeckSession, type CrossdeckConnection } from "./useCrossdeckSession";
-import { companionHref } from "@/crossdeck/experiences";
+import { companionHref, deviceMatchCode } from "@/crossdeck/experiences";
 import type { ObjectRef, Continuity } from "@/crossdeck/sync-contracts";
 import { LandfallMapRenderer } from "@/landfall/map-renderer";
 import type { LandfallMapScene } from "@/landfall/map-projection";
@@ -276,6 +276,10 @@ function CrossdeckDisplayPresentation({
     }
   };
 
+  const screenCode =
+    authorized && connection.here?.surfaceSessionId
+      ? deviceMatchCode(connection.here, connection.surfaces ?? []).code
+      : null;
   return (
     <main className={styles.display} data-crossdeck-crew-display>
       <header className={styles.header}>
@@ -286,6 +290,7 @@ function CrossdeckDisplayPresentation({
           <div>
             <p className={styles.eyebrow}>Crossdeck · shared with your crew</p>
             <h1>Crew display</h1>
+            {screenCode && <small>Screen code {screenCode}</small>}
           </div>
         </div>
         <Link
@@ -364,6 +369,9 @@ function CrossdeckDisplayPresentation({
               object={null}
               context={{}}
               resume={resume}
+              onConnectionChange={(next) => {
+                if (next === "revoked" && surfaceId) connection.endParticipation(surfaceId);
+              }}
             />
           </div>
           <footer className={styles.footer}>

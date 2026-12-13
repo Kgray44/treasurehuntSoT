@@ -1,4 +1,28 @@
 import type { SurfaceRole } from "./contracts";
+import type { SurfaceDto } from "./service";
+
+type NamedScreen = Pick<SurfaceDto, "surfaceSessionId" | "voyageId" | "label">;
+
+export function deviceMatchCode(
+  screen: NamedScreen,
+  roster: readonly NamedScreen[],
+): { code: string; duplicateName: boolean } {
+  const name = screen.label.trim().toLowerCase();
+  const peers = roster
+    .filter(
+      (other) =>
+        other.voyageId === screen.voyageId &&
+        other.surfaceSessionId !== screen.surfaceSessionId &&
+        other.label.trim().toLowerCase() === name,
+    )
+    .map((other) => other.surfaceSessionId.toUpperCase());
+
+  // Use the same authorized roster on each screen. Extend a colliding suffix without exposing a pairing credential.
+  const id = screen.surfaceSessionId.toUpperCase();
+  let length = 6;
+  while (length < id.length && peers.some((other) => other.endsWith(id.slice(-length)))) length += 2;
+  return { code: id.slice(-length), duplicateName: peers.length > 0 };
+}
 
 export const roleNames: Record<SurfaceRole, string> = {
   PRIMARY_STORY: "Chronicle",

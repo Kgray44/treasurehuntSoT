@@ -967,7 +967,10 @@ function ChronicleJournalSessionIdentity({
     if (!readingReady || !journalRoot) return;
     const registry = teardownRegistry.current;
     const close = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && readingRef.current.openDrawer) saveReading({ openDrawer: null });
+      if (event.key !== "Escape" || !readingRef.current.openDrawer) return;
+      // A nested dialog gets the first Escape so the underlying reading view stays open.
+      if (event.target instanceof Element && event.target.closest("dialog[open]")) return;
+      saveReading({ openDrawer: null });
     };
     journalRoot.addEventListener("keydown", close);
     const remove = onceJournalTeardown(() => journalRoot.removeEventListener("keydown", close));
