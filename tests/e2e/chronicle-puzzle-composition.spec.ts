@@ -120,7 +120,10 @@ test("a Creator rehearses a sibling and the Player keeps the selected board afte
   const sibling = page.getByRole("article", { name: "Alternative 1" });
   await sibling.getByLabel("Keypad key order").selectOption("1");
   await page.getByLabel("Choose a board").selectOption("fixed");
-  await page.getByLabel("Fixed board").selectOption({ label: "Alternative 1" });
+  const fixedBoard = page.getByRole("combobox", { name: "Fixed board", exact: true });
+  await expect(fixedBoard).toHaveValue("original");
+  await fixedBoard.selectOption({ label: "Alternative 1" });
+  await expect(fixedBoard.locator("option:checked")).toHaveText("Alternative 1");
   await screenshot(page, info, "variation-siblings");
   await page.getByRole("button", { name: "Playtest", exact: true }).click();
   await page.getByLabel("Rehearse board").selectOption({ label: "Alternative 1" });

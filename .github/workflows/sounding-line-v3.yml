@@ -114,6 +114,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
+      - name: Hydrate Wakebook Phase 1 visual evidence
+        if: ${{ matrix.wakebookPhase1Evidence }}
+        shell: bash
+        run: git sparse-checkout add -- Development_Docs/Projects/Project_Wakebook/evidence/phase1
       - name: Hydrate Bridgewatch registry sources
         if: ${{ matrix.kind == 'bridgewatch-vitest' }}
         shell: bash
