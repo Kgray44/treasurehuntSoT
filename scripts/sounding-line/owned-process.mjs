@@ -71,12 +71,18 @@ export async function bounded(operation, milliseconds, code) {
   }
 }
 
-export function spawnOwnedProcess(command, args, { root, env, cleanupOptions = {}, inheritExecutionPolicy = false }) {
+export function spawnOwnedProcess(
+  command,
+  args,
+  { root, env, cleanupOptions = {}, inheritExecutionPolicy = false, macNativeProcessGroup = false },
+) {
   // Freeze the exact launch input before guardian setup awaits its private path.
   // Later caller mutations must not change what the creation record describes.
   args = JSON.parse(JSON.stringify(args));
   env = { ...env };
   const windows = process.platform === "win32";
+  const macOS = process.platform === "darwin";
+  if (macOS && !macNativeProcessGroup) throw new Error("SOUNDING_LINE_MACOS_OWNERSHIP_SCOPE_UNSUPPORTED");
   const finiteBudget = (value, fallback) => (Number.isFinite(value) ? Math.max(0, Math.min(value, 5000)) : fallback);
   const gracefulMs = finiteBudget(cleanupOptions.gracefulMs, 2000);
   const forceMs = finiteBudget(cleanupOptions.forceMs, 3000);
@@ -99,7 +105,7 @@ export function spawnOwnedProcess(command, args, { root, env, cleanupOptions = {
           "-File",
           fileURLToPath(new URL("./owned-process-windows.ps1", import.meta.url)),
         ]
-      : [fileURLToPath(new URL("./owned-process-linux.py", import.meta.url))],
+      : [fileURLToPath(new URL(macOS ? "./owned-process-macos.py" : "./owned-process-linux.py", import.meta.url))],
     {
       cwd: root,
       env,
@@ -113,7 +119,7 @@ export function spawnOwnedProcess(command, args, { root, env, cleanupOptions = {
   child.stdout.pipe(process.stdout, { end: false });
   child.stderr.pipe(process.stderr, { end: false });
   const record = {
-    windows,
+    mechanism: windows ? "WINDOWS_JOB_OBJECT" : macOS ? "MACOS_NATIVE_UI_PROCESS_GROUP" : "LINUX_SUBREAPER_AND_PIDFD",
     receiptDirectory: null,
     gracefulMs,
     forceMs,
@@ -213,7 +219,7 @@ export async function stopOwnedProcess(child, { gracefulMs = 2000, forceMs = 300
     escalated,
     ...(record?.guardianReceipt ? { payloadExitCode: record.guardianReceipt.payloadExitCode } : {}),
     elapsedMs: Math.round(performance.now() - started),
-    ownership: record ? (record.windows ? "WINDOWS_JOB_OBJECT" : "LINUX_SUBREAPER_AND_PIDFD") : "INJECTED",
+    ownership: record?.mechanism ?? "INJECTED",
   };
   if (record && receipt.status === "PASS") record.finalReceipt = receipt;
   return receipt;
