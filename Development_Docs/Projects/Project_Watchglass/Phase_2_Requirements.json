@@ -1,0 +1,64 @@
+{
+  "phase": 2,
+  "title": "Open the Glass",
+  "base": "62a6a8c6666160c2b59bbde22e7ce1d81fa861a8",
+  "authorities": [
+    "Watchglass Part I sections 9, 12, 18",
+    "Watchglass Part II sections 6, 10, 21–25, 31–33, including pages 70–71",
+    "Spatial Perception Integration Amendments v1.0 and v1.1"
+  ],
+  "requirements": [
+    {
+      "id": "capture-windows",
+      "requirement": "Explicit, selected application-window acquisition and identity checks",
+      "implementation": "scripts/watchglass/windows-window-provider.ps1",
+      "proof": ["scripts/watchglass/windows-provider.smoke.test.mjs", "physical game and display matrix"]
+    },
+    {
+      "id": "capture-browser",
+      "requirement": "Foreground camera permission, local preview, guidance, cancellation and release",
+      "implementation": "src/watchglass/browser-camera.ts",
+      "proof": ["tests/e2e/watchglass-capture.spec.ts", "physical camera and browser matrix"]
+    },
+    {
+      "id": "capture-mobile-seam",
+      "requirement": "Explicit native mobile provider seam and unavailable state",
+      "implementation": "src/watchglass/native-mobile-capture.ts",
+      "proof": ["Admiralty provider diagnostics"]
+    },
+    {
+      "id": "capture-pairing",
+      "requirement": "Bounded loopback pairing, origin/session proof, freshness, revocation and faults",
+      "implementation": "scripts/watchglass/pairing.mjs",
+      "proof": ["scripts/watchglass/pairing.test.mjs", "desktop to browser journey"]
+    },
+    {
+      "id": "capture-bounded",
+      "requirement": "Memory and frame limits, normalization, quality and source integrity",
+      "implementation": "src/watchglass/capture-observation.ts",
+      "proof": [
+        "src/watchglass/capture-buffer.test.ts",
+        "src/watchglass/frame-quality.test.ts",
+        "display, orientation and performance matrix"
+      ]
+    },
+    {
+      "id": "capture-custody",
+      "requirement": "Creator partitions, recording review, trim and protected custody; no retained Player pixels",
+      "implementation": "src/private-content/media/watchglass-clip.ts",
+      "proof": ["tests/e2e/watchglass-capture.spec.ts", "configured scanner and MySQL deployment rehearsal"]
+    },
+    {
+      "id": "capture-authority",
+      "requirement": "Sanitized receipts with capability and provenance and zero Chronicle progression",
+      "implementation": "src/app/api/watchglass/capture/route.ts",
+      "proof": ["tests/e2e/watchglass-capture.spec.ts", "SQLite empty and prior-schema upgrade"]
+    },
+    {
+      "id": "capture-experience",
+      "requirement": "Discoverable Creator and Player flows, accessible fallback and independent experience review",
+      "implementation": "src/components/watchglass/WatchglassCapture.tsx",
+      "proof": ["Product Experience Engineering", "ordinary Sounding Line V3", "physical and owner acceptance"]
+    }
+  ]
+}

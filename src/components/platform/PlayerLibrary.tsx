@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -14,6 +15,11 @@ import { postIdempotentAuthorityCommand } from "@/helm/authority-command.client"
 import { ResilientImage } from "@/components/ui/ResilientImage";
 import { platformCopy } from "@/language/platform-copy";
 import { playerCopy } from "@/language/player-copy";
+
+const WatchglassCapture = dynamic(
+  () => import("@/components/watchglass/WatchglassCapture").then((module) => module.WatchglassCapture),
+  { ssr: false },
+);
 
 export type PlayerLibraryCard = {
   id: string;
@@ -100,7 +106,7 @@ function semanticCardVersion(row: VersionedCard) {
   ]);
 }
 
-export function PlayerLibrary() {
+export function PlayerLibrary({ captureEnabled = false }: { captureEnabled?: boolean } = {}) {
   const router = useRouter();
   const { requestAction, dialog } = useActionDialog();
   const { mode } = useMotionMode();
@@ -519,6 +525,7 @@ export function PlayerLibrary() {
             <time dateTime={library.serverTime}>{new Date(library.serverTime).toLocaleTimeString()}</time>
           </div>
         </header>
+        {captureEnabled && <WatchglassCapture csrf={library.csrfToken} />}
         {error && <StatusBanner tone="danger">{error}</StatusBanner>}
         {notice && (
           <StatusBanner tone="success">

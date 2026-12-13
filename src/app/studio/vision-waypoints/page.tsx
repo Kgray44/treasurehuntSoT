@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { WatchglassCapture } from "@/components/watchglass/WatchglassCapture";
+import { watchglassCaptureEnabled } from "@/watchglass/capture-policy";
 import { redirect } from "next/navigation";
 import { requireOwnedStudioTale, requireStudioWorkspace } from "@/chronicle/studio-authorization";
 import { signInHref } from "@/homeport/return-to";
@@ -54,6 +56,7 @@ export default async function VisionWaypointsPage({
         </section>
       ) : (
         <>
+          {watchglassCaptureEnabled() && <WatchglassCapture creator csrf={session.csrfToken} />}
           <section aria-labelledby="watchglass-library">
             <h2 id="watchglass-library">Library</h2>
             {records.length === 0 ? (

@@ -45,7 +45,7 @@ function validateAudio(bytes: Buffer, mediaType: string) {
   if (!valid) throw invalid();
 }
 
-function validateVideo(bytes: Buffer, mediaType: string) {
+export function validatePrivateVideo(bytes: Buffer, mediaType: string) {
   const valid =
     (mediaType === "video/mp4" && bytes.length >= 12 && bytes.subarray(4, 8).toString() === "ftyp") ||
     (mediaType === "video/webm" &&
@@ -112,7 +112,7 @@ export function validatePrivateMediaAsset(asset: PrivatePackageAsset, bytes: Buf
   if (!bytes.length || bytes.length !== asset.byteLength) throw invalid();
   if (asset.representation === "image") validateImage(bytes, asset.mediaType);
   else if (asset.representation === "audio") validateAudio(bytes, asset.mediaType);
-  else if (asset.representation === "video") validateVideo(bytes, asset.mediaType);
+  else if (asset.representation === "video") validatePrivateVideo(bytes, asset.mediaType);
   else if (asset.representation === "document") validatePdf(bytes);
   else if (asset.representation === "model-3d" && asset.mediaType === "model/gltf-binary") validateGlb(bytes);
 }

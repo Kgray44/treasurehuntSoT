@@ -229,6 +229,8 @@ model GameMasterUser {
 }
 
 model UserAccount {
+  watchglassCaptureReceipts WatchglassCaptureReceipt[]
+  watchglassRecordings WatchglassRecording[]
   watchglassWaypoints WatchglassWaypoint[]
   watchglassAttempts WatchglassAttempt[]
   musterMessages VoyageCrewMessage[]
@@ -2842,6 +2844,7 @@ model PrivateContentOperation {
 /// Phase 4 protected-media metadata. It references existing private objects and
 /// never makes a storage key available to routes or consuming projects.
 model ProtectedMedia {
+  watchglassRecordings WatchglassRecording[]
   id                           String                           @id @default(cuid())
   ownerAccountId               String
   ownerProfileId               String?
@@ -4547,4 +4550,30 @@ model WatchglassReceipt {
   correctionOf           WatchglassReceipt? @relation("WatchglassReceiptCorrection", fields: [correctionOfReceiptId], references: [id], onDelete: NoAction)
   correctedBy            WatchglassReceipt? @relation("WatchglassReceiptCorrection")
   @@unique([attemptId, sequence])
+}
+
+model WatchglassCaptureReceipt {
+  id             String @id @default(cuid())
+  actorAccountId String
+  captureId      String
+  document       Json
+  createdAt      DateTime @default(now())
+  actor          UserAccount @relation(fields: [actorAccountId], references: [id], onDelete: Cascade)
+
+  @@unique([actorAccountId, captureId])
+  @@index([actorAccountId, createdAt])
+}
+
+model WatchglassRecording {
+  id               String @id @default(cuid())
+  ownerAccountId   String
+  clientId         String
+  protectedMediaId String
+  document         Json
+  createdAt        DateTime @default(now())
+  owner            UserAccount @relation(fields: [ownerAccountId], references: [id], onDelete: Cascade)
+  protectedMedia   ProtectedMedia @relation(fields: [protectedMediaId], references: [id], onDelete: Restrict)
+
+  @@unique([ownerAccountId, clientId])
+  @@index([protectedMediaId])
 }

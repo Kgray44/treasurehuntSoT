@@ -64,3 +64,25 @@ export async function seedWatchglassExperience(credential: string) {
     now,
   );
 }
+
+export async function seedWatchglassCapturePlayer(credential: string) {
+  const playerId = "watchglass-phase2-player";
+  const email = "watchglass-phase2-player@example.test";
+  await db.userAccount.upsert({
+    where: { id: playerId },
+    update: {},
+    create: {
+      id: playerId,
+      status: "ACTIVE",
+      claimedAt: new Date(),
+      ordinaryWorkspaceEntryAt: new Date(),
+      emails: {
+        create: { normalizedEmail: email, displayEmail: email, verificationState: "VERIFIED", verifiedAt: new Date() },
+      },
+      credential: { create: { passwordHash: await hash(credential, 10) } },
+      profile: { create: { displayName: "Synthetic Watchglass Player" } },
+      roles: { create: { role: "PLAYER", scopeType: "GLOBAL" } },
+    },
+  });
+  return { playerId, email };
+}
