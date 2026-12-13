@@ -12,10 +12,15 @@ const safeText = z.string().min(1).max(240);
 const boundedCount = z.number().int().positive().max(100_000);
 const providerOutcome = z.enum(["MATCH", "NO_MATCH", "UNCERTAIN", "UNAVAILABLE", "STALE", "DUPLICATE", "CANCELLED"]);
 
+// These are synthetic fixture aliases, never account or device identities.
+const crewSeatId = z.string().regex(/^seat-[1-9][0-9]{0,2}$/u);
+
 const inputSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("CONTINUE") }).strict(),
   z.object({ kind: z.literal("CHOICE"), targetBlockId: id }).strict(),
   z.object({ kind: z.literal("PUZZLE"), intent: puzzleIntentSchema }).strict(),
+  z.object({ kind: z.literal("PUZZLE_PLAYER"), crewSeatId, intent: puzzleIntentSchema }).strict(),
+  z.object({ kind: z.literal("CREW_MEMBERSHIP"), crewSeatId, state: z.enum(["ACTIVE", "REMOVED"]) }).strict(),
   z.object({ kind: z.literal("TEXT_ANSWER"), outcome: z.enum(["MATCH", "NO_MATCH", "EXHAUSTED"]) }).strict(),
   z.object({ kind: z.literal("CAPTAIN"), outcome: z.enum(["APPROVE", "REJECT", "OVERRIDE"]) }).strict(),
   z.object({ kind: z.literal("PROVIDER"), outcome: providerOutcome }).strict(),
@@ -115,6 +120,12 @@ export const drydockScenarioSchema = z
         ),
         inventory: z.array(id).max(256),
         actorMode: z.enum(["PLAYER", "CAPTAIN", "CREATOR"]),
+        crewSeatIds: z
+          .array(crewSeatId)
+          .min(1)
+          .max(64)
+          .refine((ids) => new Set(ids).size === ids.length, "Synthetic crew seats must be unique.")
+          .optional(),
       })
       .strict(),
     environment: z

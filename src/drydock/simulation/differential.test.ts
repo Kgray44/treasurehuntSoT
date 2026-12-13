@@ -334,3 +334,100 @@ describe("Drydock One Voyage transition differential", () => {
     }
   });
 });
+
+describe("synthetic Drydock Each Player acceptance", () => {
+  const fixture = () => {
+    const snapshot = sourceFor("sequencePuzzle");
+    const block = snapshot.chapters[0]!.blocks[0]!;
+    block.configuration = {
+      version: 2,
+      participation: "EACH_PLAYER",
+      appearance: "brass",
+      prompt: "Send a signal.",
+      components: [{ id: "switch", label: "Power", kind: "switch", x: 0, y: 0, width: 4, surface: "metal" }],
+      objectives: [{ id: "send", label: "Send", match: "all", conditions: [{ componentId: "switch", value: true }] }],
+      outcomes: [{ id: "sent", label: "Sent" }],
+      strategies: [{ id: "signal", label: "Signal", objectiveIds: ["send"], outcomeId: "sent" }],
+    };
+    block.connections = [{ connectionType: "PUZZLE:sent", targetBlockId: "finish", orderIndex: 0 }];
+    const base = scenarioFor(snapshot, "sequencePuzzle");
+    return {
+      snapshot,
+      scenario: {
+        ...base,
+        limits: { ...base.limits, maxSteps: 16, maxTraceEntries: 16 },
+        initialState: { ...base.initialState },
+      },
+    };
+  };
+  const attempt = (crewSeatId: string) => ({
+    kind: "PUZZLE_PLAYER",
+    crewSeatId,
+    intent: { kind: "compose", inputs: [{ componentId: "switch", value: true }] },
+  });
+  const membership = (crewSeatId: string, state: "ACTIVE" | "REMOVED") => ({
+    kind: "CREW_MEMBERSHIP",
+    crewSeatId,
+    state,
+  });
+
+  it("proves a held first receipt, replay, dropout, late join and a distinct second solve", () => {
+    const { snapshot, scenario } = fixture();
+    const crewScenario = {
+      ...scenario,
+      initialState: { ...scenario.initialState, crewSeatIds: ["seat-1", "seat-2"] },
+      inputs: [
+        attempt("seat-1"),
+        { kind: "ADVANCE_TIME", milliseconds: 5000 },
+        attempt("seat-1"),
+        membership("seat-2", "REMOVED"),
+        membership("seat-3", "ACTIVE"),
+        attempt("seat-3"),
+        attempt("seat-1"),
+        membership("seat-2", "ACTIVE"),
+        attempt("seat-2"),
+        { kind: "CONTINUE" },
+      ],
+      assertions: [
+        { kind: "RUN_COMPLETES" },
+        { kind: "EVENT_COUNT", eventType: "puzzleCrewParticipantSolved", count: 2 },
+        { kind: "EVENT_COUNT", eventType: "puzzleCrewDuplicate", count: 1 },
+        { kind: "EVENT_COUNT", eventType: "puzzleCrewNotEligible", count: 1 },
+        { kind: "EVENT_COUNT", eventType: "puzzleCrewRosterBlocked", count: 1 },
+      ],
+    };
+    const result = runDrydockScenario(snapshot, crewScenario);
+    expect(result.assertions.every(({ passed }) => passed)).toBe(true);
+    expect(result.trace[0]).toMatchObject({ blockId: "start", puzzleCrewProgress: { solved: 1, required: 2 } });
+    expect(result.trace[1]).toMatchObject({
+      blockId: "start",
+      intentTypes: ["virtualTimeAdvanced"],
+      puzzleCrewProgress: { solved: 1, required: 2 },
+    });
+    expect(result.trace[8]).toMatchObject({ blockId: "finish", puzzleCrewProgress: { solved: 2, required: 2 } });
+    expect(/seat-[123]|membershipId|profileId/.test(JSON.stringify(result))).toBe(false);
+    expect(runDrydockScenario(snapshot, crewScenario).traceDigest).toBe(result.traceDigest);
+  });
+
+  it("never treats the ordinary single-player input or missing fixture roster as multiplayer proof", () => {
+    const { snapshot, scenario } = fixture();
+    const ordinary = { kind: "PUZZLE", intent: attempt("seat-1").intent };
+    expect(runDrydockScenario(snapshot, { ...scenario, inputs: [ordinary] }).status).toBe("INCOMPLETE_PROOF");
+    const declared = {
+      ...scenario,
+      initialState: { ...scenario.initialState, crewSeatIds: ["seat-1", "seat-2"] },
+      inputs: [ordinary],
+    };
+    expect(runDrydockScenario(snapshot, declared).trace[0]).toMatchObject({
+      blockId: "start",
+      intentTypes: ["inputRejected"],
+      puzzleCrewProgress: { solved: 0, required: 2 },
+    });
+    expect(() =>
+      runDrydockScenario(snapshot, {
+        ...declared,
+        initialState: { ...scenario.initialState, crewSeatIds: ["personal-account", "seat-2"] },
+      }),
+    ).toThrow();
+  });
+});

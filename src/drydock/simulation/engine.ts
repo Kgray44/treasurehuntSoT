@@ -2,6 +2,14 @@ import type { JsonObject, PublishedTaleSnapshot } from "@/chronicle/types";
 import { puzzleDefinitionSchema, sequencePuzzleRoute } from "@/chronicle/sequence-puzzle";
 import { selectPuzzleVariant } from "@/chronicle/puzzle-composition";
 import {
+  eachPlayerProgress,
+  freezeEachPlayerRoster,
+  recordEachPlayerSolve,
+  type EachPlayerPuzzleState,
+  type PuzzleCrewIdentity,
+} from "@/chronicle/puzzle-each-player";
+import { isEachPlayerPuzzle } from "@/chronicle/puzzle-each-player-ledger";
+import {
   enabledSnapshotBlocks,
   planCanonicalCompletion,
   type CanonicalRuntimeState,
@@ -40,9 +48,13 @@ export type DrydockSimulationTraceEntry = Readonly<{
   puzzleVariantId?: string;
   puzzleBlockId?: string;
   puzzleOutcome?: string;
+  puzzleCrewProgress?: ReturnType<typeof eachPlayerProgress>;
 }>;
 
-type PuzzleTrace = Pick<DrydockSimulationTraceEntry, "puzzleVariantId" | "puzzleBlockId" | "puzzleOutcome">;
+type PuzzleTrace = Pick<
+  DrydockSimulationTraceEntry,
+  "puzzleVariantId" | "puzzleBlockId" | "puzzleOutcome" | "puzzleCrewProgress"
+>;
 export type DrydockPuzzleOutcome = readonly [blockId: string, variantId: string, outcome: string];
 
 export type DrydockSimulationCoverage = Readonly<{
@@ -91,6 +103,8 @@ type MutableSimulation = {
   environmentModes: Set<string>;
   seenStates: Set<string>;
   currentBlockEnteredAt: string;
+  activeCrew: Set<string> | null;
+  crewPuzzle: EachPlayerPuzzleState | null;
 };
 
 function stateDigest(state: CanonicalRuntimeState) {
@@ -100,6 +114,34 @@ function stateDigest(state: CanonicalRuntimeState) {
     status: state.status,
     variables: state.variables,
   });
+}
+
+function simulationStateDigest(runtime: MutableSimulation) {
+  const standard = stateDigest(runtime.state);
+  return runtime.activeCrew
+    ? canonicalChecksum({
+        standard,
+        crewSeats: [...runtime.activeCrew].sort(),
+        crewProgress: runtime.crewPuzzle ? eachPlayerProgress(runtime.crewPuzzle) : null,
+      })
+    : standard;
+}
+
+function syntheticMember(seatId: string): PuzzleCrewIdentity {
+  return { membershipId: seatId, profileId: "synthetic-" + seatId };
+}
+
+function enterCrewPuzzle(runtime: MutableSimulation) {
+  const block = blockAtCursor(runtime);
+  runtime.crewPuzzle = null;
+  if (runtime.status !== "ACTIVE" || !block || !isEachPlayerPuzzle(block)) return;
+  if (!runtime.activeCrew?.size) {
+    runtime.status = "INCOMPLETE_PROOF";
+    runtime.eventTypes.add("puzzleCrewFixtureRequired");
+    return;
+  }
+  const entryId = "entry:" + runtime.trace.length + ":" + block.id;
+  runtime.crewPuzzle = freezeEachPlayerRoster(entryId, [...runtime.activeCrew].map(syntheticMember));
 }
 
 function simulationStatus(
@@ -128,14 +170,15 @@ function appendTrace(
     intentTypes,
     faultIds,
     status: runtime.status,
-    stateDigest: stateDigest(runtime.state),
+    stateDigest: simulationStateDigest(runtime),
+    ...(runtime.crewPuzzle ? { puzzleCrewProgress: eachPlayerProgress(runtime.crewPuzzle) } : {}),
     ...puzzle,
   });
   return true;
 }
 
 function recordState(runtime: MutableSimulation, scenario: DrydockScenario) {
-  const digest = stateDigest(runtime.state);
+  const digest = simulationStateDigest(runtime);
   runtime.seenStates.add(digest);
   if (runtime.seenStates.size > scenario.limits.maxStates) runtime.status = "INCOMPLETE_PROOF";
 }
@@ -193,7 +236,8 @@ function requiredInputKind(block: NonNullable<ReturnType<typeof blockAtCursor>>)
       block.configuration.completionMode ??
       "playerConfirmation",
   );
-  if (block.blockType === "sequencePuzzle") return "PUZZLE" as const;
+  if (block.blockType === "sequencePuzzle")
+    return isEachPlayerPuzzle(block) ? ("PUZZLE_PLAYER" as const) : ("PUZZLE" as const);
   if (["choice", "locationChoice"].includes(block.blockType)) return "CHOICE" as const;
   if (provider === "textAnswer" || ["riddle", "textAnswer"].includes(block.blockType)) return "TEXT_ANSWER" as const;
   if (provider === "captainManual" || block.blockType === "captainApproval") return "CAPTAIN" as const;
@@ -240,7 +284,8 @@ function executeCompletion(runtime: MutableSimulation, scenario: DrydockScenario
   }
   let selectedTargetId = input.kind === "CHOICE" ? input.targetBlockId : undefined;
   let puzzle: PuzzleTrace | undefined;
-  if (input.kind === "PUZZLE") {
+  const supplementalIntents: string[] = [];
+  if (input.kind === "PUZZLE" || input.kind === "PUZZLE_PLAYER") {
     const block = blockAtCursor(runtime);
     const context = block && { blockId: block.id, editionSeed: scenario.sourceChecksum, voyageSeed: scenario.seed };
     const route = block
@@ -270,6 +315,39 @@ function executeCompletion(runtime: MutableSimulation, scenario: DrydockScenario
       return;
     }
     selectedTargetId = route.targetBlockId;
+    if (input.kind === "PUZZLE_PLAYER") {
+      const ledger = runtime.crewPuzzle;
+      if (!ledger || !runtime.activeCrew) {
+        runtime.status = "INCOMPLETE_PROOF";
+        appendTrace(runtime, scenario, input.kind, ["puzzleCrewFixtureRequired"], []);
+        return;
+      }
+      const decision = recordEachPlayerSolve(ledger, {
+        entryId: ledger.entryId,
+        member: syntheticMember(input.crewSeatId),
+        current: [...runtime.activeCrew].map(syntheticMember),
+        resolvedTargetId: route.targetBlockId,
+      });
+      const intentType = {
+        ready: "puzzleCrewParticipantSolved",
+        waiting: "puzzleCrewParticipantSolved",
+        duplicate: "puzzleCrewDuplicate",
+        not_eligible: "puzzleCrewNotEligible",
+        roster_blocked: "puzzleCrewRosterBlocked",
+        stale_entry: "puzzleCrewStaleEntry",
+        route_conflict: "puzzleCrewRouteConflict",
+      }[decision.status];
+      runtime.crewPuzzle = decision.state;
+      runtime.eventTypes.add(intentType);
+      puzzle = { ...puzzle, puzzleCrewProgress: eachPlayerProgress(decision.state) };
+      if (decision.status !== "ready") {
+        recordState(runtime, scenario);
+        appendTrace(runtime, scenario, input.kind, [intentType], [], puzzle);
+        return;
+      }
+      supplementalIntents.push(intentType);
+      selectedTargetId = decision.targetId;
+    }
   }
   const plan = planCanonicalCompletion(runtime.snapshot, runtime.state, {
     selectedTargetId,
@@ -277,6 +355,7 @@ function executeCompletion(runtime: MutableSimulation, scenario: DrydockScenario
   runtime.state = plan.state;
   runtime.status = simulationStatus(plan.state);
   runtime.currentBlockEnteredAt = runtime.clock.currentAt;
+  enterCrewPuzzle(runtime);
   for (const intent of plan.intents) {
     runtime.eventTypes.add(intent.eventType);
     if (intent.blockId) runtime.coveredBlocks.add(intent.blockId);
@@ -287,13 +366,27 @@ function executeCompletion(runtime: MutableSimulation, scenario: DrydockScenario
     runtime,
     scenario,
     input.kind,
-    plan.intents.map((intent) => intent.eventType),
+    [...supplementalIntents, ...plan.intents.map((intent) => intent.eventType)],
     [],
     puzzle,
   );
 }
 
 function applyInput(runtime: MutableSimulation, scenario: DrydockScenario, input: DrydockScenarioInput) {
+  if (input.kind === "CREW_MEMBERSHIP") {
+    const crew = runtime.activeCrew;
+    if (!crew || (input.state === "ACTIVE" && !crew.has(input.crewSeatId) && crew.size >= 64)) {
+      runtime.status = "INCOMPLETE_PROOF";
+      appendTrace(runtime, scenario, input.kind, ["puzzleCrewFixtureRequired"], []);
+      return;
+    }
+    if (input.state === "ACTIVE") crew.add(input.crewSeatId);
+    else crew.delete(input.crewSeatId);
+    runtime.eventTypes.add("puzzleCrewMembershipChanged");
+    recordState(runtime, scenario);
+    appendTrace(runtime, scenario, input.kind, ["puzzleCrewMembershipChanged"], []);
+    return;
+  }
   if (input.kind === "ADVANCE_TIME") {
     try {
       runtime.clock = advanceDrydockVirtualClock(
@@ -464,7 +557,10 @@ export function runDrydockScenario(
     ]),
     seenStates: new Set(),
     currentBlockEnteredAt: scenario.environment.virtualStart,
+    activeCrew: scenario.initialState.crewSeatIds ? new Set(scenario.initialState.crewSeatIds) : null,
+    crewPuzzle: null,
   };
+  enterCrewPuzzle(runtime);
   recordState(runtime, scenario);
 
   for (let inputIndex = 0; inputIndex < scenario.inputs.length && runtime.status === "ACTIVE"; inputIndex += 1) {
