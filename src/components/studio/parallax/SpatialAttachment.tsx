@@ -22,8 +22,20 @@ export function SpatialAttachment({
           <p>
             {moment.version.title} · v{moment.version.semanticVersion}
           </p>
-          <small>Exact version pinned. Chronicle completion keeps its existing rule.</small>
-          <Link href={spatialStudioHref(moment.definition.id, undefined, taleId, block.id)}>Edit in Parallax →</Link>
+          {moment.attachment.sceneBinding ? (
+            <>
+              <small>
+                Environment revision {moment.attachment.sceneBinding.reference.environment.revision} pinned with this
+                Scene. Players open Chronicle Lens to start a fresh Scene. This Passage keeps its completion rule.
+              </small>
+              <p>Guided alternative: {moment.version.fallback.narrative}</p>
+            </>
+          ) : (
+            <small>Exact version pinned. Chronicle completion keeps its existing rule.</small>
+          )}
+          <p>
+            <Link href={spatialStudioHref(moment.definition.id, undefined, taleId, block.id)}>Edit in Parallax →</Link>
+          </p>
           <label>
             Contextual narrative override
             <textarea

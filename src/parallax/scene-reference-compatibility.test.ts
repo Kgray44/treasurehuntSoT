@@ -6,6 +6,7 @@ import { createEnvironmentDraft, environmentVersionSchema } from "./library-life
 import { environmentReleaseReference } from "./environment-version-resolution";
 import { materializeLibraryMoment } from "./library-service";
 import { sceneReference, validateSceneReference } from "./scene-reference";
+import { validateSpatialMoment } from "./publication";
 import { simulationEnvironments } from "./studio-validation";
 
 vi.mock("@/lib/db", () => ({ db: {} }));
@@ -35,6 +36,34 @@ it("binds a rich-room Scene release to its complete opaque Environment version i
   const before = JSON.stringify(moment);
   const reference = sceneReference(moment, "PRESERVE_ENVIRONMENT");
 
+  const attached = {
+    ...moment,
+    attachment: {
+      ...moment.attachment,
+      storyMomentId: "passage",
+      sceneBinding: {
+        reference: sceneReference(moment),
+        trigger: "OPEN_CHRONICLE_LENS",
+        completion: "PASSAGE_RULE",
+      },
+    },
+  };
+
+  expect(validateSpatialMoment(attached, "passage").attachment).toEqual(attached.attachment);
+  expect(() => validateSpatialMoment(attached, "another-passage")).toThrow("PARALLAX_ATTACHMENT_BLOCK_MISMATCH");
+  expect(() =>
+    validateSpatialMoment({
+      ...attached,
+      attachment: {
+        ...attached.attachment,
+        sceneBinding: {
+          ...attached.attachment.sceneBinding,
+          reference: { ...attached.attachment.sceneBinding.reference, sceneChecksum: "0".repeat(64) },
+        },
+      },
+    }),
+  ).toThrow("immutable release");
+  expect(validateSpatialMoment(moment)).toEqual(moment);
   expect(reference.environment).toEqual(pin);
   expect(reference.environment.versionId).toHaveLength(150);
   expect(validateSceneReference(reference, moment)).toEqual(reference);
