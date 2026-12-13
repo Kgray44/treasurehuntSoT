@@ -222,7 +222,7 @@ export function PuzzleFlow({
             this order wins.
           </p>
         )}
-        <div className={styles.flowRoutes} aria-label="Solution paths">
+        <div className={styles.flowRoutes} role="group" aria-label="Solution paths">
           {definition.strategies.map((rule) => {
             const goalLabels = rule.objectiveIds.flatMap((id) => {
               const goal = definition.objectives.find((candidate) => candidate.id === id);
