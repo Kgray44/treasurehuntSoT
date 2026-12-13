@@ -677,11 +677,13 @@ async function execute(mode, plan, options) {
       launcher = preparation.capture;
       preparation.capture.phase("DEPENDENCIES");
       await dependencyFingerprint(plan.workspace);
+      preparation.capture.phase("SETUP");
       for (const step of plan.setup) await setupCommand(plan, environment, launcher, step, receipt.commands);
       if (!(await missing(plan.distDirectory))) {
         await ownedDirectory(plan.distDirectory);
         await rename(plan.distDirectory, path.join(plan.outputDirectory, "previous-runtime-build"));
       }
+      preparation.capture.phase("PRODUCTION_BUILD");
       await setupCommand(
         plan,
         environment,
@@ -850,7 +852,10 @@ async function execute(mode, plan, options) {
     }
   } catch (error) {
     originalError = error;
-    if (preparation) receipt.privateError = preparationPrivateError(error);
+    if (preparation) {
+      preparation.capture.recordFailure(error);
+      receipt.privateError = preparationPrivateError(error);
+    }
     receipt.error = {
       name: error.name,
       messageSHA256: hash(String(error.message)),
@@ -866,7 +871,10 @@ async function execute(mode, plan, options) {
       receipt.logEvidenceIncomplete = true;
       if (preparation) {
         receipt.logFinalizationError = preparationPrivateError(error);
-        if (!originalError) preparation.capture.phase("FINALIZATION");
+        if (!originalError) {
+          preparation.capture.phase("FINALIZATION");
+          preparation.capture.recordFailure(error);
+        }
         originalError ??= error;
       }
     }
@@ -878,6 +886,10 @@ async function execute(mode, plan, options) {
           if (!preparation) throw error;
           receipt.status = "FAIL";
           receipt.privateReceiptPersistence = { status: "FAIL", error: preparationPrivateError(error) };
+          if (!originalError) {
+            preparation.capture.phase("FINALIZATION");
+            preparation.capture.recordFailure(error);
+          }
           originalError ??= error;
         }
       } else receipt.privateReceiptPersistence = { status: "NOT_CREATED" };
@@ -891,9 +903,17 @@ async function execute(mode, plan, options) {
         if (!preparation) throw error;
         receipt.status = "FAIL";
         receipt.lockRelease = { status: "FAIL", error: preparationPrivateError(error) };
+        if (!originalError) {
+          preparation.capture.phase("FINALIZATION");
+          preparation.capture.recordFailure(error);
+        }
         originalError ??= error;
       } finally {
-        if (preparation) receipt.preparationRetention = preparation.finish(receipt, originalError);
+        if (preparation) {
+          const publicFailure = preparation.capture.publicFailure();
+          receipt.preparationRetention = preparation.finish(receipt, originalError);
+          receipt.preparationFailure = publicFailure;
+        }
       }
     }
   }
@@ -934,6 +954,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
         role: ROLE,
         qualification: false,
         output: plan.outputDirectory,
+        ...(receipt.preparationFailure ? { preparationFailure: receipt.preparationFailure } : {}),
         ...(receipt.preparationRetention ? { preparationRetention: receipt.preparationRetention } : {}),
       }) + "\n",
     );
