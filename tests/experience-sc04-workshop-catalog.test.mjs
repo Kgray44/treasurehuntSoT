@@ -5,11 +5,11 @@ import {
   revealWorkshopCatalogRow,
   validateWorkshopCatalogEvidence,
   validateWorkshopCatalogNavigation,
-} from "../../scripts/sounding-line/experience-sc04-workshop-catalog.mjs";
+} from "../scripts/sounding-line/experience-sc04-workshop-catalog.mjs";
 
-const contract = JSON.parse(
-  readFileSync(new URL("../../testing/contracts.json", import.meta.url), "utf8"),
-).contracts.find(({ id }) => id === "chronicle.sc04.sequence-puzzle");
+const contract = JSON.parse(readFileSync(new URL("../testing/contracts.json", import.meta.url), "utf8")).contracts.find(
+  ({ id }) => id === "chronicle.sc04.sequence-puzzle",
+);
 const journey = contract.experience.journeys.find(({ id }) => id === "creator-composes-and-rehearses-puzzle");
 const step = 17;
 const rowName = "The harbor signal Chapter One";
