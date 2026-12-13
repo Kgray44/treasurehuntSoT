@@ -112,7 +112,9 @@ test("a first-time Creator builds a combination lock and saves an isolated copy 
   const handle = page.getByRole("button", { name: "Select or move Left wheel" });
   // The objective editor can scroll the board. Reveal the handle and let Playwright
   // confirm the actual hover target before starting the native pointer drag.
-  await handle.evaluate((element) => element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" }));
+  await handle.evaluate((element) =>
+    element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" }),
+  );
   await handle.hover({ position: { x: 12, y: 12 } });
   const box = await handle.boundingBox();
   if (!box) throw Error("The first wheel needs a visible move handle.");
